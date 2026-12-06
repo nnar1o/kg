@@ -2,6 +2,7 @@
 
 Zasady:
 - `kg` pozostaje deterministycznym silnikiem grafu (bez wbudowanego dostepu do providerow LLM).
+- Poza zakresem projektu: FUSE (montowanie grafu jako systemu plikow) oraz SDK/bindingi Python i TypeScript. Integracje z aplikacjami korzystaja z CLI lub MCP.
 - Integracje/ekstrakcja z dokumentacji odbywa sie przez skille/prompty/klientow (MCP, OpenCode, Claude Desktop, Cursor), nie przez `kg`.
 - Kazdy sprint konczy sie zestawem testow + `kg check`/`kg audit` na przykladowych grafach.
 
@@ -276,33 +277,6 @@ Wyjscie (DoD):
 - Instalacja dziala na 3 OS bez budowania ze zrodel.
 - Release ma komplet artefaktow + `checksums.txt`.
 
-## Sprint 19: FUSE mount (filesystem jako interfejs KG)
-Status: done
-Cel: dostep do grafu przez standardowe narzedzia Unix (ls, grep, cat).
-
-Co to FUSE:
-- Filesystem in Userspace - montowanie grafu jako folderu w systemie plikow.
-- Pozwala uzywac `grep`, `find`, `ls` na danych semantycznych.
-- Integracja z edytorami (Obsidian, VS Code) bez posrednictwa CLI.
-
-Przykladowe uzycie:
-```sh
-kg fridge mount /tmp/kg-fuse
-ls /tmp/kg-fuse/concepts/
-grep -r "refrigerator" /tmp/kg-fuse/
-cat /tmp/kg-fuse/nodes/concept:refrigerator.json
-```
-
-Zakres:
-- Komenda `kg mount <graph> <mountpoint>`.
-- Virtual filesystem: nodes jako pliki, relacje jako linki.
-- Implementacja: biblioteka FUSE (np. `fuser` crate) + handler dla operacji readdir/lookup/read.
-- Unmount: `kg unmount <mountpoint>` lub `fusermount -u`.
-
-Wyjscie (DoD):
-- Graf dostepny jako folder, wszystkie operacje FS przekladaja sie na zapytania KG.
-- Dziala na Linuksie; MacOS FUSE jako opcjonalny target.
-
 ## Sprint 20: Hybrid search (BM25 + semantic)
 Status: done
 Cel: pelny hybrid search laczacy precyzje BM25 z rozumieniem semantycznym.
@@ -325,41 +299,6 @@ Zakres:
 Wyjscie (DoD):
 - Jeden tryb `hybrid` daje lepsze wyniki niz `bm25` lub `vector` osobno.
 - Provider plikowany (ollama, openai, local), kg-core bez zaleznosci.
-
-## Sprint 21: SDK bindings (TypeScript + Python)
-Status: done
-Cel: latwa integracja kg z aplikacjami poza CLI.
-
-Co to SDK:
-- Biblioteki dla innych jezykow niz Rust.
-- Parity z nanograph (TypeScript SDK) i innymi KG toolami.
-
-Przykladowe uzycie TypeScript:
-```typescript
-import { KgGraph } from '@kg-db/core';
-
-const graph = new KgGraph('fridge');
-const nodes = await graph.find({ query: 'lodowka', mode: 'hybrid' });
-const node = await graph.get('concept:refrigerator');
-```
-
-Przykladowe uzycie Python:
-```python
-from kg import Graph
-
-graph = Graph('fridge')
-nodes = graph.find(query='lodowka', mode='hybrid')
-```
-
-Zakres:
-- TypeScript SDK: package `@kg-db/core` lub podobna nazwa na npm.
-- Python SDK: package `kg-db` na PyPI.
-- Wrapper na CLI lub binding do Rust library (np. przez PyO3).
-- Dokumentacja: README + API reference + migration guide.
-
-Wyjscie (DoD):
-- Przykladowa aplikacja uzywajaca kazdego SDK.
-- SDK publikowane na npm/PyPI z wersjami.
 
 ## Sprint 22: Stabilizacja i hardening (DX + CI + perf)
 Status: done
