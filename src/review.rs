@@ -10,12 +10,13 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use serde::Serialize;
 
+use crate::analysis::{duplicate_candidates, edge_gaps};
 use crate::graph::GraphFile;
 use crate::schema::{GraphSchema, SchemaViolation};
 use crate::time_util::normalize_validity_timestamp;
 use crate::validate::{
-    ValidationIssue, ValidationIssueKind, ValidationSeverity, is_valid_iso_utc_timestamp,
-    validate_graph,
+    ValidationIssue, ValidationIssueKind, ValidationSeverity, is_generated_node_type,
+    is_valid_iso_utc_timestamp, validate_graph,
 };
 
 /// Default number of findings returned by `quality review`.
@@ -171,6 +172,7 @@ const QUESTION_INVALID_RANGE: &str =
 const QUESTION_MISSING_DESCRIPTION: &str = "What concise description should this node have?";
 const QUESTION_MISSING_FACTS: &str = "Which key facts should this node record?";
 const QUESTION_MISSING_SOURCE: &str = "Which source documents this node?";
+const DUPLICATE_THRESHOLD: f64 = 0.85;
 
 /// Run a deterministic review of `graph` as observed at `as_of`.
 ///
@@ -184,21 +186,43 @@ pub fn review_graph(
     validate_as_of(as_of)?;
     validate_limit(limit)?;
 
+    let internal = internal_node_ids(graph);
     let mut findings = Vec::new();
-    collect_validation_findings(graph, schema, &mut findings);
-    collect_reference_findings(graph, &mut findings);
-    collect_temporal_findings(graph, as_of, &mut findings);
+    collect_validation_findings(graph, schema, &internal, &mut findings);
+    collect_reference_findings(graph, &internal, &mut findings);
+    collect_temporal_findings(graph, as_of, &internal, &mut findings);
+    collect_quality_findings(graph, &internal, &mut findings);
 
     Ok(build_report(graph, as_of, limit, findings))
+}
+
+/// Internal metadata and generated records are not reviewed.
+fn internal_node_ids(graph: &GraphFile) -> BTreeSet<&str> {
+    graph
+        .nodes
+        .iter()
+        .filter(|node| node.r#type == "^" || is_generated_node_type(&node.r#type))
+        .map(|node| node.id.as_str())
+        .collect()
+}
+
+fn touches_internal(internal: &BTreeSet<&str>, node_ids: &[String]) -> bool {
+    node_ids
+        .iter()
+        .any(|node_id| internal.contains(node_id.as_str()))
 }
 
 fn collect_validation_findings(
     graph: &GraphFile,
     schema: Option<&GraphSchema>,
+    internal: &BTreeSet<&str>,
     findings: &mut Vec<ReviewFinding>,
 ) {
     let report = validate_graph(graph, Path::new("."), false, None);
     for issue in &report.issues {
+        if touches_internal(internal, &issue.node_ids) {
+            continue;
+        }
         if let Some(finding) = validation_issue_finding(issue) {
             findings.push(finding);
         }
@@ -206,7 +230,10 @@ fn collect_validation_findings(
 
     if let Some(schema) = schema {
         for violation in schema.validate_graph(graph) {
-            findings.push(schema_violation_finding(&violation));
+            let finding = schema_violation_finding(&violation);
+            if !touches_internal(internal, &finding.node_ids) {
+                findings.push(finding);
+            }
         }
     }
 }
@@ -287,12 +314,19 @@ fn edge_parts(edge_key: &str) -> Option<(&str, &str, &str)> {
     Some((source, relation, target))
 }
 
-fn collect_reference_findings(graph: &GraphFile, findings: &mut Vec<ReviewFinding>) {
+fn collect_reference_findings(
+    graph: &GraphFile,
+    internal: &BTreeSet<&str>,
+    findings: &mut Vec<ReviewFinding>,
+) {
     let known: BTreeSet<&str> = graph.nodes.iter().map(|node| node.id.as_str()).collect();
 
     for edge in &graph.edges {
         let edge_key = format!("{}|{}|{}", edge.source_id, edge.relation, edge.target_id);
         let subjects = vec![edge.source_id.clone(), edge.target_id.clone()];
+        if touches_internal(internal, &subjects) {
+            continue;
+        }
         if !known.contains(edge.source_id.as_str()) {
             findings.push(ReviewFinding::new(
                 FindingCode::InvalidReference,
@@ -314,7 +348,7 @@ fn collect_reference_findings(graph: &GraphFile, findings: &mut Vec<ReviewFindin
     }
 
     for note in &graph.notes {
-        if !known.contains(note.node_id.as_str()) {
+        if !internal.contains(note.node_id.as_str()) && !known.contains(note.node_id.as_str()) {
             findings.push(ReviewFinding::new(
                 FindingCode::InvalidReference,
                 vec![note.node_id.clone()],
@@ -332,8 +366,16 @@ fn collect_reference_findings(graph: &GraphFile, findings: &mut Vec<ReviewFindin
     }
 }
 
-fn collect_temporal_findings(graph: &GraphFile, as_of: &str, findings: &mut Vec<ReviewFinding>) {
+fn collect_temporal_findings(
+    graph: &GraphFile,
+    as_of: &str,
+    internal: &BTreeSet<&str>,
+    findings: &mut Vec<ReviewFinding>,
+) {
     for node in &graph.nodes {
+        if internal.contains(node.id.as_str()) {
+            continue;
+        }
         collect_validity_findings(
             vec![node.id.clone()],
             Vec::new(),
@@ -344,8 +386,12 @@ fn collect_temporal_findings(graph: &GraphFile, as_of: &str, findings: &mut Vec<
         );
     }
     for edge in &graph.edges {
+        let subjects = vec![edge.source_id.clone(), edge.target_id.clone()];
+        if touches_internal(internal, &subjects) {
+            continue;
+        }
         collect_validity_findings(
-            vec![edge.source_id.clone(), edge.target_id.clone()],
+            subjects,
             vec![format!(
                 "{}|{}|{}",
                 edge.source_id, edge.relation, edge.target_id
@@ -426,6 +472,66 @@ fn parse_validity(
             ));
             None
         }
+    }
+}
+
+fn collect_quality_findings(
+    graph: &GraphFile,
+    internal: &BTreeSet<&str>,
+    findings: &mut Vec<ReviewFinding>,
+) {
+    for candidate in duplicate_candidates(graph, &[], false, DUPLICATE_THRESHOLD) {
+        let subjects = vec![candidate.left_id.clone(), candidate.right_id.clone()];
+        if touches_internal(internal, &subjects) {
+            continue;
+        }
+        findings.push(ReviewFinding::new(
+            FindingCode::DuplicateCandidate,
+            subjects,
+            Vec::new(),
+            vec![
+                format!("similarity={:.2}", candidate.similarity),
+                format!("node_type={}", candidate.node_type),
+                format!("names={} <> {}", candidate.left_name, candidate.right_name),
+            ],
+            format!(
+                "Are {} and {} distinct concepts?",
+                candidate.left_id, candidate.right_id
+            ),
+        ));
+    }
+
+    let gaps = edge_gaps(graph, &[], None);
+    for node in gaps.datastore_missing_stored_in {
+        if internal.contains(node.id.as_str()) {
+            continue;
+        }
+        findings.push(ReviewFinding::new(
+            FindingCode::EdgeGap,
+            vec![node.id.clone()],
+            Vec::new(),
+            vec![
+                format!("node_type={}", node.node_type),
+                "expected_relation=STORED_IN".to_owned(),
+                "observed=no incoming STORED_IN edge".to_owned(),
+            ],
+            format!("Where should {} be stored?", node.id),
+        ));
+    }
+    for node in gaps.process_missing_incoming {
+        if internal.contains(node.id.as_str()) {
+            continue;
+        }
+        findings.push(ReviewFinding::new(
+            FindingCode::EdgeGap,
+            vec![node.id.clone()],
+            Vec::new(),
+            vec![
+                format!("node_type={}", node.node_type),
+                "observed=no incoming edge".to_owned(),
+            ],
+            format!("Which component or process triggers {}?", node.id),
+        ));
     }
 }
 
@@ -644,6 +750,175 @@ mod tests {
                 .contains(&"valid_to=2026-04-01".to_owned())
         );
         assert!(expired_findings[0].question.contains("2026-04-01"));
+    }
+
+    #[test]
+    fn review_reports_missing_fields_as_information() {
+        let mut graph = fixture_graph();
+        let mut sparse = complete_node("concept:sparse");
+        sparse.properties.description.clear();
+        sparse.properties.key_facts.clear();
+        sparse.source_files.clear();
+        graph.nodes.push(sparse);
+        graph.nodes.push(complete_node("concept:beta"));
+        connect(&mut graph, "concept:sparse", "HAS", "concept:beta");
+
+        let report = super::review_graph(&graph, "2026-05-01T00:00:00Z", 50, None).expect("review");
+
+        for (code, field) in [
+            (FindingCode::MissingDescription, "field=description"),
+            (FindingCode::MissingFacts, "field=key_facts"),
+            (FindingCode::MissingSource, "field=source_files"),
+        ] {
+            let finding = report
+                .findings
+                .iter()
+                .find(|finding| finding.code == code)
+                .unwrap_or_else(|| panic!("missing {code:?} finding"));
+            assert_eq!(finding.severity, Severity::Info);
+            assert_eq!(finding.node_ids, vec!["concept:sparse".to_owned()]);
+            assert_eq!(finding.evidence, vec![field.to_owned()]);
+        }
+    }
+
+    #[test]
+    fn review_excludes_internal_metadata_and_feature_fields() {
+        let mut graph = fixture_graph();
+        graph.nodes.push(crate::graph::Node {
+            id: "^:graph_info".to_owned(),
+            r#type: "^".to_owned(),
+            name: "Graph Metadata".to_owned(),
+            properties: crate::graph::NodeProperties::default(),
+            source_files: Vec::new(),
+        });
+        let mut feature = complete_node("feature:alpha");
+        feature.r#type = "Feature".to_owned();
+        feature.properties.description.clear();
+        feature.properties.key_facts.clear();
+        graph.nodes.push(feature);
+        graph.nodes.push(complete_node("concept:beta"));
+        connect(&mut graph, "feature:alpha", "HAS", "concept:beta");
+
+        let report = super::review_graph(&graph, "2026-05-01T00:00:00Z", 50, None).expect("review");
+
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| { finding.node_ids.contains(&"^:graph_info".to_owned()) })
+        );
+        assert!(!report.findings.iter().any(|finding| {
+            matches!(
+                finding.code,
+                FindingCode::MissingDescription | FindingCode::MissingFacts
+            ) && finding.node_ids.contains(&"feature:alpha".to_owned())
+        }));
+    }
+
+    #[test]
+    fn review_adapts_duplicate_candidates_with_evidence() {
+        let mut graph = fixture_graph();
+        let mut left = complete_node("concept:smart_fridge");
+        left.name = "Smart Fridge".to_owned();
+        graph.nodes.push(left);
+        let mut right = complete_node("concept:smart_fridge_api");
+        right.name = "Smart Fridge API".to_owned();
+        graph.nodes.push(right);
+        connect(
+            &mut graph,
+            "concept:smart_fridge",
+            "HAS",
+            "concept:smart_fridge_api",
+        );
+
+        let report = super::review_graph(&graph, "2026-05-01T00:00:00Z", 50, None).expect("review");
+
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.code == FindingCode::DuplicateCandidate)
+            .expect("duplicate candidate");
+        assert_eq!(finding.severity, Severity::Warning);
+        assert_eq!(
+            finding.node_ids,
+            vec![
+                "concept:smart_fridge".to_owned(),
+                "concept:smart_fridge_api".to_owned()
+            ]
+        );
+        assert!(
+            finding
+                .evidence
+                .iter()
+                .any(|item| item.starts_with("similarity="))
+        );
+        assert!(finding.question.contains("distinct concepts"));
+    }
+
+    #[test]
+    fn review_excludes_generated_nodes_from_duplicate_candidates() {
+        let mut graph = fixture_graph();
+        for index in 0..2 {
+            let mut node = complete_node(&format!("G1:gen{index}"));
+            node.r#type = "G1".to_owned();
+            node.name = "Generated Temp".to_owned();
+            graph.nodes.push(node);
+        }
+        graph.nodes.push(complete_node("concept:beta"));
+        connect(&mut graph, "G1:gen0", "HAS", "concept:beta");
+
+        let report = super::review_graph(&graph, "2026-05-01T00:00:00Z", 50, None).expect("review");
+
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.code == FindingCode::DuplicateCandidate)
+        );
+    }
+
+    #[test]
+    fn review_adapts_edge_gaps_with_expected_relation() {
+        let mut graph = fixture_graph();
+        let mut store = complete_node("datastore:cache");
+        store.r#type = "DataStore".to_owned();
+        graph.nodes.push(store);
+        let mut process = complete_node("process:sync");
+        process.r#type = "Process".to_owned();
+        graph.nodes.push(process);
+        graph.nodes.push(complete_node("concept:beta"));
+        connect(&mut graph, "concept:beta", "HAS", "datastore:cache");
+
+        let report = super::review_graph(&graph, "2026-05-01T00:00:00Z", 50, None).expect("review");
+
+        let store_gap = report
+            .findings
+            .iter()
+            .find(|finding| {
+                finding.code == FindingCode::EdgeGap
+                    && finding.node_ids == vec!["datastore:cache".to_owned()]
+            })
+            .expect("datastore gap");
+        assert!(
+            store_gap
+                .evidence
+                .contains(&"expected_relation=STORED_IN".to_owned())
+        );
+        assert!(store_gap.question.contains("stored"));
+
+        let process_gap = report
+            .findings
+            .iter()
+            .find(|finding| {
+                finding.code == FindingCode::EdgeGap
+                    && finding.node_ids == vec!["process:sync".to_owned()]
+            })
+            .expect("process gap");
+        assert!(
+            process_gap
+                .evidence
+                .contains(&"observed=no incoming edge".to_owned())
+        );
     }
 
     #[test]
