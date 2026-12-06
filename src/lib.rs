@@ -32,7 +32,7 @@ mod kg_sidecar;
 mod kql;
 mod ops;
 pub mod output;
-mod review;
+pub mod review;
 mod schema;
 pub mod scl;
 mod scoring;
@@ -186,34 +186,6 @@ pub fn validate_node_add_with_schema(cwd: &Path, node: &Node) -> Result<()> {
         bail_on_schema_violations(&violations)?;
     }
     Ok(())
-}
-
-fn validate_graph_with_schema(graph: &GraphFile, schema: &GraphSchema) -> Vec<SchemaViolation> {
-    let mut all_violations = Vec::new();
-    for node in &graph.nodes {
-        all_violations.extend(schema.validate_node_add(node));
-    }
-    let node_type_map: std::collections::HashMap<&str, &str> = graph
-        .nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.r#type.as_str()))
-        .collect();
-    for edge in &graph.edges {
-        if let (Some(src_type), Some(tgt_type)) = (
-            node_type_map.get(edge.source_id.as_str()),
-            node_type_map.get(edge.target_id.as_str()),
-        ) {
-            all_violations.extend(schema.validate_edge_add(
-                &edge.source_id,
-                src_type,
-                &edge.relation,
-                &edge.target_id,
-                tgt_type,
-            ));
-        }
-    }
-    all_violations.extend(schema.validate_uniqueness(&graph.nodes));
-    all_violations
 }
 
 // ---------------------------------------------------------------------------
@@ -655,7 +627,7 @@ fn execute_update(ctx: GraphCommandContext<'_>, _args: UpdateArgs) -> Result<Str
     let summary = auto_update::auto_update_graph(ctx.graph_file)?;
 
     if let Some(schema) = ctx.schema {
-        let violations = validate_graph_with_schema(ctx.graph_file, schema);
+        let violations = schema.validate_graph(ctx.graph_file);
         bail_on_schema_violations(&violations)?;
     }
 
@@ -891,7 +863,7 @@ pub(crate) fn import_graph_csv(
         },
     )?;
     if let Some(schema) = schema {
-        let all_violations = validate_graph_with_schema(graph_file, schema);
+        let all_violations = schema.validate_graph(graph_file);
         bail_on_schema_violations(&all_violations)?;
     }
     store.save_graph(path, graph_file)?;
@@ -922,7 +894,7 @@ pub(crate) fn import_graph_markdown(
         },
     )?;
     if let Some(schema) = schema {
-        let all_violations = validate_graph_with_schema(graph_file, schema);
+        let all_violations = schema.validate_graph(graph_file);
         bail_on_schema_violations(&all_violations)?;
     }
     store.save_graph(path, graph_file)?;

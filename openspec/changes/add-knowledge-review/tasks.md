@@ -1,6 +1,6 @@
 ## 1. Review rules (parallel rule groups)
 
-- [ ] 1.1 Add typed finding/report structures and stable code/severity sort/dedup/limit. Add pure tests with fixture graph and explicit as_of.
+- [x] 1.1 Add typed finding/report structures and stable code/severity sort/dedup/limit. Add pure tests with fixture graph and explicit as_of.
 - [ ] 1.2 Implement structural and temporal findings using existing validator and time parser; test dangling references, malformed ranges, expired versus current records. Do not invent semantic contradictions.
 - [ ] 1.3 Adapt existing missing description/facts/source, duplicate and edge-gap reports; attach evidence and question templates. Respect type rules, exclude internal metadata, deterministic dedup/order. No file traversal or mutations.
 
