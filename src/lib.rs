@@ -32,6 +32,7 @@ mod kg_sidecar;
 mod kql;
 mod ops;
 pub mod output;
+mod review;
 mod schema;
 pub mod scl;
 mod scoring;
