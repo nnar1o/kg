@@ -30,4 +30,4 @@ Each change is one sprint. Stories within a sprint may be delegated in parallel 
 6. Validate the OpenSpec change using `openspec validate <change-id> --strict`. When the change is implemented and verified, sync/archive it using the installed OpenSpec CLI; do not archive unimplemented changes.
 7. Document compatibility changes under Unreleased in CHANGELOG.md, update user-facing docs/skill, and record exact commands/results and commit SHA in the sprint completion report.
 
-No implementation has been performed by this planning commit. The repo had no existing OpenSpec capability specs; the changes introduce new normative capability deltas (ADDED), which are synced only after implementation. The existing Cargo package and master branch remain unchanged.
+No implementation has been performed by this planning commit. The repo had no existing OpenSpec capability specs; the changes introduce new normative capability deltas (ADDED), which are synced only after implementation. The existing Cargo package and runtime code remain unchanged; master remains the default branch.
