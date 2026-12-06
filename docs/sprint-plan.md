@@ -1,5 +1,7 @@
 # kg roadmap: plan sprintow (draft)
 
+> Historical planning record. The active implementation roadmap is [OpenSpec sprints](../openspec/README.md). Historical `done` labels are not current verification evidence.
+
 Zasady:
 - `kg` pozostaje deterministycznym silnikiem grafu (bez wbudowanego dostepu do providerow LLM).
 - Poza zakresem projektu: FUSE (montowanie grafu jako systemu plikow) oraz SDK/bindingi Python i TypeScript. Integracje z aplikacjami korzystaja z CLI lub MCP.

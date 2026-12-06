@@ -1,0 +1,19 @@
+schema: spec-driven
+context: |
+  KG is a local-first, deterministic Rust knowledge graph for AI clients.
+  Supported interfaces: Rust library, CLI, stdio MCP (kg, kg_help, kg_schema), and existing TUI.
+  Explicit graph mutations and explicit imports are supported. Repository scanning, automatic code/document indexing, retrieval feedback, adaptive ranking, FUSE, and Python/TypeScript SDKs are out of scope.
+  Preserve existing user-authored knowledge and readable legacy data. Never silently delete or rewrite user data.
+  No embedded LLM/provider calls. AI clients own semantic judgment and knowledge acquisition.
+  The ordered implementation plan is openspec/README.md.
+rules:
+  proposal:
+    - State scope, non-goals, compatibility impact, and predecessor changes.
+  design:
+    - Name existing modules, command contracts, migration policy, failure behavior, and test seams.
+  tasks:
+    - Use numbered, independently verifiable checkboxes; identify dependencies and shared-file integration points.
+    - Implement regression tests before changing production behavior. Do not mark a task done until its tests pass.
+    - Do not implement later sprints early or silently weaken validation.
+  specs:
+    - Use normative SHALL requirements and executable WHEN/THEN scenarios.
