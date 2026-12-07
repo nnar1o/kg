@@ -18,6 +18,8 @@
 
 ## Verification record (2026-12-07)
 
+- Implementation commit: `42b8c04`.
+
 - `cargo fmt --all -- --check`: pass.
 - `cargo clippy --all-targets -- -D warnings`: pass.
 - `cargo test --all-targets`: pass, 383 tests; `agent_workflows` 9, `release_gate` 3, `mcp_integration` 15.

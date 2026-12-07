@@ -3,6 +3,7 @@
 - Date: 2026-12-07
 - Branch: `change/verify-agent-workflows`
 - Base commit: `6d9af23`
+- Implementation commit: `42b8c04`
 - OpenSpec CLI: 2.2.0
 
 ## Results
