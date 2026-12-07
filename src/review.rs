@@ -12,6 +12,9 @@ use serde::Serialize;
 use crate::graph::GraphFile;
 use crate::validate::is_valid_iso_utc_timestamp;
 
+mod engine;
+pub use engine::review_graph;
+
 /// Default number of findings returned by `quality review`.
 pub const DEFAULT_REVIEW_LIMIT: usize = 50;
 
@@ -198,6 +201,3 @@ pub fn build_report(
         findings,
     }
 }
-
-mod engine;
-pub use engine::review_graph;
