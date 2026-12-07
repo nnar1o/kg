@@ -556,7 +556,21 @@ impl GraphStore for JsonGraphStore {
     }
 
     fn load_graph(&self, path: &Path) -> Result<GraphFile> {
-        let graph = GraphFile::load(path)?;
+        let (graph, needs_upgrade) = GraphFile::load_detecting_upgrade(path)?;
+        let graph = if needs_upgrade {
+            match GraphFile::upgrade_legacy_graph(path) {
+                Ok(()) => GraphFile::load_detecting_upgrade(path)?.0,
+                Err(error) => {
+                    eprintln!(
+                        "warning: legacy graph {} could not be upgraded in place: {error}",
+                        path.display()
+                    );
+                    graph
+                }
+            }
+        } else {
+            graph
+        };
         if let Err(error) = crate::kg_sidecar::ensure_kgindex_fresh(path) {
             eprintln!("warning: failed to refresh kgindex sidecar: {error}");
         }

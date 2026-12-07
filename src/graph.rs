@@ -1945,6 +1945,14 @@ impl GraphFile {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
+        Ok(Self::load_detecting_upgrade(path)?.0)
+    }
+
+    /// Load a graph and report whether it is still in an older on-disk shape
+    /// (missing graph-info node or older schema version). The returned graph is
+    /// always normalized in memory; `needs_upgrade` only says whether the bytes
+    /// on disk are still legacy.
+    pub(crate) fn load_detecting_upgrade(path: &Path) -> Result<(Self, bool)> {
         let raw = fs::read_to_string(path)
             .with_context(|| format!("failed to read graph: {}", path.display()))?;
         let ext = path
@@ -1988,15 +1996,16 @@ impl GraphFile {
                 anyhow::anyhow!(json_error_detail("invalid JSON", path, &raw, &error))
             })?
         };
+        let schema_version_before = graph_schema_version(&graph);
         normalize_graph_ids(&mut graph);
-        let _ = ensure_graph_info_node(&mut graph);
+        let created_graph_info = ensure_graph_info_node(&mut graph);
+        let needs_upgrade = created_graph_info || schema_version_before < GRAPH_SCHEMA_VERSION;
         graph.metadata.schema_version = GRAPH_SCHEMA_VERSION;
         graph.refresh_counts();
-        // Reads never rewrite the graph. Legacy graphs are normalized in memory
-        // and the current format is written by the next save under the writer
-        // lock (see `save`), so a plain read of a current-format file leaves the
-        // bytes on disk untouched.
-        Ok(graph)
+        // Ordinary current-format reads never rewrite the graph. Only a legacy
+        // shape is upgraded, and the caller does that explicitly through
+        // `upgrade_legacy_graph` while holding the writer lock.
+        Ok((graph, needs_upgrade))
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -2043,6 +2052,19 @@ impl GraphFile {
                 "warning: graph {} committed but the rotating backup failed: {error}",
                 path.display()
             );
+        }
+        Ok(())
+    }
+
+    /// Upgrade a legacy on-disk graph to the current format while holding the
+    /// writer lock. The state is rechecked after the lock is acquired, so a
+    /// concurrent upgrade is not repeated and no other writer's change is
+    /// overwritten.
+    pub(crate) fn upgrade_legacy_graph(path: &Path) -> Result<()> {
+        let _lock = crate::graph_lock::acquire_for_graph(path)?;
+        let (graph, needs_upgrade) = Self::load_detecting_upgrade(path)?;
+        if needs_upgrade {
+            graph.save(path)?;
         }
         Ok(())
     }
@@ -2193,6 +2215,18 @@ fn ensure_graph_info_node(graph: &mut GraphFile) -> bool {
         source_files: vec!["DOC .kg/internal/graph_info".to_owned()],
     });
     true
+}
+
+fn graph_schema_version(graph: &GraphFile) -> u32 {
+    graph
+        .node_by_id(GRAPH_INFO_NODE_ID)
+        .and_then(|node| {
+            node.properties.key_facts.iter().find_map(|fact| {
+                fact.strip_prefix(GRAPH_SCHEMA_VERSION_FACT_PREFIX)
+                    .and_then(|value| value.parse::<u32>().ok())
+            })
+        })
+        .unwrap_or(graph.metadata.schema_version)
 }
 
 fn display_node_id(id: &str, node_type: &str) -> String {

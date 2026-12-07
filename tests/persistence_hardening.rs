@@ -277,7 +277,7 @@ fn current_format_read_does_not_rewrite_the_graph() {
 }
 
 #[test]
-fn legacy_read_is_readable_and_not_upgraded_in_place() {
+fn legacy_read_upgrades_under_lock_and_then_stays_stable() {
     let workspace = tempfile::tempdir().expect("tempdir");
     let cwd = workspace.path();
     let graph = graph_path(cwd, "legacy", "kg");
@@ -287,22 +287,26 @@ fn legacy_read_is_readable_and_not_upgraded_in_place() {
 
     let stats = run_ok(cwd, &["graph", "legacy", "stats"], &[]);
     assert!(stats.contains("nodes:"), "unexpected stats: {stats}");
-    assert_eq!(
-        bytes(&graph),
-        legacy.as_bytes(),
-        "a legacy read must stay read-only"
+    let upgraded = fs::read_to_string(&graph).expect("read upgraded graph");
+    assert!(
+        upgraded.contains("graph_info"),
+        "legacy graph was not upgraded: {upgraded}"
     );
+    let after_upgrade = bytes(&graph);
+
+    run_ok(cwd, &["graph", "legacy", "stats"], &[]);
+    assert_eq!(
+        after_upgrade,
+        bytes(&graph),
+        "a current-format read must not rewrite the graph"
+    );
+
     let found = run_ok(
         cwd,
         &["graph", "legacy", "node", "get", "concept:legacy"],
         &[],
     );
     assert!(found.contains("Legacy"));
-
-    add_node(cwd, "legacy", "concept:added", "Added");
-    let upgraded = kg::GraphFile::load(&graph).expect("load upgraded graph");
-    assert!(upgraded.node_by_id("concept:added").is_some());
-    assert!(upgraded.node_by_id("^:graph_info").is_some());
 }
 
 #[test]
