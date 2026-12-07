@@ -2,12 +2,13 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 
-use crate::append_event_snapshot;
+use crate::append_event_after_commit;
 use crate::cli::MergeStrategy;
 use crate::graph_lock;
 use crate::storage::GraphStore;
 
 pub(crate) fn merge_graphs(
+    cwd: &std::path::Path,
     store: &dyn GraphStore,
     target: &str,
     source: &str,
@@ -81,13 +82,14 @@ pub(crate) fn merge_graphs(
         }
     }
 
-    store.save_graph(&target_path, &target_graph)?;
-    append_event_snapshot(
+    let schema = crate::discover_graph_schema(cwd)?;
+    crate::commit::commit_graph(store, &target_path, &mut target_graph, schema.as_ref())?;
+    append_event_after_commit(
         &target_path,
         "graph.merge",
         Some(format!("{source} -> {target} ({strategy:?})")),
         &target_graph,
-    )?;
+    );
 
     let mut lines = vec![format!("+ merged {source} -> {target}")];
     lines.push(format!("nodes: +{node_added} ~{node_updated}"));

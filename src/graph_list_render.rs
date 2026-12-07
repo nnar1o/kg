@@ -64,6 +64,9 @@ mod tests {
     }
 
     impl GraphStore for MockStore {
+        fn create_graph_path(&self, _graph_name: &str) -> PathBuf {
+            PathBuf::new()
+        }
         fn create_graph(&self, _graph_name: &str) -> Result<PathBuf> {
             bail!("unused")
         }

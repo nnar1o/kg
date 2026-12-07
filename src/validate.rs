@@ -580,8 +580,32 @@ fn validate_metadata(graph: &GraphFile, errors: &mut Vec<String>) {
     }
 }
 
+/// Which checks run for a graph snapshot.
+///
+/// `validate_graph` (the `check` command) reports quality findings that every
+/// existing graph is allowed to contain. Mutations use the same code with
+/// quality checks off: a candidate must be structurally valid, but pre-existing
+/// quality debt must not make ordinary writes impossible.
+#[derive(Debug, Clone, Copy)]
+struct ValidateOptions {
+    quality: bool,
+    edge_type_rules: bool,
+}
+
+impl ValidateOptions {
+    const FULL: Self = Self {
+        quality: true,
+        edge_type_rules: true,
+    };
+    const CANDIDATE: Self = Self {
+        quality: false,
+        edge_type_rules: false,
+    };
+}
+
 fn validate_nodes<'a>(
     graph: &'a GraphFile,
+    options: ValidateOptions,
     errors: &mut Vec<String>,
     warnings: &mut Vec<String>,
 ) -> HashMap<&'a str, &'a str> {
@@ -596,10 +620,14 @@ fn validate_nodes<'a>(
         if !is_valid_node_type(&node.r#type) {
             errors.push(format!("node {} has invalid type {}", node.id, node.r#type));
         }
-        if node.name.trim().is_empty() && !generated && node.properties.provenance != "G" {
+        if options.quality
+            && node.name.trim().is_empty()
+            && !generated
+            && node.properties.provenance != "G"
+        {
             errors.push(format!("node {} missing name", node.id));
         }
-        if !generated && node.source_files.is_empty() {
+        if options.quality && !generated && node.source_files.is_empty() {
             errors.push(format!("node {} missing source_files", node.id));
         }
 
@@ -637,7 +665,11 @@ fn validate_nodes<'a>(
         }
 
         // quality warnings (skip Feature nodes)
-        if !generated && node.r#type != "Feature" && node.properties.provenance != "G" {
+        if options.quality
+            && !generated
+            && node.r#type != "Feature"
+            && node.properties.provenance != "G"
+        {
             if node.properties.description.trim().is_empty() {
                 warnings.push(format!("node {} missing description", node.id));
             }
@@ -657,10 +689,12 @@ fn validate_nodes<'a>(
             }
         }
         if !generated && is_legacy_importance(node.properties.importance) {
-            warnings.push(format!(
-                "node {} uses legacy importance scale (1..6): {}",
-                node.id, node.properties.importance
-            ));
+            if options.quality {
+                warnings.push(format!(
+                    "node {} uses legacy importance scale (1..6): {}",
+                    node.id, node.properties.importance
+                ));
+            }
         } else if !generated && !is_valid_importance(node.properties.importance) {
             errors.push(format!(
                 "node {} importance out of range: {}",
@@ -668,7 +702,8 @@ fn validate_nodes<'a>(
             ));
         }
 
-        if !generated
+        if options.quality
+            && !generated
             && !node.properties.provenance.trim().is_empty()
             && !VALID_PROVENANCE_CODES.contains(&node.properties.provenance.as_str())
         {
@@ -680,7 +715,7 @@ fn validate_nodes<'a>(
             ));
         }
 
-        if !generated {
+        if options.quality && !generated {
             for source in &node.source_files {
                 if let Err(err) = validate_source_reference(source) {
                     warnings.push(format!(
@@ -733,6 +768,7 @@ fn validate_edge_type_rules(edge: &Edge, src_type: &str, tgt_type: &str, errors:
 
 fn validate_edges<'a>(
     graph: &'a GraphFile,
+    options: ValidateOptions,
     node_type_map: &HashMap<&'a str, &'a str>,
     errors: &mut Vec<String>,
     _warnings: &mut Vec<String>,
@@ -787,10 +823,12 @@ fn validate_edges<'a>(
         }
 
         // Enforce relation semantics from decision table rules.
-        if let (Some(src_type), Some(tgt_type)) = (
-            node_type_map.get(edge.source_id.as_str()),
-            node_type_map.get(edge.target_id.as_str()),
-        ) {
+        if options.edge_type_rules
+            && let (Some(src_type), Some(tgt_type)) = (
+                node_type_map.get(edge.source_id.as_str()),
+                node_type_map.get(edge.target_id.as_str()),
+            )
+        {
             validate_edge_type_rules(edge, src_type, tgt_type, errors);
         }
 
@@ -822,9 +860,10 @@ pub fn validate_graph(
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
 
+    let options = ValidateOptions::FULL;
     validate_metadata(graph, &mut errors);
-    let node_type_map = validate_nodes(graph, &mut errors, &mut warnings);
-    let touched = validate_edges(graph, &node_type_map, &mut errors, &mut warnings);
+    let node_type_map = validate_nodes(graph, options, &mut errors, &mut warnings);
+    let touched = validate_edges(graph, options, &node_type_map, &mut errors, &mut warnings);
     validate_orphan_nodes(graph, &touched, &mut errors);
 
     // deep: verify source files exist on disk
@@ -840,6 +879,28 @@ pub fn validate_graph(
             }
         }
     }
+
+    errors.sort();
+    warnings.sort();
+    ValidationReport { errors, warnings }
+}
+
+/// Structural validation of a graph about to be persisted.
+///
+/// Runs the same checks as [`validate_graph`] except the quality findings, the
+/// orphan warning and the advisory edge type-rule lint: those describe existing
+/// data, and refusing every write because an imported graph has one such edge
+/// would make legacy graphs unmaintainable. Structural errors — invalid types
+/// or relations, malformed ids, duplicates and dangling edge references — still
+/// block the write. Any error means the candidate must not be persisted.
+pub(crate) fn validate_candidate(graph: &GraphFile) -> ValidationReport {
+    let mut errors = Vec::new();
+    let mut warnings = Vec::new();
+
+    let options = ValidateOptions::CANDIDATE;
+    validate_metadata(graph, &mut errors);
+    let node_type_map = validate_nodes(graph, options, &mut errors, &mut warnings);
+    validate_edges(graph, options, &node_type_map, &mut errors, &mut warnings);
 
     errors.sort();
     warnings.sort();

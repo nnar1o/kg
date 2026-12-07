@@ -268,12 +268,13 @@ pub(crate) fn execute_node(
                 },
                 source_files: source,
             };
-            if let Some(schema) = context.schema {
-                let violations = schema.validate_node_add(&node);
-                crate::bail_on_schema_violations(&violations)?;
-            }
             add_node(context.graph_file, node)?;
-            context.store.save_graph(context.path, context.graph_file)?;
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
 
             let node_id = context
                 .graph_file
@@ -281,12 +282,12 @@ pub(crate) fn execute_node(
                 .last()
                 .map(|node| node.id.clone())
                 .ok_or_else(|| anyhow!("node not persisted after add"))?;
-            crate::append_event_snapshot(
+            crate::append_event_after_commit(
                 context.path,
                 "node.add",
                 Some(node_id.clone()),
                 context.graph_file,
-            )?;
+            );
             Ok(format!("+ node {node_id}\n"))
         }
 
@@ -332,19 +333,18 @@ pub(crate) fn execute_node(
                 scan,
                 scan_ignore_unknown,
             )?;
-            if let Some(schema) = context.schema {
-                if let Some(node) = context.graph_file.node_by_id(&id) {
-                    let violations = schema.validate_node_add(node);
-                    crate::bail_on_schema_violations(&violations)?;
-                }
-            }
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "node.modify",
                 Some(id.clone()),
                 context.graph_file,
-            )?;
+            );
 
             // Generate diff output
             let mut diff_lines = vec![format!("~ node {id}")];
@@ -442,26 +442,36 @@ pub(crate) fn execute_node(
                     note.node_id = to.clone();
                 }
             }
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "node.rename",
                 Some(format!("{from} -> {to}")),
                 context.graph_file,
-            )?;
+            );
             Ok(format!("~ node {from} -> {to}\n"))
         }
 
         NodeCommand::Remove { id } => {
             let id = resolve_existing_node_id(context.graph_file, &id);
             let removed_edges = remove_node(context.graph_file, &id)?;
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "node.remove",
                 Some(id.clone()),
                 context.graph_file,
-            )?;
+            );
             Ok(format!("- node {id} ({removed_edges} edges removed)\n"))
         }
     }
@@ -482,20 +492,6 @@ pub(crate) fn execute_edge(
         }) => {
             let source_id = resolve_existing_node_id(context.graph_file, &source_id);
             let target_id = resolve_existing_node_id(context.graph_file, &target_id);
-            if let Some(schema) = context.schema {
-                let source_node = context.graph_file.node_by_id(&source_id);
-                let target_node = context.graph_file.node_by_id(&target_id);
-                if let (Some(src), Some(tgt)) = (source_node, target_node) {
-                    let violations = schema.validate_edge_add(
-                        &source_id,
-                        &src.r#type,
-                        &relation,
-                        &target_id,
-                        &tgt.r#type,
-                    );
-                    crate::bail_on_schema_violations(&violations)?;
-                }
-            }
             add_edge(
                 context.graph_file,
                 Edge {
@@ -510,13 +506,18 @@ pub(crate) fn execute_edge(
                     },
                 },
             )?;
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "edge.add",
                 Some(format!("{source_id} {relation} {target_id}")),
                 context.graph_file,
-            )?;
+            );
             Ok(format!("+ edge {source_id} {relation} {target_id}\n"))
         }
         EdgeCommand::AddBatch(AddEdgeBatchArgs { file }) => {
@@ -567,13 +568,18 @@ pub(crate) fn execute_edge(
                 }
             }
 
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "edge.add-batch",
                 Some(format!("file={} added={}", file, added)),
                 context.graph_file,
-            )?;
+            );
 
             let mut output = format!("+ edges: {added}\n");
             if skipped > 0 {
@@ -595,13 +601,18 @@ pub(crate) fn execute_edge(
             let source_id = resolve_existing_node_id(context.graph_file, &source_id);
             let target_id = resolve_existing_node_id(context.graph_file, &target_id);
             remove_edge(context.graph_file, &source_id, &relation, &target_id)?;
-            context.store.save_graph(context.path, context.graph_file)?;
-            crate::append_event_snapshot(
+            crate::commit::commit_graph(
+                context.store,
+                context.path,
+                context.graph_file,
+                context.schema,
+            )?;
+            crate::append_event_after_commit(
                 context.path,
                 "edge.remove",
                 Some(format!("{source_id} {relation} {target_id}")),
                 context.graph_file,
-            )?;
+            );
             Ok(format!("- edge {source_id} {relation} {target_id}\n"))
         }
     }

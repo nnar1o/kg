@@ -12,6 +12,10 @@ const REDB_TERMS_TABLE: redb::TableDefinition<&str, &[u8]> =
     redb::TableDefinition::new("bm25_terms");
 const REDB_META_TABLE: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("bm25_meta");
 
+/// Bump whenever the persisted index layout or term extraction changes; an
+/// index written by another version is ignored and rebuilt instead of used.
+pub const INDEX_FORMAT_VERSION: u32 = 2;
+
 #[derive(Debug, Clone)]
 pub struct Bm25Index {
     pub avg_doc_len: f32,
@@ -20,6 +24,8 @@ pub struct Bm25Index {
     pub b: f32,
     pub idf: HashMap<String, f32>,
     pub term_to_docs: HashMap<String, HashSet<String>>,
+    pub format_version: u32,
+    pub source_fingerprint: String,
 }
 
 impl Bm25Index {
@@ -31,6 +37,8 @@ impl Bm25Index {
             b: 0.75,
             idf: HashMap::new(),
             term_to_docs: HashMap::new(),
+            format_version: INDEX_FORMAT_VERSION,
+            source_fingerprint: String::new(),
         }
     }
 
@@ -90,11 +98,29 @@ impl Bm25Index {
             meta_table.insert("doc_count", self.doc_count.to_string().as_bytes())?;
             meta_table.insert("k1", self.k1.to_string().as_bytes())?;
             meta_table.insert("b", self.b.to_string().as_bytes())?;
+            meta_table.insert(
+                "format_version",
+                INDEX_FORMAT_VERSION.to_string().as_bytes(),
+            )?;
+            meta_table.insert("source_fingerprint", self.source_fingerprint.as_bytes())?;
             let idf_json = serde_json::to_string(&self.idf).context("failed to serialize idf")?;
             meta_table.insert("idf", idf_json.as_bytes())?;
         }
         write_txn.commit().context("failed to commit index")?;
         Ok(())
+    }
+
+    /// Load the index only when it was built from the given graph content by
+    /// this index format. A mismatch is reported as `Ok(None)` so callers fall
+    /// back to an in-memory index instead of serving stale hits.
+    pub fn load_verified(db_path: &Path, expected_fingerprint: &str) -> Result<Option<Self>> {
+        let index = Self::load(db_path)?;
+        if index.format_version != INDEX_FORMAT_VERSION
+            || index.source_fingerprint != expected_fingerprint
+        {
+            return Ok(None);
+        }
+        Ok(Some(index))
     }
 
     pub fn load(db_path: &Path) -> Result<Self> {
@@ -154,6 +180,11 @@ impl Bm25Index {
             .unwrap_or_else(|| "{}".to_string());
         let idf: HashMap<String, f32> = serde_json::from_str(&idf_json).unwrap_or_default();
 
+        let format_version = read_meta(&read_txn, "format_version")?
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(0);
+        let source_fingerprint = read_meta(&read_txn, "source_fingerprint")?.unwrap_or_default();
+
         let mut term_to_docs: HashMap<String, HashSet<String>> = HashMap::new();
         let terms_table = read_txn.open_table(REDB_TERMS_TABLE)?;
         let entries: Vec<_> = terms_table.iter()?.collect();
@@ -172,6 +203,8 @@ impl Bm25Index {
             b,
             idf,
             term_to_docs,
+            format_version,
+            source_fingerprint,
         })
     }
 
@@ -215,6 +248,12 @@ impl Bm25Index {
         results.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         results
     }
+}
+
+fn read_meta(read_txn: &redb::ReadTransaction, key: &str) -> Result<Option<String>> {
+    let table = read_txn.open_table(REDB_META_TABLE)?;
+    let value = table.get(key)?;
+    Ok(value.map(|value| String::from_utf8_lossy(value.value()).into_owned()))
 }
 
 fn open_index_db(db_path: &Path) -> Result<Database> {
