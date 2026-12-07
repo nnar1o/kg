@@ -112,6 +112,19 @@ fn bench_persistence(c: &mut Criterion) {
         },
     );
 
+    // Cost of deciding whether a save may reuse the current index: reading the
+    // stored source fingerprint is the only extra I/O the decision needs.
+    group.bench_with_input(
+        BenchmarkId::new("index_reuse_decision", nodes),
+        &base_path,
+        |b, path| {
+            b.iter(|| {
+                let stored = Bm25Index::stored_source_fingerprint(black_box(path));
+                black_box(stored.is_some());
+            })
+        },
+    );
+
     group.bench_function(BenchmarkId::new("bm25_save_fresh", nodes), |b| {
         let idx = idx.clone();
         b.iter_batched(

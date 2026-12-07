@@ -53,6 +53,8 @@ struct DocEntry {
     field_tokens: Vec<u32>,
     /// Exclusive end offsets into `field_tokens`.
     field_ends: Vec<u32>,
+    /// Length of the id/name/description/alias prefix used for neighbor context.
+    neighbor_end: u32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -142,12 +144,14 @@ impl Bm25Index {
                     posting_docs.push(doc_idx);
                 }
             }
+            let neighbor_end = parts.neighbor_tokens as u32;
             docs.push(DocEntry {
                 id: node.id.clone(),
                 node_type: node.r#type.clone(),
                 terms: weighted,
                 field_tokens,
                 field_ends,
+                neighbor_end,
             });
         }
 
@@ -407,31 +411,34 @@ impl Bm25Index {
         &self.docs[doc_idx].id
     }
 
-    /// Mean document length over the documents visible to this query.
-    pub(crate) fn avgdl(&self, stats: &CorpusStats) -> f64 {
-        stats.avgdl
-    }
-
-    /// IDF per query term, parallel to the terms passed to `prepare_query`.
-    pub(crate) fn idf_values<'a>(&'a self, stats: &'a CorpusStats) -> &'a [f64] {
-        &stats.idf
-    }
-
     fn doc(&self, node_id: &str) -> Option<&DocEntry> {
         self.doc_index
             .get(node_id)
             .map(|doc_idx| &self.docs[*doc_idx as usize])
     }
 
-    /// BM25 self score for a node, identical to the uncached formula.
+    /// BM25 self score for a node.
     pub(crate) fn self_score(&self, node_id: &str, stats: &CorpusStats) -> f64 {
         let Some(doc) = self.doc(node_id) else {
             return 0.0;
         };
-        if doc.terms.is_empty() || stats.ids.is_empty() {
+        self.score_tokens(&doc.terms, stats)
+    }
+
+    /// BM25 score of a node's neighbor context (id, name, description, aliases).
+    pub(crate) fn neighbor_score(&self, node_id: &str, stats: &CorpusStats) -> f64 {
+        let Some(doc) = self.doc(node_id) else {
+            return 0.0;
+        };
+        let tokens = &doc.field_tokens[..doc.neighbor_end as usize];
+        self.score_tokens(tokens, stats)
+    }
+
+    fn score_tokens(&self, tokens: &[u32], stats: &CorpusStats) -> f64 {
+        if tokens.is_empty() || stats.ids.is_empty() {
             return 0.0;
         }
-        let dl = doc.terms.len() as f64;
+        let dl = tokens.len() as f64;
         let k1 = self.k1 as f64;
         let b = self.b as f64;
         let mut score = 0.0;
@@ -439,7 +446,7 @@ impl Bm25Index {
             if *term_id == ABSENT_TERM {
                 continue;
             }
-            let tf = count_term(&doc.terms, *term_id) as f64;
+            let tf = count_term(tokens, *term_id) as f64;
             if tf <= 0.0 {
                 continue;
             }
@@ -573,64 +580,74 @@ fn contains_phrase(document: &[u32], query: &[u32]) -> bool {
     document.windows(query.len()).any(|window| window == query)
 }
 
-/// Per-node tokens split for scoring and for proximity.
+/// Per-node tokens split for scoring, proximity and neighbor context.
 struct DocumentParts {
     /// Weighted BM25 tokens, one block per field occurrence.
     weighted: Vec<String>,
     /// Unweighted token lists per field, in proximity evaluation order.
     fields: Vec<Vec<String>>,
+    /// Number of unweighted tokens in the neighbor-context prefix
+    /// (id, name, description and aliases).
+    neighbor_tokens: usize,
 }
 
 fn document_parts(node: &Node, notes: Option<&Vec<&Note>>) -> DocumentParts {
     let mut weighted = Vec::new();
-    let mut fields = Vec::new();
+    let mut fields: Vec<Vec<String>> = Vec::new();
+    let mut neighbor_tokens = 0usize;
 
-    push_weighted(&mut weighted, &node.id, BM25_ID_WEIGHT);
-    push_field(&mut fields, &node.id);
-    push_weighted(&mut weighted, &node.name, BM25_NAME_WEIGHT);
-    push_field(&mut fields, &node.name);
-    push_weighted(
-        &mut weighted,
+    let push = |value: &str,
+                weight: usize,
+                weighted: &mut Vec<String>,
+                fields: &mut Vec<Vec<String>>|
+     -> usize {
+        if value.is_empty() {
+            return 0;
+        }
+        let tokens = text_norm::tokenize(value);
+        if tokens.is_empty() {
+            return 0;
+        }
+        for _ in 0..weight {
+            weighted.extend(tokens.iter().cloned());
+        }
+        let len = tokens.len();
+        fields.push(tokens);
+        len
+    };
+
+    neighbor_tokens += push(&node.id, BM25_ID_WEIGHT, &mut weighted, &mut fields);
+    neighbor_tokens += push(&node.name, BM25_NAME_WEIGHT, &mut weighted, &mut fields);
+    neighbor_tokens += push(
         &node.properties.description,
         BM25_DESCRIPTION_WEIGHT,
+        &mut weighted,
+        &mut fields,
     );
-    push_field(&mut fields, &node.properties.description);
     for alias in &node.properties.alias {
-        push_weighted(&mut weighted, alias, BM25_ALIAS_WEIGHT);
-        push_field(&mut fields, alias);
+        neighbor_tokens += push(alias, BM25_ALIAS_WEIGHT, &mut weighted, &mut fields);
     }
     for fact in &node.properties.key_facts {
-        push_weighted(&mut weighted, fact, BM25_FACT_WEIGHT);
-        push_field(&mut fields, fact);
+        push(fact, BM25_FACT_WEIGHT, &mut weighted, &mut fields);
     }
     if let Some(notes) = notes {
         for note in notes {
-            push_weighted(&mut weighted, &note.body, BM25_NOTE_BODY_WEIGHT);
-            push_field(&mut fields, &note.body);
+            push(
+                &note.body,
+                BM25_NOTE_BODY_WEIGHT,
+                &mut weighted,
+                &mut fields,
+            );
             for tag in &note.tags {
-                push_weighted(&mut weighted, tag, BM25_NOTE_TAG_WEIGHT);
-                push_field(&mut fields, tag);
+                push(tag, BM25_NOTE_TAG_WEIGHT, &mut weighted, &mut fields);
             }
         }
     }
 
-    DocumentParts { weighted, fields }
-}
-
-fn push_weighted(target: &mut Vec<String>, value: &str, weight: usize) {
-    if value.is_empty() {
-        return;
-    }
-    let tokens = text_norm::tokenize(value);
-    for _ in 0..weight {
-        target.extend(tokens.iter().cloned());
-    }
-}
-
-fn push_field(target: &mut Vec<Vec<String>>, value: &str) {
-    let tokens = text_norm::tokenize(value);
-    if !tokens.is_empty() {
-        target.push(tokens);
+    DocumentParts {
+        weighted,
+        fields,
+        neighbor_tokens,
     }
 }
 

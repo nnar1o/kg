@@ -16,8 +16,6 @@ use crate::graph::{Edge, GraphFile, Node, Note};
 use crate::index::Bm25Index;
 use crate::text_norm;
 
-const BM25_K1: f64 = 1.5;
-const BM25_B: f64 = 0.75;
 const DEFAULT_TARGET_CHARS: usize = 4200;
 const MIN_TARGET_CHARS: usize = 300;
 const MAX_TARGET_CHARS: usize = 12_000;
@@ -28,7 +26,6 @@ const FUZZY_DESCRIPTION_WEIGHT: u32 = 2;
 const FUZZY_FACT_WEIGHT: u32 = 2;
 const FUZZY_NOTE_BODY_WEIGHT: u32 = 1;
 const FUZZY_NOTE_TAG_WEIGHT: u32 = 2;
-const BM25_NEIGHBOR_WEIGHT: usize = 1;
 const BM25_SELF_CONTEXT_WEIGHT: f64 = 3.0;
 const BM25_NEIGHBOR_CONTEXT_WEIGHT: f64 = 1.0;
 const FACT_VOLUME_BASE_CHARS: f64 = 500.0;
@@ -1980,12 +1977,6 @@ fn score_bm25_raw<'a>(
     let Some(stats) = index.prepare_query(&terms, include_features, include_metadata) else {
         return Vec::new();
     };
-    let avgdl = index.avgdl(&stats);
-    let idf_by_term: HashMap<String, f64> = terms
-        .iter()
-        .cloned()
-        .zip(index.idf_values(&stats).iter().copied())
-        .collect();
 
     // Candidate narrowing: documents containing a query term, plus one hop of
     // their neighbors because neighbor context is part of the ranking.
@@ -2013,7 +2004,7 @@ fn score_bm25_raw<'a>(
             continue;
         };
         let self_score = index.self_score(node_id, &stats);
-        let neighbor_score = best_neighbor_bm25_score(context, node, &terms, &idf_by_term, avgdl);
+        let neighbor_score = best_neighbor_bm25_score(context, node, index, &stats);
         let base_score = combine_bm25_components(node, self_score, neighbor_score);
         if base_score <= 0.0 {
             continue;
@@ -2111,21 +2102,6 @@ fn node_is_searchable(node: &Node, include_features: bool, include_metadata: boo
     crate::index::node_is_searchable(&node.r#type, include_features, include_metadata)
 }
 
-fn neighbor_document_terms(neighbor: &Node) -> Vec<String> {
-    let mut tokens = Vec::new();
-    push_terms(&mut tokens, &neighbor.id, BM25_NEIGHBOR_WEIGHT);
-    push_terms(&mut tokens, &neighbor.name, BM25_NEIGHBOR_WEIGHT);
-    push_terms(
-        &mut tokens,
-        &neighbor.properties.description,
-        BM25_NEIGHBOR_WEIGHT,
-    );
-    for alias in &neighbor.properties.alias {
-        push_terms(&mut tokens, alias, BM25_NEIGHBOR_WEIGHT);
-    }
-    tokens
-}
-
 fn fact_volume_normalizer(node: &Node) -> f64 {
     let fact_chars = node
         .properties
@@ -2140,49 +2116,16 @@ fn fact_volume_normalizer(node: &Node) -> f64 {
     scaled.clamp(FACT_VOLUME_MIN_FACTOR, 1.0)
 }
 
-fn bm25_document_score(
-    query_terms: &[String],
-    document_terms: &[String],
-    idf_by_term: &HashMap<String, f64>,
-    avgdl: f64,
-) -> f64 {
-    if query_terms.is_empty() || document_terms.is_empty() {
-        return 0.0;
-    }
-    let dl = document_terms.len() as f64;
-    if dl <= 0.0 {
-        return 0.0;
-    }
-    let mut score = 0.0;
-    for term in query_terms {
-        let tf = document_terms.iter().filter(|token| *token == term).count() as f64;
-        if tf <= 0.0 {
-            continue;
-        }
-        let idf = idf_by_term.get(term).copied().unwrap_or(0.0);
-        if idf <= 0.0 {
-            continue;
-        }
-        let denom = tf + BM25_K1 * (1.0 - BM25_B + BM25_B * (dl / avgdl.max(1.0)));
-        score += idf * (tf * (BM25_K1 + 1.0) / denom);
-    }
-    score
-}
-
 fn best_neighbor_bm25_score(
     context: &FindQueryContext<'_>,
     node: &Node,
-    query_terms: &[String],
-    idf_by_term: &HashMap<String, f64>,
-    avgdl: f64,
+    index: &Bm25Index,
+    stats: &crate::index::CorpusStats,
 ) -> f64 {
     context
         .neighbors_for(&node.id)
         .iter()
-        .map(|neighbor| {
-            let neighbor_terms = neighbor_document_terms(neighbor);
-            bm25_document_score(query_terms, &neighbor_terms, idf_by_term, avgdl)
-        })
+        .map(|neighbor| index.neighbor_score(&neighbor.id, stats))
         .fold(0.0f64, f64::max)
 }
 
@@ -2190,16 +2133,6 @@ fn combine_bm25_components(node: &Node, self_score: f64, neighbor_score: f64) ->
     let combined =
         BM25_SELF_CONTEXT_WEIGHT * self_score + BM25_NEIGHBOR_CONTEXT_WEIGHT * neighbor_score;
     combined * fact_volume_normalizer(node)
-}
-
-fn push_terms(target: &mut Vec<String>, value: &str, weight: usize) {
-    if value.is_empty() {
-        return;
-    }
-    let terms = tokenize(value);
-    for _ in 0..weight {
-        target.extend(terms.iter().cloned());
-    }
 }
 
 fn tokenize(text: &str) -> Vec<String> {

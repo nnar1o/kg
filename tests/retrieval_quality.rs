@@ -333,3 +333,55 @@ fn unchanged_indexed_content_reuses_the_index() {
         "changed index content must rebuild the index"
     );
 }
+
+#[test]
+fn multi_query_find_logs_one_count_per_query_matching_json() {
+    let dir = temp_workspace();
+    write_fixture_graph(dir.path());
+
+    let output = exec_ok(
+        &[
+            "kg",
+            "retrieval-golden",
+            "node",
+            "find",
+            "smart api",
+            "kryptowaluta blockchain",
+            "--mode",
+            "bm25",
+            "--json",
+        ],
+        dir.path(),
+    );
+    let report: Value = serde_json::from_str(&output).expect("find json");
+    let rendered: Vec<usize> = report["queries"]
+        .as_array()
+        .expect("queries")
+        .iter()
+        .map(|query| query["nodes"].as_array().expect("nodes").len())
+        .collect();
+
+    let log = std::fs::read_dir(dir.path().join(".kg").join("cache"))
+        .expect("cache dir")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".access.log"))
+        })
+        .expect("access log");
+    let logged: Vec<usize> = std::fs::read_to_string(log)
+        .expect("read log")
+        .lines()
+        .filter(|line| line.contains("\tFIND\t"))
+        .map(|line| {
+            line.split('\t')
+                .nth(3)
+                .and_then(|value| value.parse().ok())
+                .expect("result count")
+        })
+        .collect();
+
+    assert_eq!(logged, rendered, "logged and rendered counts must agree");
+}

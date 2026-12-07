@@ -128,6 +128,25 @@ migration is refused and the source graph stays untouched. The migration runs
 under the target graph's writer lock and never overwrites an existing `.kg`
 that another process created first.
 
+The BM25 index sidecar (`.kg/cache/<graph>.index.db`) follows the same rule:
+it stores a format version and the fingerprint of the graph bytes it was built
+from, a save reuses it when those bytes are unchanged, and it is rebuilt in
+memory when missing, stale, corrupt or from an older format.
+
+## Why is a `<graph>.index.db` file in `.kg/cache`?
+
+It is the derived BM25 index used by `--mode bm25` and `--mode hybrid` on the
+redb backend:
+
+- it stores interned document tokens and a content fingerprint, not graph data
+- a save reuses it when the indexed content (ids, names, descriptions, aliases,
+  facts and notes) did not change
+- a stale, corrupt or older-format file is ignored and rebuilt in memory, so it
+  is always safe to delete
+- `find` still replays the same scoring for persisted and freshly built indexes,
+  so results and ordering do not depend on the cache
+
+
 ## `node get` / `node find` returns nothing
 
 Check these in order:
