@@ -448,7 +448,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::Check(args) => Ok(execute_check(&graph_file, cwd, &args)),
                 GraphCommand::Audit(args) => Ok(execute_audit(&graph_file, cwd, &args)),
 
-                GraphCommand::Quality { command } => Ok(execute_quality(command, &graph_file)),
+                GraphCommand::Quality { command } => execute_quality(command, &graph_file, cwd),
 
                 // Short aliases (e.g. `kg graph fridge missing-descriptions`)
                 GraphCommand::MissingDescriptions(args) => {

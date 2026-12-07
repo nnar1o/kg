@@ -617,6 +617,22 @@ pub enum QualityCommand {
     Duplicates(DuplicatesArgs),
     #[command(name = "edge-gaps", about = "Find missing expected edges")]
     EdgeGaps(EdgeGapsArgs),
+    #[command(
+        name = "review",
+        about = "Review graph quality with evidence and suggested questions"
+    )]
+    Review(ReviewArgs),
+}
+
+#[derive(Debug, Args, Clone)]
+pub struct ReviewArgs {
+    /// Observation timestamp for temporal findings (RFC3339 UTC)
+    #[arg(long)]
+    pub as_of: String,
+    #[arg(long, default_value_t = crate::review::DEFAULT_REVIEW_LIMIT)]
+    pub limit: usize,
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Clone, ValueEnum)]
