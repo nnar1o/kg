@@ -1,7 +1,6 @@
 use std::path::Path;
 
-use anyhow::{Result, bail};
-
+use crate::app::contract::{AppError, AppResult};
 use crate::graph::GraphFile;
 use crate::schema::GraphSchema;
 use crate::storage::GraphStore;
@@ -17,19 +16,33 @@ pub(crate) fn commit_graph(
     path: &Path,
     graph: &mut GraphFile,
     schema: Option<&GraphSchema>,
-) -> Result<()> {
+) -> AppResult<()> {
     graph.refresh_counts();
 
     let report = crate::validate::validate_candidate(graph);
     if !report.errors.is_empty() {
-        bail!("graph validation failed:\n{}", indent(&report.errors));
+        return Err(AppError::validation(format!(
+            "graph validation failed:\n{}",
+            indent(&report.errors)
+        )));
     }
     if let Some(schema) = schema {
         let violations = schema.validate_graph(graph);
-        crate::bail_on_schema_violations(&violations)?;
+        if !violations.is_empty() {
+            let messages = violations
+                .iter()
+                .map(|violation| format!("  - {}", violation.message))
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Err(AppError::validation(format!(
+                "schema violations:\n{messages}"
+            )));
+        }
     }
 
-    store.save_graph(path, graph)
+    store
+        .save_graph(path, graph)
+        .map_err(|error| AppError::io(format!("{error:#}")))
 }
 
 fn indent(lines: &[String]) -> String {
@@ -52,23 +65,23 @@ mod tests {
             std::path::PathBuf::from(graph_name)
         }
 
-        fn create_graph(&self, _graph_name: &str) -> Result<std::path::PathBuf> {
+        fn create_graph(&self, _graph_name: &str) -> anyhow::Result<std::path::PathBuf> {
             unreachable!("create is not part of the mutation boundary")
         }
 
-        fn resolve_graph_path(&self, _graph: &str) -> Result<std::path::PathBuf> {
+        fn resolve_graph_path(&self, _graph: &str) -> anyhow::Result<std::path::PathBuf> {
             unreachable!()
         }
 
-        fn list_graphs(&self) -> Result<Vec<(String, std::path::PathBuf)>> {
+        fn list_graphs(&self) -> anyhow::Result<Vec<(String, std::path::PathBuf)>> {
             unreachable!()
         }
 
-        fn load_graph(&self, _path: &Path) -> Result<GraphFile> {
+        fn load_graph(&self, _path: &Path) -> anyhow::Result<GraphFile> {
             unreachable!()
         }
 
-        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> Result<()> {
+        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> anyhow::Result<()> {
             panic!("an invalid candidate must never reach the store");
         }
     }
@@ -94,5 +107,9 @@ mod tests {
             .expect_err("dangling edge must be rejected");
 
         assert!(error.to_string().contains("edge target missing"));
+        assert_eq!(
+            error.category,
+            crate::app::contract::ErrorCategory::Validation
+        );
     }
 }

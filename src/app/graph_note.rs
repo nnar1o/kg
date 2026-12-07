@@ -1,5 +1,6 @@
-use anyhow::{Result, bail};
-
+use crate::app::contract::{
+    AppError, AppResult, CommitOutcome, MutationKind, MutationResult, ResultData, TextResult,
+};
 use crate::cli::NoteCommand;
 use crate::graph::GraphFile;
 use crate::schema::GraphSchema;
@@ -12,7 +13,10 @@ pub(crate) struct GraphNoteContext<'a> {
     pub(crate) schema: Option<&'a GraphSchema>,
 }
 
-pub(crate) fn execute_note(command: NoteCommand, context: GraphNoteContext<'_>) -> Result<String> {
+pub(crate) fn execute_note(
+    command: NoteCommand,
+    context: GraphNoteContext<'_>,
+) -> AppResult<ResultData> {
     match command {
         NoteCommand::Add(args) => {
             let note = crate::build_note(context.graph_file, args)?;
@@ -23,21 +27,28 @@ pub(crate) fn execute_note(command: NoteCommand, context: GraphNoteContext<'_>) 
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "note.add",
                 Some(note.id.clone()),
                 context.graph_file,
-            );
-            Ok(format!("+ note {}\n", note.id))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(
+                MutationResult::committed(MutationKind::NoteAdd, vec![note.id])
+                    .with_commit(CommitOutcome::with_warnings(warnings)),
+            ))
         }
-        NoteCommand::List(args) => Ok(crate::render_note_list(context.graph_file, &args)),
+        NoteCommand::List(args) => Ok(ResultData::Text(TextResult {
+            text: crate::render_note_list(context.graph_file, &args),
+        })),
         NoteCommand::Remove { id } => {
             let before = context.graph_file.notes.len();
             context.graph_file.notes.retain(|note| note.id != id);
             let removed = before.saturating_sub(context.graph_file.notes.len());
             if removed == 0 {
-                bail!("note not found: {id}");
+                return Err(AppError::not_found(format!("note not found: {id}")));
             }
             crate::commit::commit_graph(
                 context.store,
@@ -45,13 +56,18 @@ pub(crate) fn execute_note(command: NoteCommand, context: GraphNoteContext<'_>) 
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "note.remove",
                 Some(id.clone()),
                 context.graph_file,
-            );
-            Ok(format!("- note {id}\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(
+                MutationResult::committed(MutationKind::NoteRemove, vec![id])
+                    .with_commit(CommitOutcome::with_warnings(warnings)),
+            ))
         }
     }
 }

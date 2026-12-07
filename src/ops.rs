@@ -1,7 +1,6 @@
 #![allow(clippy::ptr_arg, clippy::field_reassign_with_default)]
 
-use anyhow::{Result, anyhow, bail};
-
+use crate::app::contract::{AppError, AppResult};
 use crate::graph::{Edge, GraphFile, Node};
 use crate::validate::{
     edge_type_rule, format_edge_source_type_error, format_edge_target_type_error,
@@ -12,16 +11,16 @@ use crate::validate::{
 // Node mutations
 // ---------------------------------------------------------------------------
 
-pub fn validate_node(node: &Node) -> Result<()> {
+pub fn validate_node(node: &Node) -> AppResult<()> {
     if !is_valid_node_type(&node.r#type) {
-        bail!(
+        return Err(AppError::validation(format!(
             "invalid node_type '{}'. Valid types: {:?}",
             node.r#type,
             crate::validate::VALID_TYPES
-        );
+        )));
     }
     if let Err(error) = crate::validate::canonicalize_node_id_for_type(&node.id, &node.r#type) {
-        bail!(error);
+        return Err(AppError::validation(error));
     }
     // Legacy scanner records are static data now: keep type/id/edge integrity,
     // but do not demand the manual authorship metadata they never carried.
@@ -31,11 +30,14 @@ pub fn validate_node(node: &Node) -> Result<()> {
     Ok(())
 }
 
-pub fn add_node(graph: &mut GraphFile, mut node: Node) -> Result<()> {
+pub fn add_node(graph: &mut GraphFile, mut node: Node) -> AppResult<()> {
     normalize_sources(&mut node.source_files);
     validate_node(&node)?;
     if graph.node_by_id(&node.id).is_some() {
-        bail!("node already exists: {}", node.id);
+        return Err(AppError::conflict(format!(
+            "node already exists: {}",
+            node.id
+        )));
     }
     graph.nodes.push(node);
     graph.refresh_counts();
@@ -59,12 +61,12 @@ pub fn modify_node(
     sources: Vec<String>,
     valid_from: Option<String>,
     valid_to: Option<String>,
-) -> Result<()> {
+) -> AppResult<()> {
     let idx = graph
         .nodes
         .iter()
         .position(|node| node.id == id)
-        .ok_or_else(|| anyhow!("node not found: {id}"))?;
+        .ok_or_else(|| AppError::not_found(format!("node not found: {id}")))?;
 
     let mut updated = graph.nodes[idx].clone();
 
@@ -117,51 +119,70 @@ pub fn modify_node(
     Ok(())
 }
 
-fn validate_importance(value: f64) -> Result<()> {
+fn validate_importance(value: f64) -> AppResult<()> {
     if crate::validate::is_valid_importance(value) {
         return Ok(());
     }
-    bail!("importance must be in range 0..1, got {value}")
+    Err(AppError::validation(format!(
+        "importance must be in range 0..1, got {value}"
+    )))
 }
 
-fn validate_required_metadata(node: &Node) -> Result<()> {
+fn validate_required_metadata(node: &Node) -> AppResult<()> {
     if node.name.trim().is_empty() {
-        bail!("name is required and cannot be empty");
+        return Err(AppError::validation("name is required and cannot be empty"));
     }
     if node.properties.description.trim().is_empty() {
-        bail!("description is required and cannot be empty");
+        return Err(AppError::validation(
+            "description is required and cannot be empty",
+        ));
     }
     if node.properties.domain_area.trim().is_empty() {
-        bail!("domain_area is required and cannot be empty");
+        return Err(AppError::validation(
+            "domain_area is required and cannot be empty",
+        ));
     }
     if node.properties.provenance.trim().is_empty() {
-        bail!("provenance is required and cannot be empty");
+        return Err(AppError::validation(
+            "provenance is required and cannot be empty",
+        ));
     }
     if !crate::validate::VALID_PROVENANCE_CODES.contains(&node.properties.provenance.as_str()) {
-        bail!(
+        return Err(AppError::validation(format!(
             "provenance must be one of: {}",
             crate::validate::VALID_PROVENANCE_CODES.join(", ")
-        );
+        )));
     }
     let Some(confidence) = node.properties.confidence else {
-        bail!("confidence is required and must be in range 0..1");
+        return Err(AppError::validation(
+            "confidence is required and must be in range 0..1",
+        ));
     };
     if !(0.0..=1.0).contains(&confidence) {
-        bail!("confidence must be in range 0..1, got {confidence}");
+        return Err(AppError::validation(format!(
+            "confidence must be in range 0..1, got {confidence}"
+        )));
     }
     if node.properties.created_at.trim().is_empty() {
-        bail!("created_at is required and cannot be empty");
+        return Err(AppError::validation(
+            "created_at is required and cannot be empty",
+        ));
     }
     if !crate::validate::is_valid_iso_utc_timestamp(node.properties.created_at.trim()) {
-        bail!("created_at must use UTC format YYYY-MM-DDTHH:MM:SSZ");
+        return Err(AppError::validation(
+            "created_at must use UTC format YYYY-MM-DDTHH:MM:SSZ",
+        ));
     }
 
     if node.source_files.is_empty() {
-        bail!("at least one --source is required");
+        return Err(AppError::validation("at least one --source is required"));
     }
     for source in &node.source_files {
         if let Err(err) = crate::validate::validate_source_reference(source) {
-            bail!("invalid source '{}': {err}", source);
+            return Err(AppError::validation(format!(
+                "invalid source '{}': {err}",
+                source
+            )));
         }
     }
 
@@ -169,11 +190,11 @@ fn validate_required_metadata(node: &Node) -> Result<()> {
     Ok(())
 }
 
-pub fn remove_node(graph: &mut GraphFile, id: &str) -> Result<usize> {
+pub fn remove_node(graph: &mut GraphFile, id: &str) -> AppResult<usize> {
     let before_nodes = graph.nodes.len();
     graph.nodes.retain(|node| node.id != id);
     if before_nodes == graph.nodes.len() {
-        bail!("node not found: {id}");
+        return Err(AppError::not_found(format!("node not found: {id}")));
     }
     let before_edges = graph.edges.len();
     graph
@@ -188,13 +209,13 @@ pub fn remove_node(graph: &mut GraphFile, id: &str) -> Result<usize> {
 // Edge mutations
 // ---------------------------------------------------------------------------
 
-pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> Result<()> {
+pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> AppResult<()> {
     if !is_valid_relation(&edge.relation) {
-        bail!(
+        return Err(AppError::validation(format!(
             "invalid relation '{}'. Valid: {:?}",
             edge.relation,
             crate::validate::VALID_RELATIONS
-        );
+        )));
     }
 
     if let Err(error) = crate::validate::validate_bidirectional_similarity_edge(
@@ -204,7 +225,7 @@ pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> Result<()> {
         &edge.properties.detail,
         edge.properties.bidirectional,
     ) {
-        bail!(error);
+        return Err(AppError::validation(error));
     }
 
     let src_node = graph.node_by_id(&edge.source_id);
@@ -216,36 +237,42 @@ pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> Result<()> {
         && let Some((src_types, tgt_types)) = edge_type_rule(edge.relation.as_str())
     {
         if !src_types.is_empty() && !src_types.contains(&src.r#type.as_str()) {
-            bail!(
-                "{}",
-                format_edge_source_type_error(&src.r#type, edge.relation.as_str(), src_types)
-            );
+            return Err(AppError::validation(format_edge_source_type_error(
+                &src.r#type,
+                edge.relation.as_str(),
+                src_types,
+            )));
         }
         if !tgt_types.is_empty() && !tgt_types.contains(&tgt.r#type.as_str()) {
-            bail!(
-                "{}",
-                format_edge_target_type_error(&tgt.r#type, edge.relation.as_str(), tgt_types)
-            );
+            return Err(AppError::validation(format_edge_target_type_error(
+                &tgt.r#type,
+                edge.relation.as_str(),
+                tgt_types,
+            )));
         }
     }
     Ok(())
 }
 
-pub fn add_edge(graph: &mut GraphFile, edge: Edge) -> Result<()> {
+pub fn add_edge(graph: &mut GraphFile, edge: Edge) -> AppResult<()> {
     validate_edge(graph, &edge)?;
     if graph.node_by_id(&edge.source_id).is_none() {
-        bail!("source node not found: {}", edge.source_id);
+        return Err(AppError::not_found(format!(
+            "source node not found: {}",
+            edge.source_id
+        )));
     }
     if graph.node_by_id(&edge.target_id).is_none() {
-        bail!("target node not found: {}", edge.target_id);
+        return Err(AppError::not_found(format!(
+            "target node not found: {}",
+            edge.target_id
+        )));
     }
     if graph.has_edge(&edge.source_id, &edge.relation, &edge.target_id) {
-        bail!(
+        return Err(AppError::conflict(format!(
             "edge already exists: {} {} {}",
-            edge.source_id,
-            edge.relation,
-            edge.target_id
-        );
+            edge.source_id, edge.relation, edge.target_id
+        )));
     }
     graph.edges.push(edge);
     graph.refresh_counts();
@@ -257,13 +284,15 @@ pub fn remove_edge(
     source_id: &str,
     relation: &str,
     target_id: &str,
-) -> Result<()> {
+) -> AppResult<()> {
     let before = graph.edges.len();
     graph.edges.retain(|edge| {
         !(edge.source_id == source_id && edge.relation == relation && edge.target_id == target_id)
     });
     if before == graph.edges.len() {
-        bail!("edge not found: {source_id} {relation} {target_id}");
+        return Err(AppError::not_found(format!(
+            "edge not found: {source_id} {relation} {target_id}"
+        )));
     }
     graph.refresh_counts();
     Ok(())
@@ -346,6 +375,26 @@ mod tests {
             result.unwrap_err().to_string(),
             "at least one --source is required"
         );
+    }
+
+    #[test]
+    fn typed_error_categories_cover_domain_outcomes() {
+        use crate::app::contract::ErrorCategory;
+        use crate::graph::GraphFile;
+
+        let mut graph = GraphFile::new("test");
+        let mut invalid = valid_node("concept:n1", "Test Node", "Concept");
+        invalid.name.clear();
+        let error = add_node(&mut graph, invalid).expect_err("invalid node");
+        assert_eq!(error.category, ErrorCategory::Validation);
+
+        let node = valid_node("concept:n1", "Test Node", "Concept");
+        add_node(&mut graph, node.clone()).expect("first add");
+        let error = add_node(&mut graph, node).expect_err("duplicate");
+        assert_eq!(error.category, ErrorCategory::Conflict);
+
+        let error = remove_node(&mut graph, "concept:missing").expect_err("missing");
+        assert_eq!(error.category, ErrorCategory::NotFound);
     }
 
     #[test]

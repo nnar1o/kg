@@ -35,9 +35,12 @@ and helpful errors. #7 was addressed by removing the typed tools — only `kg`,
 1. **One entry tool.** `kg` accepts a script of one or more SCL lines
    separated by `;` or newline. There are no separate typed tools — `kg`
    is the single entry point for all operations.
-2. **Graph is implicit.** SCL never requires the graph name as the first
-   token. The MCP server resolves it from the active graph context
-   (server config / session). A `use <graph>` line overrides for the script.
+2. **Graph scope is explicit.** SCL never requires the graph name as the first
+   token. The MCP server resolves it from the top-level `graph` argument, a
+   `use <graph>` line, or an explicit canonical prefix. There is no implicit
+   default graph: a graph-scoped line without one of these fails with
+   `graph_required`. Scope never leaks between requests; an explicit prefix
+   applies to that line only and does not replace the script scope.
 3. **Verb-first grammar.** Every line starts with a verb: `find`, `search`,
    `get`, `add`, `create`, `modify`, `remove`, `connect`, `disconnect`,
    `list`, `stats`, `help`, `use`. No nested subcommands.
@@ -179,8 +182,10 @@ description so LLMs see it up front).
 ```
 use <graphname>
 ```
-Sets active graph for the rest of the script. If omitted, server uses
-its configured default graph.
+Sets the active graph for the rest of the script. When no top-level `graph`
+argument is supplied, every graph-scoped line needs `use` or an explicit
+canonical prefix; there is no implicit default. An explicit canonical prefix
+overrides the active graph for that line only.
 
 ### 4.12 `strict`
 ```
@@ -210,7 +215,9 @@ Place at script start for strict mode throughout.
 | `use fridge` | sets graph context |
 | `strict` | toggles strict mode |
 
-`<g>` = active graph name resolved from `use` or server default.
+`<g>` = active graph name resolved from the top-level `graph` argument or
+`use`; a canonical line may instead prefix its own graph, which applies to that
+line only.
 
 ---
 

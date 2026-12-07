@@ -11,6 +11,16 @@
 - release verification runbook with backup, migration, checksum and rollback steps
 
 ### Changed
+- CLI and MCP now execute one typed application boundary (`ApplicationResult`,
+  `ResultData`, stable `AppError` categories); `find`, `get`, `stats`,
+  validation, graph list and node/edge/note writes expose typed data instead of
+  MCP scraping rendered text
+- MCP script execution lives in `kg::mcp` and shares SCL/canonical parsing and
+  execution with the CLI; per-step `structuredContent` now carries `status`,
+  typed `data`, `{code,message}` errors, commit status and warnings while
+  retaining `cmd`/`kind`/`ok`/`stdout` compatibility fields
+- MCP `strict` stops after the first failed step and returns that step as an
+  error result; `best_effort` continues, and both preserve earlier commits
 - render annotate matches as `text{{kg:<graph>|<node-ref>}}` typed markers instead of inline `[kg ... @...]` notes
 - evaluate each `node find` query once and reuse the result for JSON, compact and full output plus access logging
 - align BM25 retrieval to one deterministic implementation for persisted and in-memory indexes, with canonical-id tie-breaking and interned document tokens

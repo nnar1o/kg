@@ -3,8 +3,11 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use serde::Serialize;
+
 use crate::graph::{Edge, GraphFile};
 
+#[derive(Debug, Clone, Serialize)]
 pub struct ValidationReport {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
@@ -12,14 +15,16 @@ pub struct ValidationReport {
     pub issues: Vec<ValidationIssue>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ValidationSeverity {
     Error,
     Warning,
 }
 
 /// Stable classification of one validation finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ValidationIssueKind {
     MetadataMissing,
     InvalidNodeType,
@@ -51,7 +56,7 @@ pub enum ValidationIssueKind {
 }
 
 /// One structural or advisory validation finding with its subjects.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ValidationIssue {
     pub severity: ValidationSeverity,
     pub kind: ValidationIssueKind,

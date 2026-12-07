@@ -21,6 +21,7 @@ mod fingerprint;
 pub mod graph;
 mod graph_clusters;
 mod graph_diff;
+#[cfg(test)]
 mod graph_list_render;
 mod graph_lock;
 mod graph_merge;
@@ -30,6 +31,7 @@ mod index;
 mod init;
 mod kg_sidecar;
 mod kql;
+pub mod mcp;
 mod ops;
 pub mod output;
 pub mod retrieval_eval;
@@ -49,9 +51,6 @@ pub use graph::{Edge, EdgeProperties, GraphFile, Metadata, Node, NodeProperties,
 pub use graph_lock::acquire_for_graph as acquire_graph_write_lock;
 pub use output::FindMode;
 
-// Re-export extracted functions for cross-module access.
-pub(crate) use find_render::render_find_json;
-pub(crate) use find_render::render_node_json;
 // Re-export for tests and cross-module access.
 #[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use graph_clusters::{find_latest_score_snapshot, render_clusters};
@@ -98,16 +97,20 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
 use cli::{
-    AsOfArgs, AuditArgs, BaselineArgs, CheckArgs, Cli, Command, DiffAsOfArgs, EdgeCommand,
-    ExportDotArgs, ExportGraphmlArgs, ExportMdArgs, ExportMermaidArgs, FindMode as CliFindMode,
-    GraphCommand, HistoryArgs, ImportCsvArgs, ImportMarkdownArgs, MergeStrategy, NodeCommand,
-    NoteAddArgs, NoteCommand, NoteListArgs, ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs,
+    AsOfArgs, BaselineArgs, Cli, Command, DiffAsOfArgs, EdgeCommand, ExportDotArgs,
+    ExportGraphmlArgs, ExportMdArgs, ExportMermaidArgs, FindMode as CliFindMode, GraphCommand,
+    HistoryArgs, ImportCsvArgs, ImportMarkdownArgs, MergeStrategy, NodeCommand, NoteAddArgs,
+    NoteCommand, NoteListArgs, ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs,
     VectorCommand,
 };
 use serde::Serialize;
 // (graph types are re-exported above)
 use storage::{GraphStore, graph_store};
 
+use app::contract::{
+    AppError, AppResult, ApplicationResult, CommandId, ExecutionOutcome, GraphListEntry,
+    GraphListResult, ResultData, Scope,
+};
 use app::graph_annotate::execute_annotate;
 use app::graph_facts::execute_facts;
 use app::graph_node_edge::{GraphCommandContext, execute_edge, execute_node};
@@ -133,7 +136,6 @@ use graph_diff::{
     render_graph_diff, render_graph_diff_from_files, render_graph_diff_json,
     render_graph_diff_json_from_files,
 };
-use graph_list_render::{render_graph_list, render_graph_list_json};
 use graph_merge::merge_graphs;
 
 static EVENT_LOG_MODE: AtomicU8 = AtomicU8::new(0);
@@ -325,7 +327,9 @@ where
 {
     let cli = Cli::parse_from(normalize_args(args));
     let graph_root = default_graph_root(cwd);
-    execute(cli, cwd, &graph_root)
+    execute_application(cli, cwd, &graph_root)
+        .map(|outcome| outcome.rendered)
+        .map_err(anyhow::Error::new)
 }
 
 /// Run kg with CLI arguments, returning errors as Result instead of exiting.
@@ -336,9 +340,23 @@ pub fn run_args_safe<I>(args: I, cwd: &Path) -> Result<String>
 where
     I: IntoIterator<Item = OsString>,
 {
-    let cli = Cli::try_parse_from(normalize_args(args)).map_err(|err| anyhow!(err.to_string()))?;
+    run_typed(args, cwd)
+        .map(|outcome| outcome.rendered)
+        .map_err(anyhow::Error::new)
+}
+
+/// Execute argv through the shared typed boundary.
+///
+/// CLI `run_args*` wrappers and the MCP script runner both use this path, so
+/// parsing, scope and business results have one source of truth.
+pub fn run_typed<I>(args: I, cwd: &Path) -> AppResult<ExecutionOutcome>
+where
+    I: IntoIterator<Item = OsString>,
+{
+    let cli = Cli::try_parse_from(normalize_args(args))
+        .map_err(|err| AppError::invalid_argument(err.to_string()))?;
     let graph_root = default_graph_root(cwd);
-    execute(cli, cwd, &graph_root)
+    execute_application(cli, cwd, &graph_root)
 }
 
 // ---------------------------------------------------------------------------
@@ -375,10 +393,15 @@ where
 // Command dispatch
 // ---------------------------------------------------------------------------
 
-fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
+fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<ExecutionOutcome> {
     configure_event_log_mode(cli.event_log);
+    let normalized = app::contract::command_id(&cli.command);
+    let scope = match &cli.command {
+        Command::Graph { graph, .. } => Scope::graph(graph.clone()),
+        _ => Scope::global(),
+    };
     match cli.command {
-        Command::Init(args) => Ok(init::render_init(&args)),
+        Command::Init(args) => text_outcome(normalized, scope, init::render_init(&args)),
         Command::Create { graph_name } => {
             let store = graph_store(cwd, graph_root, false)?;
             let path = store.create_graph_path(&graph_name);
@@ -386,15 +409,16 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
             let path = store.create_graph(&graph_name)?;
             let graph_file = store.load_graph(&path)?;
             append_event_after_commit(&path, "graph.create", Some(graph_name.clone()), &graph_file);
-            Ok(format!("+ created {}\n", path.display()))
+            text_outcome(normalized, scope, format!("+ created {}\n", path.display()))
         }
         Command::Diff { left, right, json } => {
             let store = graph_store(cwd, graph_root, false)?;
-            if json {
-                render_graph_diff_json(store.as_ref(), &left, &right)
+            let rendered = if json {
+                render_graph_diff_json(store.as_ref(), &left, &right)?
             } else {
-                render_graph_diff(store.as_ref(), &left, &right)
-            }
+                render_graph_diff(store.as_ref(), &left, &right)?
+            };
+            text_outcome(normalized, scope, rendered)
         }
         Command::Merge {
             target,
@@ -402,176 +426,249 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
             strategy,
         } => {
             let store = graph_store(cwd, graph_root, false)?;
-            merge_graphs(cwd, store.as_ref(), &target, &source, strategy)
+            let rendered = merge_graphs(cwd, store.as_ref(), &target, &source, strategy)?;
+            text_outcome(normalized, scope, rendered)
         }
         Command::List(args) => {
             let store = graph_store(cwd, graph_root, false)?;
-            if args.json {
-                render_graph_list_json(store.as_ref())
-            } else {
-                render_graph_list(store.as_ref(), args.full)
-            }
+            let graphs = store
+                .list_graphs()
+                .map_err(|error| AppError::io(format!("{error:#}")))?
+                .into_iter()
+                .map(|(name, path)| GraphListEntry {
+                    name,
+                    path: path.display().to_string(),
+                })
+                .collect();
+            typed_outcome(
+                None,
+                normalized,
+                scope,
+                ResultData::GraphList(GraphListResult {
+                    graphs,
+                    full: args.full,
+                    json: args.json,
+                }),
+            )
         }
         Command::Graph {
             graph,
             legacy,
             command,
         } => {
-            let store = graph_store(cwd, graph_root, legacy)?;
-            let path = store.resolve_graph_path(&graph)?;
+            let store = graph_store(cwd, graph_root, legacy)
+                .map_err(|error| AppError::io(format!("{error:#}")))?;
+            let path = store
+                .resolve_graph_path(&graph)
+                .map_err(|error| AppError::not_found(format!("{error:#}")))?;
             let mutates = graph_command_mutates(&command);
             let _graph_write_lock = if mutates {
-                Some(graph_lock::acquire_for_graph(&path)?)
+                Some(
+                    graph_lock::acquire_for_graph(&path)
+                        .map_err(|error| AppError::io(format!("{error:#}")))?,
+                )
             } else {
                 None
             };
-            let mut graph_file = store.load_graph(&path)?;
+            let mut graph_file = store
+                .load_graph(&path)
+                .map_err(|error| AppError::io(format!("{error:#}")))?;
             // Only mutations need the custom schema: an unreadable schema must
             // fail a write, but it must never make an existing graph unreadable.
             let schema = if mutates {
-                discover_graph_schema(cwd)?
+                discover_graph_schema(cwd)
+                    .map_err(|error| AppError::validation(format!("{error:#}")))?
             } else {
                 None
             };
             let user_short_uid = config::ensure_user_short_uid(cwd);
 
             match command {
-                GraphCommand::Node { command } => execute_node(
-                    command,
-                    GraphCommandContext {
-                        graph_name: &graph,
-                        path: &path,
-                        user_short_uid: &user_short_uid,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                ),
-
-                GraphCommand::Edge { command } => execute_edge(
-                    command,
-                    GraphCommandContext {
-                        graph_name: &graph,
-                        path: &path,
-                        user_short_uid: &user_short_uid,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                ),
-
-                GraphCommand::Note { command } => execute_note(
-                    command,
-                    GraphNoteContext {
-                        path: &path,
-                        graph_file: &mut graph_file,
-                        store: store.as_ref(),
-                        schema: schema.as_ref(),
-                    },
-                ),
-
-                GraphCommand::Schema => {
-                    let schema_str = render_builtin_schema();
-                    Ok(format!(
-                        "# Schema (global)\n\n{}\n\n= graph '{}': nodes: {}, edges: {}\n",
-                        schema_str,
-                        graph,
-                        graph_file.nodes.len(),
-                        graph_file.edges.len()
-                    ))
+                GraphCommand::Node { command } => {
+                    let data = execute_node(
+                        command,
+                        GraphCommandContext {
+                            graph_name: &graph,
+                            path: &path,
+                            user_short_uid: &user_short_uid,
+                            graph_file: &mut graph_file,
+                            schema: schema.as_ref(),
+                            store: store.as_ref(),
+                        },
+                    )?;
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
                 }
-                GraphCommand::Stats(args) => Ok(execute_stats(&graph_file, &args)),
-                GraphCommand::List(args) => execute_list(&graph_file, &args),
-                GraphCommand::Check(args) => Ok(execute_check(&graph_file, cwd, &args)),
-                GraphCommand::Audit(args) => Ok(execute_audit(&graph_file, cwd, &args)),
-
-                GraphCommand::Quality { command } => execute_quality(command, &graph_file, cwd),
-
-                // Short aliases (e.g. `kg graph fridge missing-descriptions`)
-                GraphCommand::MissingDescriptions(args) => {
-                    Ok(execute_missing_descriptions(&graph_file, &args))
+                GraphCommand::Edge { command } => {
+                    let data = execute_edge(
+                        command,
+                        GraphCommandContext {
+                            graph_name: &graph,
+                            path: &path,
+                            user_short_uid: &user_short_uid,
+                            graph_file: &mut graph_file,
+                            schema: schema.as_ref(),
+                            store: store.as_ref(),
+                        },
+                    )?;
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
                 }
-                GraphCommand::MissingFacts(args) => Ok(execute_missing_facts(&graph_file, &args)),
-                GraphCommand::Duplicates(args) => Ok(execute_duplicates(&graph_file, &args)),
-                GraphCommand::EdgeGaps(args) => Ok(execute_edge_gaps(&graph_file, &args)),
-                GraphCommand::Clusters(args) => execute_clusters(&graph_file, &path, &args),
-
-                GraphCommand::ExportHtml(args) => execute_export_html(&graph, &graph_file, args),
-
-                GraphCommand::AccessLog(args) => execute_access_log(&path, args),
-
-                GraphCommand::AccessStats(_) => execute_access_stats(&path),
-                GraphCommand::AccessPaths(args) => execute_access_paths(&path, args),
-                GraphCommand::ImportCsv(args) => execute_import_csv(
-                    GraphTransferContext {
+                GraphCommand::Note { command } => {
+                    let data = execute_note(
+                        command,
+                        GraphNoteContext {
+                            path: &path,
+                            graph_file: &mut graph_file,
+                            store: store.as_ref(),
+                            schema: schema.as_ref(),
+                        },
+                    )?;
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                GraphCommand::Stats(args) => {
+                    let data = execute_stats(&graph_file, &args);
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                GraphCommand::Check(args) => {
+                    let data = execute_check(&graph_file, cwd, &args);
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                GraphCommand::Audit(args) => {
+                    let data = execute_audit(&graph_file, cwd, &args);
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                other => {
+                    let rendered = render_remaining_graph_command(
+                        other,
+                        &graph,
+                        &path,
+                        &mut graph_file,
                         cwd,
-                        graph_name: &graph,
-                        path: &path,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                    args,
-                ),
-                GraphCommand::ImportMarkdown(args) => execute_import_markdown(
-                    GraphTransferContext {
-                        cwd,
-                        graph_name: &graph,
-                        path: &path,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                    args,
-                ),
-                GraphCommand::Kql(args) => execute_kql(&graph_file, args),
-                GraphCommand::Annotate(args) => Ok(execute_annotate(&graph_file, &args)),
-                GraphCommand::Facts(args) => Ok(execute_facts(&graph_file, &args)),
-                GraphCommand::ExportJson(args) => execute_export_json(&graph, &graph_file, args),
-                GraphCommand::ImportJson(args) => {
-                    execute_import_json(&path, &graph, store.as_ref(), schema.as_ref(), args)
+                        schema.as_ref(),
+                        store.as_ref(),
+                    )?;
+                    text_outcome(normalized, scope, rendered)
                 }
-                GraphCommand::ExportDot(args) => execute_export_dot(&graph, &graph_file, args),
-                GraphCommand::ExportMermaid(args) => {
-                    execute_export_mermaid(&graph, &graph_file, args)
-                }
-                GraphCommand::ExportGraphml(args) => {
-                    execute_export_graphml(&graph, &graph_file, args)
-                }
-                GraphCommand::ExportMd(args) => execute_export_md(
-                    GraphTransferContext {
-                        cwd,
-                        graph_name: &graph,
-                        path: &path,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                    args,
-                ),
-                GraphCommand::Split(args) => execute_split(&graph, &graph_file, args),
-                GraphCommand::Vector { command } => execute_vector(
-                    GraphTransferContext {
-                        cwd,
-                        graph_name: &graph,
-                        path: &path,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                    command,
-                ),
-                GraphCommand::AsOf(args) => execute_as_of(&path, &graph, args),
-                GraphCommand::History(args) => execute_history(&path, &graph, args),
-                GraphCommand::Timeline(args) => execute_timeline(&path, &graph, args),
-                GraphCommand::DiffAsOf(args) => execute_diff_as_of(&path, &graph, args),
-                GraphCommand::Baseline(args) => {
-                    Ok(execute_baseline(cwd, &graph, &graph_file, &args)?)
-                }
-                GraphCommand::ScoreAll(args) => execute_score_all(&graph_file, &path, &args),
             }
         }
     }
+}
+
+fn text_outcome(command: CommandId, scope: Scope, rendered: String) -> AppResult<ExecutionOutcome> {
+    let result = ApplicationResult::text(command, scope, rendered.clone());
+    Ok(ExecutionOutcome { result, rendered })
+}
+
+fn typed_outcome(
+    graph: Option<&GraphFile>,
+    command: CommandId,
+    scope: Scope,
+    data: ResultData,
+) -> AppResult<ExecutionOutcome> {
+    let result = ApplicationResult::new(command, scope, data);
+    let rendered = app::render::render_result(graph, &result);
+    Ok(ExecutionOutcome { result, rendered })
+}
+
+fn render_remaining_graph_command(
+    command: GraphCommand,
+    graph: &str,
+    path: &Path,
+    graph_file: &mut GraphFile,
+    cwd: &Path,
+    schema: Option<&GraphSchema>,
+    store: &dyn GraphStore,
+) -> AppResult<String> {
+    let rendered = match command {
+        GraphCommand::Schema => {
+            let schema_str = render_builtin_schema();
+            format!(
+                "# Schema (global)\n\n{}\n\n= graph '{}': nodes: {}, edges: {}\n",
+                schema_str,
+                graph,
+                graph_file.nodes.len(),
+                graph_file.edges.len()
+            )
+        }
+        GraphCommand::List(args) => execute_list(graph_file, &args)?,
+        GraphCommand::Quality { command } => execute_quality(command, graph_file, cwd)?,
+        GraphCommand::MissingDescriptions(args) => execute_missing_descriptions(graph_file, &args),
+        GraphCommand::MissingFacts(args) => execute_missing_facts(graph_file, &args),
+        GraphCommand::Duplicates(args) => execute_duplicates(graph_file, &args),
+        GraphCommand::EdgeGaps(args) => execute_edge_gaps(graph_file, &args),
+        GraphCommand::Clusters(args) => execute_clusters(graph_file, path, &args)?,
+        GraphCommand::ExportHtml(args) => execute_export_html(graph, graph_file, args)?,
+        GraphCommand::AccessLog(args) => execute_access_log(path, args)?,
+        GraphCommand::AccessStats(_) => execute_access_stats(path)?,
+        GraphCommand::AccessPaths(args) => execute_access_paths(path, args)?,
+        GraphCommand::ImportCsv(args) => execute_import_csv(
+            GraphTransferContext {
+                cwd,
+                graph_name: graph,
+                path,
+                graph_file,
+                schema,
+                store,
+            },
+            args,
+        )?,
+        GraphCommand::ImportMarkdown(args) => execute_import_markdown(
+            GraphTransferContext {
+                cwd,
+                graph_name: graph,
+                path,
+                graph_file,
+                schema,
+                store,
+            },
+            args,
+        )?,
+        GraphCommand::Kql(args) => execute_kql(graph_file, args)?,
+        GraphCommand::Annotate(args) => execute_annotate(graph_file, &args),
+        GraphCommand::Facts(args) => execute_facts(graph_file, &args),
+        GraphCommand::ExportJson(args) => execute_export_json(graph, graph_file, args)?,
+        GraphCommand::ImportJson(args) => execute_import_json(path, graph, store, schema, args)?,
+        GraphCommand::ExportDot(args) => execute_export_dot(graph, graph_file, args)?,
+        GraphCommand::ExportMermaid(args) => execute_export_mermaid(graph, graph_file, args)?,
+        GraphCommand::ExportGraphml(args) => execute_export_graphml(graph, graph_file, args)?,
+        GraphCommand::ExportMd(args) => execute_export_md(
+            GraphTransferContext {
+                cwd,
+                graph_name: graph,
+                path,
+                graph_file,
+                schema,
+                store,
+            },
+            args,
+        )?,
+        GraphCommand::Split(args) => execute_split(graph, graph_file, args)?,
+        GraphCommand::Vector { command } => execute_vector(
+            GraphTransferContext {
+                cwd,
+                graph_name: graph,
+                path,
+                graph_file,
+                schema,
+                store,
+            },
+            command,
+        )?,
+        GraphCommand::AsOf(args) => execute_as_of(path, graph, args)?,
+        GraphCommand::History(args) => execute_history(path, graph, args)?,
+        GraphCommand::Timeline(args) => execute_timeline(path, graph, args)?,
+        GraphCommand::DiffAsOf(args) => execute_diff_as_of(path, graph, args)?,
+        GraphCommand::Baseline(args) => execute_baseline(cwd, graph, graph_file, &args)?,
+        GraphCommand::ScoreAll(args) => execute_score_all(graph_file, path, &args)?,
+        GraphCommand::Node { .. }
+        | GraphCommand::Edge { .. }
+        | GraphCommand::Note { .. }
+        | GraphCommand::Stats(_)
+        | GraphCommand::Check(_)
+        | GraphCommand::Audit(_) => {
+            unreachable!("typed commands are dispatched before this adapter")
+        }
+    };
+    Ok(rendered)
 }
 
 fn graph_command_mutates(command: &GraphCommand) -> bool {
@@ -784,25 +881,32 @@ pub(crate) fn append_event_snapshot(
 
 /// Append the post-commit history entry without ever turning a committed
 /// mutation into a reported failure: the event log is optional derived data.
+///
+/// Returns the warning text when the entry was skipped, so typed mutation
+/// results can report it without scraping stderr.
 pub(crate) fn append_event_after_commit(
     path: &Path,
     action: &str,
     detail: Option<String>,
     graph: &GraphFile,
-) {
+) -> Option<String> {
     if let Some(error) = crate::fault::injected(crate::fault::Seam::EventLog) {
-        eprintln!(
-            "warning: graph {} committed but the event log entry was skipped: {error}",
+        let warning = format!(
+            "graph {} committed but the event log entry was skipped: {error}",
             path.display()
         );
-        return;
+        eprintln!("warning: {warning}");
+        return Some(warning);
     }
     if let Err(error) = append_event_snapshot(path, action, detail, graph) {
-        eprintln!(
-            "warning: graph {} committed but the event log entry was not written: {error}",
+        let warning = format!(
+            "graph {} committed but the event log entry was not written: {error}",
             path.display()
         );
+        eprintln!("warning: {warning}");
+        return Some(warning);
     }
+    None
 }
 
 fn configure_event_log_mode(cli_switch_enabled: bool) {
@@ -1725,9 +1829,15 @@ pub(crate) fn render_note_list(graph: &GraphFile, args: &NoteListArgs) -> String
     format!("{}\n", lines.join("\n"))
 }
 
-pub(crate) fn build_note(graph: &GraphFile, args: NoteAddArgs) -> Result<Note> {
+pub(crate) fn build_note(
+    graph: &GraphFile,
+    args: NoteAddArgs,
+) -> crate::app::contract::AppResult<Note> {
     if graph.node_by_id(&args.node_id).is_none() {
-        bail!("node not found: {}", args.node_id);
+        return Err(crate::app::contract::AppError::not_found(format!(
+            "node not found: {}",
+            args.node_id
+        )));
     }
     let ts = now_ms();
     let id = args.id.unwrap_or_else(|| format!("note:{ts}"));
@@ -2157,31 +2267,7 @@ pub fn sidecar_user_short_uid(cwd: &Path) -> String {
 // Validation renderers (check vs audit differ in header only)
 // ---------------------------------------------------------------------------
 
-pub(crate) fn render_check(graph: &GraphFile, cwd: &Path, args: &CheckArgs) -> String {
-    let report = validate_graph(graph, cwd, args.deep, args.base_dir.as_deref());
-    format_validation_report(
-        "check",
-        &report.errors,
-        &report.warnings,
-        args.errors_only,
-        args.warnings_only,
-        args.limit,
-    )
-}
-
-pub(crate) fn render_audit(graph: &GraphFile, cwd: &Path, args: &AuditArgs) -> String {
-    let report = validate_graph(graph, cwd, args.deep, args.base_dir.as_deref());
-    format_validation_report(
-        "audit",
-        &report.errors,
-        &report.warnings,
-        args.errors_only,
-        args.warnings_only,
-        args.limit,
-    )
-}
-
-fn format_validation_report(
+pub(crate) fn format_validation_report(
     header: &str,
     errors: &[String],
     warnings: &[String],
