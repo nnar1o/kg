@@ -1,0 +1,9 @@
+Benchmarking persistence/bm25_build/10000: Analyzing
+persistence/bm25_build/10000
+                        time:   [27.581 ms 27.654 ms 27.764 ms]
+Benchmarking persistence/bm25_load/10000: Analyzing
+persistence/bm25_load/10000
+                        time:   [27.151 ms 27.245 ms 27.376 ms]
+Benchmarking persistence/bm25_save_fresh/10000: Analyzing
+persistence/bm25_save_fresh/10000
+                        time:   [68.948 ms 69.059 ms 69.266 ms]

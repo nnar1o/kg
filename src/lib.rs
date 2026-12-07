@@ -35,6 +35,7 @@ mod kg_sidecar;
 mod kql;
 mod ops;
 pub mod output;
+pub mod retrieval_eval;
 pub mod review;
 mod schema;
 pub mod scl;
@@ -52,7 +53,7 @@ pub use graph_lock::acquire_for_graph as acquire_graph_write_lock;
 pub use output::FindMode;
 
 // Re-export extracted functions for cross-module access.
-pub(crate) use find_render::render_find_json_with_index;
+pub(crate) use find_render::render_find_json;
 pub(crate) use find_render::render_node_json;
 // Re-export for tests and cross-module access.
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -106,7 +107,7 @@ use cli::{
     ImportMarkdownArgs, MergeStrategy, NodeCommand, NoteAddArgs, NoteCommand, NoteListArgs,
     ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs, UpdateArgs, VectorCommand,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 // (graph types are re-exported above)
 use storage::{GraphStore, graph_store};
 
@@ -2094,17 +2095,6 @@ struct BaselineCostMetrics {
 }
 
 #[derive(Debug, Serialize)]
-struct GoldenSetMetrics {
-    cases: usize,
-    hits_any: usize,
-    top1_hits: usize,
-    hit_rate: f64,
-    top1_rate: f64,
-    mrr: f64,
-    ndcg_at_k: f64,
-}
-
-#[derive(Debug, Serialize)]
 struct BaselineQualityScore {
     description_coverage: f64,
     facts_coverage: f64,
@@ -2120,13 +2110,7 @@ struct BaselineReport {
     quality_score: BaselineQualityScore,
     feedback: BaselineFeedbackMetrics,
     cost: BaselineCostMetrics,
-    golden: Option<GoldenSetMetrics>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GoldenSetCase {
-    query: String,
-    expected: Vec<String>,
+    golden: Option<retrieval_eval::GoldenSetReport>,
 }
 
 fn parse_feedback_entries(cwd: &Path, graph_name: &str) -> Result<Vec<FeedbackLogEntry>> {
@@ -2238,7 +2222,10 @@ fn compute_quality_score(snapshot: &crate::analysis::QualitySnapshot) -> Baselin
     }
 }
 
-fn eval_golden_set(graph: &GraphFile, args: &BaselineArgs) -> Result<Option<GoldenSetMetrics>> {
+fn eval_golden_set(
+    graph: &GraphFile,
+    args: &BaselineArgs,
+) -> Result<Option<retrieval_eval::GoldenSetReport>> {
     if matches!(args.mode, CliFindMode::Vector) {
         anyhow::bail!("baseline does not support --mode vector");
     }
@@ -2249,81 +2236,75 @@ fn eval_golden_set(graph: &GraphFile, args: &BaselineArgs) -> Result<Option<Gold
 
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read golden set: {path}"))?;
-    let cases: Vec<GoldenSetCase> =
-        serde_json::from_str(&raw).with_context(|| format!("invalid golden set JSON: {path}"))?;
+    let fixture = retrieval_eval::GoldenFixture::parse(&raw)?;
 
-    if cases.is_empty() {
-        return Ok(Some(GoldenSetMetrics {
-            cases: 0,
-            hits_any: 0,
-            top1_hits: 0,
-            hit_rate: 0.0,
-            top1_rate: 0.0,
-            mrr: 0.0,
-            ndcg_at_k: 0.0,
-        }));
+    let k = args.find_limit;
+    if k == 0 {
+        anyhow::bail!("--find-limit must be at least 1 for golden evaluation");
+    }
+    let mode_label = find_mode_label(args.mode);
+    if let Some(graph_name) = fixture.graph.as_deref() {
+        if graph_name != graph.metadata.name {
+            anyhow::bail!(
+                "golden set targets graph `{graph_name}` but the loaded graph is `{}`",
+                graph.metadata.name
+            );
+        }
+    }
+    if let Some(fixture_mode) = fixture.mode.as_deref() {
+        if fixture_mode != mode_label {
+            anyhow::bail!(
+                "golden set records mode `{fixture_mode}` but evaluation runs `{mode_label}`"
+            );
+        }
+    }
+    if let Some(fixture_k) = fixture.k {
+        if fixture_k != k {
+            anyhow::bail!("golden set records k={fixture_k} but --find-limit is {k}");
+        }
     }
 
     let mode = map_find_mode(args.mode);
-    let mut hits_any = 0usize;
-    let mut top1_hits = 0usize;
-    let mut mrr_sum = 0.0;
-    let mut ndcg_sum = 0.0;
+    let mut case_metrics = Vec::with_capacity(fixture.cases.len());
+    let mut duplicate_returns = 0usize;
+    for case in &fixture.cases {
+        let returned: Vec<String> =
+            output::find_nodes(graph, &case.query, k, args.include_features, false, mode)
+                .into_iter()
+                .map(|node| node.id)
+                .collect();
+        let metrics = retrieval_eval::evaluate_case(&returned, &case.expected, k)
+            .with_context(|| format!("golden case {}", case.id))?;
+        duplicate_returns += metrics.duplicate_returns;
+        case_metrics.push(metrics);
+    }
 
-    for case in &cases {
-        let results = output::find_nodes(
-            graph,
-            &case.query,
-            args.find_limit,
-            args.include_features,
-            false,
-            mode,
-        );
-
-        let mut first_rank: Option<usize> = None;
-        for (idx, node) in results.iter().enumerate() {
-            if case.expected.iter().any(|id| id == &node.id) {
-                first_rank = Some(idx + 1);
-                break;
-            }
-        }
-
-        if let Some(rank) = first_rank {
-            hits_any += 1;
-            if rank == 1 {
-                top1_hits += 1;
-            }
-            mrr_sum += 1.0 / rank as f64;
-        }
-
-        let mut dcg = 0.0;
-        for (idx, node) in results.iter().enumerate() {
-            if case.expected.iter().any(|id| id == &node.id) {
-                let denom = (idx as f64 + 2.0).log2();
-                dcg += 1.0 / denom;
-            }
-        }
-        let ideal_hits = case.expected.len().min(results.len());
-        let mut idcg = 0.0;
-        for rank in 0..ideal_hits {
-            let denom = (rank as f64 + 2.0).log2();
-            idcg += 1.0 / denom;
-        }
-        if idcg > 0.0 {
-            ndcg_sum += dcg / idcg;
+    let mut false_positives = 0usize;
+    for case in &fixture.no_match {
+        let hits = output::find_nodes(graph, &case.query, k, args.include_features, false, mode);
+        if !hits.is_empty() {
+            false_positives += 1;
         }
     }
 
-    let total = cases.len() as f64;
-    Ok(Some(GoldenSetMetrics {
-        cases: cases.len(),
-        hits_any,
-        top1_hits,
-        hit_rate: hits_any as f64 / total,
-        top1_rate: top1_hits as f64 / total,
-        mrr: mrr_sum / total,
-        ndcg_at_k: ndcg_sum / total,
-    }))
+    Ok(Some(retrieval_eval::aggregate(
+        &fixture.fixture_version,
+        mode_label,
+        k,
+        &case_metrics,
+        fixture.no_match.len(),
+        false_positives,
+        duplicate_returns,
+    )))
+}
+
+fn find_mode_label(mode: CliFindMode) -> &'static str {
+    match mode {
+        CliFindMode::Fuzzy => "fuzzy",
+        CliFindMode::Bm25 => "bm25",
+        CliFindMode::Hybrid => "hybrid",
+        CliFindMode::Vector => "vector",
+    }
 }
 
 pub(crate) fn render_baseline_report(
@@ -2443,11 +2424,28 @@ pub(crate) fn render_baseline_report(
 
     if let Some(golden) = report.golden {
         lines.push(String::from("golden_set:"));
+        lines.push(format!("- fixture_version: {}", golden.fixture_version));
+        lines.push(format!("- mode: {}", golden.mode));
+        lines.push(format!("- k: {}", golden.k));
+        lines.push(format!("- evaluated: {}", golden.evaluated));
         lines.push(format!("- cases: {}", golden.cases));
-        lines.push(format!("- hit_rate: {:.1}%", golden.hit_rate * 100.0));
-        lines.push(format!("- top1_rate: {:.1}%", golden.top1_rate * 100.0));
-        lines.push(format!("- mrr: {:.3}", golden.mrr));
-        lines.push(format!("- ndcg@k: {:.3}", golden.ndcg_at_k));
+        if golden.evaluated {
+            lines.push(format!("- hit_rate: {:.1}%", golden.hit_rate * 100.0));
+            lines.push(format!("- top1_rate: {:.1}%", golden.top1_rate * 100.0));
+            lines.push(format!("- mrr: {:.3}", golden.mrr));
+            lines.push(format!("- ndcg@k: {:.3}", golden.ndcg_at_k));
+        } else {
+            lines.push(String::from(
+                "- note: no positive cases, evaluation skipped",
+            ));
+        }
+        lines.push(format!("- no_match_cases: {}", golden.no_match_cases));
+        lines.push(format!("- false_positives: {}", golden.false_positives));
+        lines.push(format!(
+            "- false_positive_rate: {:.1}%",
+            golden.false_positive_rate * 100.0
+        ));
+        lines.push(format!("- duplicate_returns: {}", golden.duplicate_returns));
     }
 
     Ok(format!("{}\n", lines.join("\n")))

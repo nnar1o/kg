@@ -100,69 +100,50 @@ pub(crate) fn execute_node(
 
             let find_mode = crate::map_find_mode(mode);
             let timer = access_log::Timer::new();
-            let mut query_hits: Vec<Vec<String>> = Vec::new();
-            let mut query_result_counts: Vec<usize> = Vec::new();
-            for query in &queries {
-                let matches = output::find_nodes_with_index_tuned(
-                    context.graph_file,
-                    query,
-                    limit,
-                    true,
-                    include_metadata,
-                    find_mode,
-                    bm25_index.as_ref(),
-                    tune_parsed.as_ref(),
-                );
-                query_result_counts.push(matches.len());
-                query_hits.push(matches.into_iter().map(|node| node.id).collect());
-            }
+            let evaluations: Vec<output::FindEvaluation> = queries
+                .iter()
+                .map(|query| {
+                    output::evaluate_find(
+                        context.graph_file,
+                        query,
+                        limit,
+                        true,
+                        include_metadata,
+                        find_mode,
+                        bm25_index.as_ref(),
+                        tune_parsed.as_ref(),
+                    )
+                })
+                .collect();
             let result = if json {
-                crate::render_find_json_with_index(
-                    context.graph_file,
-                    &queries,
-                    limit,
-                    include_metadata,
-                    find_mode,
-                    debug_score,
-                    bm25_index.as_ref(),
-                    tune_parsed.as_ref(),
-                )
+                crate::render_find_json(&evaluations, debug_score)
             } else if full {
-                output::render_find_with_index_tuned(
-                    context.graph_file,
-                    &queries,
-                    limit,
-                    true,
-                    include_metadata,
-                    find_mode,
-                    full,
-                    debug_score,
-                    bm25_index.as_ref(),
-                    tune_parsed.as_ref(),
-                )
+                output::render_find_evaluations(context.graph_file, &evaluations, true, debug_score)
             } else {
-                output::render_find_adaptive_with_index_tuned(
+                output::render_find_adaptive_evaluations(
                     context.graph_file,
-                    &queries,
-                    limit,
-                    true,
-                    include_metadata,
-                    find_mode,
+                    &evaluations,
                     output_size,
                     debug_score,
-                    bm25_index.as_ref(),
-                    tune_parsed.as_ref(),
                 )
             };
             let duration_ms = timer.elapsed_ms();
 
-            for (query, count) in queries.iter().zip(query_result_counts.into_iter()) {
-                let entry = access_log::AccessLogEntry::new(query.clone(), count, duration_ms);
+            for evaluation in &evaluations {
+                let entry = access_log::AccessLogEntry::new(
+                    evaluation.query.clone(),
+                    evaluation.rows.len(),
+                    duration_ms,
+                );
                 if let Err(error) = access_log::append_entry(context.path, &entry) {
                     eprintln!("warning: failed to log access: {}", error);
                 }
             }
-            for node_id in query_hits.into_iter().flatten() {
+            for node_id in evaluations
+                .iter()
+                .flat_map(|evaluation| evaluation.rows.iter())
+                .map(|row| row.node.id.clone())
+            {
                 if let Err(error) =
                     access_log::append_hit(context.path, context.user_short_uid, &node_id)
                 {
@@ -623,4 +604,128 @@ fn resolve_existing_node_id(graph: &GraphFile, raw_id: &str) -> String {
         return raw_id.to_owned();
     }
     crate::validate::normalize_node_id(raw_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::FindMode as CliFindMode;
+
+    struct FindOnlyStore;
+
+    impl GraphStore for FindOnlyStore {
+        fn create_graph(&self, _graph_name: &str) -> Result<PathBuf> {
+            anyhow::bail!("store not used by find tests")
+        }
+
+        fn resolve_graph_path(&self, _graph: &str) -> Result<PathBuf> {
+            anyhow::bail!("store not used by find tests")
+        }
+
+        fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>> {
+            anyhow::bail!("store not used by find tests")
+        }
+
+        fn load_graph(&self, _path: &Path) -> Result<GraphFile> {
+            anyhow::bail!("store not used by find tests")
+        }
+
+        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> Result<()> {
+            anyhow::bail!("store not used by find tests")
+        }
+    }
+
+    fn searchable_graph() -> GraphFile {
+        let mut graph = GraphFile::new("find-eval");
+        for (id, name, description) in [
+            ("concept:alpha", "Alpha", "alpha component"),
+            ("concept:beta", "Beta", "beta component"),
+        ] {
+            graph.nodes.push(Node {
+                id: id.to_owned(),
+                r#type: "Concept".to_owned(),
+                name: name.to_owned(),
+                properties: NodeProperties {
+                    description: description.to_owned(),
+                    provenance: "test".to_owned(),
+                    ..NodeProperties::default()
+                },
+                source_files: vec!["docs/test.md".to_owned()],
+            });
+        }
+        graph.refresh_counts();
+        graph
+    }
+
+    fn run_find(json: bool, full: bool, output_size: Option<usize>) -> String {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("find-eval.json");
+        let mut graph = searchable_graph();
+        let store = FindOnlyStore;
+        let command = NodeCommand::Find {
+            queries: vec!["alpha".to_owned(), "beta".to_owned()],
+            limit: 5,
+            mode: CliFindMode::Fuzzy,
+            full,
+            output_size,
+            json,
+            debug_score: false,
+            include_metadata: false,
+            skip_feedback: false,
+            tune: None,
+            vector_query: None,
+        };
+
+        crate::output::evaluation_counter::take();
+        let rendered = execute_node(
+            command,
+            GraphCommandContext {
+                graph_name: "find-eval",
+                path: &path,
+                user_short_uid: "aaaaaa",
+                graph_file: &mut graph,
+                schema: None,
+                store: &store,
+            },
+        )
+        .expect("find succeeds");
+        assert_eq!(
+            crate::output::evaluation_counter::take(),
+            2,
+            "two queries must be evaluated exactly twice"
+        );
+        rendered
+    }
+
+    #[test]
+    fn find_evaluates_each_query_once_for_json_output() {
+        let rendered = run_find(true, false, None);
+
+        assert!(rendered.contains("\"total\": 2"));
+        assert_eq!(rendered.matches("\"query\"").count(), 2);
+    }
+
+    #[test]
+    fn find_evaluates_each_query_once_for_compact_output() {
+        let rendered = run_find(false, false, None);
+
+        assert!(rendered.contains("? alpha"));
+        assert!(rendered.contains("? beta"));
+    }
+
+    #[test]
+    fn find_evaluates_each_query_once_for_full_output() {
+        let rendered = run_find(false, true, None);
+
+        assert!(rendered.contains("? alpha"));
+        assert!(rendered.contains("? beta"));
+    }
+
+    #[test]
+    fn find_evaluates_each_query_once_with_explicit_output_size() {
+        let rendered = run_find(false, false, Some(600));
+
+        assert!(rendered.contains("? alpha"));
+        assert!(rendered.contains("? beta"));
+    }
 }

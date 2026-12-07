@@ -106,6 +106,25 @@ struct ScoredNode<'a> {
     breakdown: ScoreBreakdown,
 }
 
+impl ScoredNode<'_> {
+    fn into_result(self) -> ScoredNodeResult {
+        ScoredNodeResult {
+            score: self.score,
+            node: self.node.clone(),
+            breakdown: ScoreBreakdownResult {
+                raw_relevance: self.breakdown.raw_relevance,
+                normalized_relevance: self.breakdown.normalized_relevance,
+                lexical_boost: self.breakdown.lexical_boost,
+                feedback_boost: self.breakdown.feedback_boost,
+                importance_boost: self.breakdown.importance_boost,
+                authority_raw: self.breakdown.authority_raw,
+                authority_applied: self.breakdown.authority_applied,
+                authority_cap: self.breakdown.authority_cap,
+            },
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct ScoreBreakdown {
     raw_relevance: f64,
@@ -207,6 +226,72 @@ pub struct ScoredNodeResult {
     pub breakdown: ScoreBreakdownResult,
 }
 
+/// One evaluated query: every matching row counted once, truncated to the limit.
+///
+/// Renderers, access diagnostics and JSON output all consume the same
+/// evaluation, so a query is never scored twice for one request.
+#[derive(Debug, Clone)]
+pub struct FindEvaluation {
+    pub query: String,
+    /// Total matches before the limit was applied.
+    pub total: usize,
+    /// Ranked rows actually shown, ordered by score then canonical node id.
+    pub rows: Vec<ScoredNodeResult>,
+}
+
+/// Evaluate one find query exactly once.
+pub fn evaluate_find(
+    graph: &GraphFile,
+    query: &str,
+    limit: usize,
+    include_features: bool,
+    include_metadata: bool,
+    mode: FindMode,
+    index: Option<&Bm25Index>,
+    tune: Option<&FindTune>,
+) -> FindEvaluation {
+    let matches = find_all_matches_with_index(
+        graph,
+        query,
+        include_features,
+        include_metadata,
+        mode,
+        index,
+        tune,
+    );
+    let total = matches.len();
+    let rows = matches
+        .into_iter()
+        .take(limit)
+        .map(|scored| scored.into_result())
+        .collect();
+    #[cfg(test)]
+    evaluation_counter::record();
+    FindEvaluation {
+        query: query.to_owned(),
+        total,
+        rows,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod evaluation_counter {
+    use std::cell::Cell;
+
+    thread_local! {
+        static COUNT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn record() {
+        COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    /// Number of queries evaluated on this thread since the last reset.
+    pub(crate) fn take() -> usize {
+        COUNT.with(|count| count.replace(0))
+    }
+}
+
 pub fn render_find(
     graph: &GraphFile,
     queries: &[String],
@@ -266,31 +351,49 @@ pub fn render_find_with_index_tuned(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> String {
+    let evaluations: Vec<FindEvaluation> = queries
+        .iter()
+        .map(|query| {
+            evaluate_find(
+                graph,
+                query,
+                limit,
+                include_features,
+                include_metadata,
+                mode,
+                index,
+                tune,
+            )
+        })
+        .collect();
+    render_find_evaluations(graph, &evaluations, full, debug_score)
+}
+
+/// Render evaluated queries as text; exact and full output share one evaluation.
+pub fn render_find_evaluations(
+    graph: &GraphFile,
+    evaluations: &[FindEvaluation],
+    full: bool,
+    debug_score: bool,
+) -> String {
     let mut sections = Vec::new();
-    for query in queries {
-        let matches = find_all_matches_with_index(
-            graph,
-            query,
-            include_features,
-            include_metadata,
-            mode,
-            index,
-            tune,
-        );
-        let total = matches.len();
-        let visible: Vec<_> = matches.into_iter().take(limit).collect();
-        let shown = visible.len();
-        let mut lines = vec![render_result_header(query, shown, total)];
-        for scored in visible {
+    for evaluation in evaluations {
+        let shown = evaluation.rows.len();
+        let mut lines = vec![render_result_header(
+            &evaluation.query,
+            shown,
+            evaluation.total,
+        )];
+        for scored in &evaluation.rows {
             lines.push(render_scored_node_block(
                 graph,
-                &scored,
+                scored,
                 full,
                 debug_score,
-                Some(query.as_str()),
+                Some(evaluation.query.as_str()),
             ));
         }
-        push_limit_omission_line(&mut lines, shown, total);
+        push_limit_omission_line(&mut lines, shown, evaluation.total);
         sections.push(lines.join("\n"));
     }
     format!("{}\n", sections.join("\n\n"))
@@ -563,24 +666,52 @@ pub fn render_find_adaptive_with_index_tuned(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> String {
+    let evaluations: Vec<FindEvaluation> = queries
+        .iter()
+        .map(|query| {
+            evaluate_find(
+                graph,
+                query,
+                limit,
+                include_features,
+                include_metadata,
+                mode,
+                index,
+                tune,
+            )
+        })
+        .collect();
+    render_find_adaptive_evaluations(graph, &evaluations, target_chars, debug_score)
+}
+
+/// Render evaluated queries with adaptive detail, reusing one evaluation per query.
+pub fn render_find_adaptive_evaluations(
+    graph: &GraphFile,
+    evaluations: &[FindEvaluation],
+    target_chars: Option<usize>,
+    debug_score: bool,
+) -> String {
     let target = clamp_target_chars(target_chars);
     let mut sections = Vec::new();
-    for query in queries {
-        let matches = find_all_matches_with_index(
-            graph,
-            query,
-            include_features,
-            include_metadata,
-            mode,
-            index,
-            tune,
-        );
-        let total = matches.len();
-        let visible: Vec<_> = matches.into_iter().take(limit).collect();
-        let section = if visible.len() == 1 {
-            render_single_result_section(graph, query, &visible[0], total, target, debug_score)
+    for evaluation in evaluations {
+        let section = if evaluation.rows.len() == 1 {
+            render_single_result_section(
+                graph,
+                &evaluation.query,
+                &evaluation.rows[0],
+                evaluation.total,
+                target,
+                debug_score,
+            )
         } else {
-            render_multi_result_section(graph, query, &visible, total, target, debug_score)
+            render_multi_result_section(
+                graph,
+                &evaluation.query,
+                &evaluation.rows,
+                evaluation.total,
+                target,
+                debug_score,
+            )
         };
         sections.push(section);
     }
@@ -677,7 +808,7 @@ fn clamp_target_chars(target_chars: Option<usize>) -> usize {
 fn render_single_result_section(
     graph: &GraphFile,
     query: &str,
-    node: &ScoredNode<'_>,
+    node: &ScoredNodeResult,
     total_available: usize,
     target: usize,
     debug_score: bool,
@@ -717,7 +848,7 @@ fn render_single_result_section(
 fn render_multi_result_section(
     graph: &GraphFile,
     query: &str,
-    nodes: &[ScoredNode<'_>],
+    nodes: &[ScoredNodeResult],
     total_available: usize,
     target: usize,
     debug_score: bool,
@@ -750,7 +881,7 @@ fn render_multi_result_section(
                 debug_score,
             ));
             if depth > 0 {
-                lines.extend(render_neighbor_layers(graph, node.node, depth, detail));
+                lines.extend(render_neighbor_layers(graph, &node.node, depth, detail));
             }
         }
         if visible_total > shown {
@@ -839,7 +970,7 @@ fn render_single_result_candidate(
     graph: &GraphFile,
     query: &str,
     header: &str,
-    node: &ScoredNode<'_>,
+    node: &ScoredNodeResult,
     total_available: usize,
     depth: usize,
     detail: DetailLevel,
@@ -889,7 +1020,7 @@ fn render_single_node_candidate_lines(
 fn render_scored_node_candidate_lines(
     graph: &GraphFile,
     query: &str,
-    node: &ScoredNode<'_>,
+    node: &ScoredNodeResult,
     depth: usize,
     detail: DetailLevel,
     edge_cap: usize,
@@ -901,7 +1032,7 @@ fn render_scored_node_candidate_lines(
     }
     lines.extend(render_single_node_candidate_lines(
         graph,
-        node.node,
+        &node.node,
         depth,
         detail,
         edge_cap,
@@ -912,7 +1043,7 @@ fn render_scored_node_candidate_lines(
 
 fn render_scored_node_block(
     graph: &GraphFile,
-    node: &ScoredNode<'_>,
+    node: &ScoredNodeResult,
     full: bool,
     debug_score: bool,
     query: Option<&str>,
@@ -922,18 +1053,18 @@ fn render_scored_node_block(
             "score: {}\n{}\n{}",
             node.score,
             render_score_debug_line(node),
-            render_node_block_with_query(graph, node.node, full, query)
+            render_node_block_with_query(graph, &node.node, full, query)
         )
     } else {
         format!(
             "score: {}\n{}",
             node.score,
-            render_node_block_with_query(graph, node.node, full, query)
+            render_node_block_with_query(graph, &node.node, full, query)
         )
     }
 }
 
-fn render_score_debug_line(node: &ScoredNode<'_>) -> String {
+fn render_score_debug_line(node: &ScoredNodeResult) -> String {
     format!(
         "score_debug: raw_relevance={:.3} normalized_relevance={} lexical_boost={} feedback_boost={} importance_boost={} authority_raw={} authority_applied={} authority_cap={}",
         node.breakdown.raw_relevance,

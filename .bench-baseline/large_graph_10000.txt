@@ -1,0 +1,18 @@
+Benchmarking large_graph/serialize_pretty/10000: Analyzing
+large_graph/serialize_pretty/10000
+                        time:   [21.398 ms 21.545 ms 21.653 ms]
+Benchmarking large_graph/parse_json/10000: Analyzing
+large_graph/parse_json/10000
+                        time:   [25.117 ms 25.241 ms 25.324 ms]
+Benchmarking large_graph/node_by_id_worst_case/10000: Analyzing
+large_graph/node_by_id_worst_case/10000
+                        time:   [8.0288 µs 9.7966 µs 10.649 µs]
+Benchmarking large_graph/find_fuzzy/10000: Analyzing
+large_graph/find_fuzzy/10000
+                        time:   [440.56 ms 464.92 ms 500.41 ms]
+Benchmarking large_graph/find_bm25_no_index/10000: Analyzing
+large_graph/find_bm25_no_index/10000
+                        time:   [1.5087 s 1.5129 s 1.5186 s]
+Benchmarking large_graph/find_bm25_with_index/10000: Analyzing
+large_graph/find_bm25_with_index/10000
+                        time:   [1.4585 s 1.4602 s 1.4618 s]
