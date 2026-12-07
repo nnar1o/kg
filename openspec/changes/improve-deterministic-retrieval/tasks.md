@@ -6,7 +6,7 @@
 ## 2. Query execution and index (independent module ownership; integrate with 1)
 
 - [x] 2.1 Refactor execute_node find and output/find_render to evaluate once per query. Add instrumentation test proving one evaluation for each query, including multiple queries and JSON/compact/full output. Preserve total vs shown counts and access diagnostics.
-- [ ] 2.2 Improve index.rs posting lookup and deterministic ordering; add indexed vs uncached parity tests, tie tests and repeated-process stability. Do not add a different ranking formula without documented comparison.
+- [x] 2.2 Improve index.rs posting lookup and deterministic ordering; add indexed vs uncached parity tests, tie tests and repeated-process stability. Do not add a different ranking formula without documented comparison.
 - [ ] 2.3 Measure save/rebuild cost; implement safe reuse for unchanged indexed content or lazy rebuild; retain fingerprint validation and failure fallback from sprint 2. If changed-term incremental indexing is selected, compare to clean rebuild after add, modify, remove and import; otherwise document why deferred.
 
 ## 3. Benchmarks and gate

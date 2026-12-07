@@ -5,7 +5,7 @@
     clippy::field_reassign_with_default
 )]
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
@@ -28,20 +28,9 @@ const FUZZY_DESCRIPTION_WEIGHT: u32 = 2;
 const FUZZY_FACT_WEIGHT: u32 = 2;
 const FUZZY_NOTE_BODY_WEIGHT: u32 = 1;
 const FUZZY_NOTE_TAG_WEIGHT: u32 = 2;
-const BM25_PHRASE_MATCH_BOOST: i64 = 120;
-const BM25_PROXIMITY_MATCH_BOOST: i64 = 80;
-const BM25_TOKEN_MATCH_BOOST: i64 = 45;
-const BM25_ID_WEIGHT: usize = 5;
-const BM25_NAME_WEIGHT: usize = 4;
-const BM25_ALIAS_WEIGHT: usize = 4;
-const BM25_DESCRIPTION_WEIGHT: usize = 2;
-const BM25_FACT_WEIGHT: usize = 2;
-const BM25_NOTE_BODY_WEIGHT: usize = 1;
-const BM25_NOTE_TAG_WEIGHT: usize = 1;
 const BM25_NEIGHBOR_WEIGHT: usize = 1;
 const BM25_SELF_CONTEXT_WEIGHT: f64 = 3.0;
 const BM25_NEIGHBOR_CONTEXT_WEIGHT: f64 = 1.0;
-const BM25_PROXIMITY_WINDOW_TOKENS: usize = 6;
 const FACT_VOLUME_BASE_CHARS: f64 = 500.0;
 const FACT_VOLUME_MIN_FACTOR: f64 = 0.35;
 const IMPORTANCE_NEUTRAL: f64 = 0.5;
@@ -1977,86 +1966,60 @@ fn score_bm25_raw<'a>(
         return Vec::new();
     }
 
-    if let Some(idx) = index {
-        let results = idx.search(&terms, graph);
-        return results
-            .into_iter()
-            .filter_map(|(node_id, score)| {
-                let node = graph.node_by_id(&node_id)?;
-                if !node_is_searchable(node, include_features, include_metadata) {
-                    return None;
-                }
-                let self_terms = node_self_document_terms(context, node);
-                let neighbor_score =
-                    best_neighbor_bm25_score_with_index(context, node, &terms, idx);
-                let base_score = combine_bm25_components(node, score as f64, neighbor_score);
-                if base_score <= 0.0 {
-                    return None;
-                }
-                let lexical_boost = bm25_lexical_boost_with_idf(&terms, &self_terms, |term| {
-                    idx.idf.get(term).copied().unwrap_or(0.0) as f64
-                });
-                let proximity_boost = bm25_proximity_boost(context, node, &terms);
-                Some(RawCandidate {
-                    node,
-                    raw_relevance: base_score * 100.0
-                        + lexical_boost as f64
-                        + proximity_boost as f64,
-                    lexical_boost: lexical_boost + proximity_boost,
-                })
-            })
-            .collect();
-    }
+    // One BM25 implementation serves both the persisted index and a per-query
+    // build, so cached and uncached ordering and scores cannot drift apart.
+    let owned_index;
+    let index = match index {
+        Some(index) if index.matches_node_count(graph) => index,
+        _ => {
+            owned_index = Bm25Index::build(graph);
+            &owned_index
+        }
+    };
 
-    let docs: Vec<(&'a Node, Vec<String>)> = graph
-        .nodes
+    let Some(stats) = index.prepare_query(&terms, include_features, include_metadata) else {
+        return Vec::new();
+    };
+    let avgdl = index.avgdl(&stats);
+    let idf_by_term: HashMap<String, f64> = terms
         .iter()
-        .filter(|node| node_is_searchable(node, include_features, include_metadata))
-        .map(|node| (node, node_self_document_terms(context, node)))
+        .cloned()
+        .zip(index.idf_values(&stats).iter().copied())
         .collect();
 
-    if docs.is_empty() {
-        return Vec::new();
-    }
-
-    let mut df: HashMap<String, usize> = HashMap::new();
-    for term in &terms {
-        let mut count = 0usize;
-        for (_, tokens) in &docs {
-            if tokens.iter().any(|t| t == term) {
-                count += 1;
+    // Candidate narrowing: documents containing a query term, plus one hop of
+    // their neighbors because neighbor context is part of the ranking.
+    let mut candidate_ids: BTreeSet<&str> = index
+        .candidates(&stats)
+        .into_iter()
+        .map(|doc_idx| index.doc_id(doc_idx))
+        .collect();
+    let seeds: Vec<&str> = candidate_ids.iter().copied().collect();
+    for seed in seeds {
+        for neighbor in context.neighbors_for(seed) {
+            if crate::index::node_is_searchable(
+                &neighbor.r#type,
+                include_features,
+                include_metadata,
+            ) {
+                candidate_ids.insert(neighbor.id.as_str());
             }
         }
-        df.insert(term.clone(), count);
     }
 
-    let total_docs = docs.len() as f64;
-    let avgdl = docs
-        .iter()
-        .map(|(_, tokens)| tokens.len() as f64)
-        .sum::<f64>()
-        / total_docs.max(1.0);
-
-    let mut idf_by_term: HashMap<String, f64> = HashMap::new();
-    for term in &terms {
-        let df_t = *df.get(term).unwrap_or(&0) as f64;
-        let idf = (1.0 + (total_docs - df_t + 0.5) / (df_t + 0.5)).ln();
-        idf_by_term.insert(term.clone(), idf);
-    }
-
-    let mut scored = Vec::new();
-
-    for (node, self_terms) in docs {
-        let self_score = bm25_document_score(&terms, &self_terms, &idf_by_term, avgdl);
+    let mut scored = Vec::with_capacity(candidate_ids.len());
+    for node_id in candidate_ids {
+        let Some(node) = graph.node_by_id(node_id) else {
+            continue;
+        };
+        let self_score = index.self_score(node_id, &stats);
         let neighbor_score = best_neighbor_bm25_score(context, node, &terms, &idf_by_term, avgdl);
         let base_score = combine_bm25_components(node, self_score, neighbor_score);
         if base_score <= 0.0 {
             continue;
         }
-        let lexical_boost = bm25_lexical_boost_with_idf(&terms, &self_terms, |term| {
-            idf_by_term.get(term).copied().unwrap_or(0.0)
-        });
-        let proximity_boost = bm25_proximity_boost(context, node, &terms);
+        let lexical_boost = index.lexical_boost(node_id, &stats);
+        let proximity_boost = index.proximity_boost(node_id, &stats);
         scored.push(RawCandidate {
             node,
             raw_relevance: base_score * 100.0 + lexical_boost as f64 + proximity_boost as f64,
@@ -2145,31 +2108,7 @@ fn normalize_raw_scores<'a>(raw: &'a HashMap<&'a str, f64>) -> HashMap<&'a str, 
 }
 
 fn node_is_searchable(node: &Node, include_features: bool, include_metadata: bool) -> bool {
-    (include_features || node.r#type != "Feature") && (include_metadata || node.r#type != "^")
-}
-
-fn node_self_document_terms(context: &FindQueryContext<'_>, node: &Node) -> Vec<String> {
-    let mut tokens = Vec::new();
-    push_terms(&mut tokens, &node.id, BM25_ID_WEIGHT);
-    push_terms(&mut tokens, &node.name, BM25_NAME_WEIGHT);
-    push_terms(
-        &mut tokens,
-        &node.properties.description,
-        BM25_DESCRIPTION_WEIGHT,
-    );
-    for alias in &node.properties.alias {
-        push_terms(&mut tokens, alias, BM25_ALIAS_WEIGHT);
-    }
-    for fact in &node.properties.key_facts {
-        push_terms(&mut tokens, fact, BM25_FACT_WEIGHT);
-    }
-    for note in context.notes_for(&node.id) {
-        push_terms(&mut tokens, &note.body, BM25_NOTE_BODY_WEIGHT);
-        for tag in &note.tags {
-            push_terms(&mut tokens, tag, BM25_NOTE_TAG_WEIGHT);
-        }
-    }
-    tokens
+    crate::index::node_is_searchable(&node.r#type, include_features, include_metadata)
 }
 
 fn neighbor_document_terms(neighbor: &Node) -> Vec<String> {
@@ -2247,40 +2186,6 @@ fn best_neighbor_bm25_score(
         .fold(0.0f64, f64::max)
 }
 
-fn best_neighbor_bm25_score_with_index(
-    context: &FindQueryContext<'_>,
-    node: &Node,
-    query_terms: &[String],
-    index: &Bm25Index,
-) -> f64 {
-    let avgdl = index.avg_doc_len as f64;
-    context
-        .neighbors_for(&node.id)
-        .iter()
-        .map(|neighbor| {
-            let neighbor_terms = neighbor_document_terms(neighbor);
-            let dl = neighbor_terms.len() as f64;
-            if dl <= 0.0 {
-                return 0.0;
-            }
-            let mut score = 0.0;
-            for term in query_terms {
-                let idf = index.idf.get(term).copied().unwrap_or(0.0) as f64;
-                if idf <= 0.0 {
-                    continue;
-                }
-                let tf = neighbor_terms.iter().filter(|token| *token == term).count() as f64;
-                if tf <= 0.0 {
-                    continue;
-                }
-                let denom = tf + BM25_K1 * (1.0 - BM25_B + BM25_B * (dl / avgdl.max(1.0)));
-                score += idf * (tf * (BM25_K1 + 1.0) / denom);
-            }
-            score
-        })
-        .fold(0.0f64, f64::max)
-}
-
 fn combine_bm25_components(node: &Node, self_score: f64, neighbor_score: f64) -> f64 {
     let combined =
         BM25_SELF_CONTEXT_WEIGHT * self_score + BM25_NEIGHBOR_CONTEXT_WEIGHT * neighbor_score;
@@ -2303,104 +2208,6 @@ fn tokenize(text: &str) -> Vec<String> {
 
 fn rewrite_query(query: &str) -> String {
     text_norm::expand_query_terms(query).join(" ")
-}
-
-fn bm25_lexical_boost_with_idf<F>(
-    query_terms: &[String],
-    document_terms: &[String],
-    idf_for: F,
-) -> i64
-where
-    F: Fn(&str) -> f64,
-{
-    if query_terms.is_empty() || document_terms.is_empty() {
-        return 0;
-    }
-    if query_terms.len() > 1 && contains_token_phrase(document_terms, query_terms) {
-        return BM25_PHRASE_MATCH_BOOST;
-    }
-    let document_vocab: HashSet<&str> = document_terms.iter().map(String::as_str).collect();
-    let query_vocab: HashSet<&str> = query_terms.iter().map(String::as_str).collect();
-    let mut total_idf = 0.0;
-    let mut matched_idf = 0.0;
-    let mut matched_terms = 0i64;
-    for term in query_vocab {
-        let idf = idf_for(term).max(0.0);
-        total_idf += if idf > 0.0 { idf } else { 1.0 };
-        if document_vocab.contains(term) {
-            matched_terms += 1;
-            matched_idf += if idf > 0.0 { idf } else { 1.0 };
-        }
-    }
-    if matched_terms == 0 {
-        return 0;
-    }
-    ((matched_idf / total_idf.max(1.0)) * BM25_TOKEN_MATCH_BOOST as f64).round() as i64
-}
-
-fn bm25_proximity_boost(
-    context: &FindQueryContext<'_>,
-    node: &Node,
-    query_terms: &[String],
-) -> i64 {
-    if query_terms.len() < 2 {
-        return 0;
-    }
-    let mut best_span_hits = proximity_hits_in_text(&node.id, query_terms)
-        .max(proximity_hits_in_text(&node.name, query_terms))
-        .max(proximity_hits_in_text(
-            &node.properties.description,
-            query_terms,
-        ));
-    for alias in &node.properties.alias {
-        best_span_hits = best_span_hits.max(proximity_hits_in_text(alias, query_terms));
-    }
-    for fact in &node.properties.key_facts {
-        best_span_hits = best_span_hits.max(proximity_hits_in_text(fact, query_terms));
-    }
-    for note in context.notes_for(&node.id) {
-        best_span_hits = best_span_hits.max(proximity_hits_in_text(&note.body, query_terms));
-        for tag in &note.tags {
-            best_span_hits = best_span_hits.max(proximity_hits_in_text(tag, query_terms));
-        }
-    }
-    if best_span_hits < 2 {
-        0
-    } else {
-        BM25_PROXIMITY_MATCH_BOOST + (best_span_hits as i64 - 2) * 20
-    }
-}
-
-fn proximity_hits_in_text(value: &str, query_terms: &[String]) -> usize {
-    if value.is_empty() || query_terms.len() < 2 {
-        return 0;
-    }
-    let tokens = tokenize(value);
-    if tokens.len() < 2 {
-        return 0;
-    }
-    let query_vocab: HashSet<&str> = query_terms.iter().map(String::as_str).collect();
-    let mut best = 0usize;
-    for start in 0..tokens.len() {
-        let end = (start + BM25_PROXIMITY_WINDOW_TOKENS).min(tokens.len());
-        let mut seen: HashSet<&str> = HashSet::new();
-        for token in &tokens[start..end] {
-            if query_vocab.contains(token.as_str()) {
-                seen.insert(token.as_str());
-            }
-        }
-        best = best.max(seen.len());
-    }
-    best
-}
-
-fn contains_token_phrase(document_terms: &[String], query_terms: &[String]) -> bool {
-    if query_terms.is_empty() || query_terms.len() > document_terms.len() {
-        return false;
-    }
-    document_terms
-        .windows(query_terms.len())
-        .any(|window| window == query_terms)
 }
 
 fn score_node(
@@ -2648,23 +2455,6 @@ mod tests {
     fn tokenize_handles_unicode_casefolding() {
         let tokens = tokenize("ŁÓDŹ smart-home");
         assert_eq!(tokens, vec!["łódź", "smart", "home"]);
-    }
-
-    #[test]
-    fn bm25_lexical_boost_prefers_phrase_then_tokens() {
-        let query_terms = tokenize("smart home api");
-        assert_eq!(
-            bm25_lexical_boost_with_idf(&query_terms, &tokenize("x smart home api y"), |_| 1.0),
-            120
-        );
-        assert_eq!(
-            bm25_lexical_boost_with_idf(&query_terms, &tokenize("smart x api y home"), |_| 1.0),
-            45
-        );
-        assert_eq!(
-            bm25_lexical_boost_with_idf(&query_terms, &tokenize("nothing here"), |_| 1.0),
-            0
-        );
     }
 
     #[test]

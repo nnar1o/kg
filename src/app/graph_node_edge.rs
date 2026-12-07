@@ -82,11 +82,17 @@ pub(crate) fn execute_node(
                 return Ok(result);
             }
 
+            // Load a current index once; a stale or missing cache falls back to
+            // building in memory so every query of this request shares it.
             let bm25_index = if matches!(
                 mode,
                 crate::cli::FindMode::Bm25 | crate::cli::FindMode::Hybrid
             ) {
-                load_graph_index(context.path).ok().flatten()
+                load_graph_index(context.path)
+                    .ok()
+                    .flatten()
+                    .filter(|index| index.matches_node_count(context.graph_file))
+                    .or_else(|| Some(crate::index::Bm25Index::build(context.graph_file)))
             } else {
                 None
             };
@@ -614,6 +620,10 @@ mod tests {
     struct FindOnlyStore;
 
     impl GraphStore for FindOnlyStore {
+        fn create_graph_path(&self, _graph_name: &str) -> PathBuf {
+            PathBuf::from("unused.db")
+        }
+
         fn create_graph(&self, _graph_name: &str) -> Result<PathBuf> {
             anyhow::bail!("store not used by find tests")
         }

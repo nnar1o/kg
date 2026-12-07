@@ -225,3 +225,111 @@ fn include_features_flag_adds_feature_nodes_to_evaluation() {
     assert_eq!(included["golden"]["hit_rate"], 1.0);
     assert_eq!(included["golden"]["top1_rate"], 1.0);
 }
+
+fn write_redb_fixture(cwd: &Path) {
+    common::write_config(cwd, "backend = \"redb\"\n");
+    exec_ok(&["kg", "create", "retrieval-golden"], cwd);
+    let fixture = cwd.join("fixture-graph.json");
+    std::fs::write(&fixture, FIXTURE_GRAPH).expect("write fixture graph");
+    exec_ok(
+        &[
+            "kg",
+            "retrieval-golden",
+            "import-json",
+            "--input",
+            fixture.to_str().expect("fixture path"),
+        ],
+        cwd,
+    );
+}
+
+fn index_path(cwd: &Path) -> PathBuf {
+    cwd.join(".kg")
+        .join("cache")
+        .join("retrieval-golden.db.index.db")
+}
+
+fn find_json(cwd: &Path, mode: &str) -> String {
+    exec_ok(
+        &[
+            "kg",
+            "retrieval-golden",
+            "node",
+            "find",
+            "smart api",
+            "drzwi",
+            "drzwi otwarcie",
+            "--mode",
+            mode,
+            "--json",
+        ],
+        cwd,
+    )
+}
+
+#[test]
+fn indexed_and_uncached_find_return_identical_results() {
+    let dir = temp_workspace();
+    write_redb_fixture(dir.path());
+    assert!(index_path(dir.path()).exists(), "import publishes an index");
+
+    let warm = find_json(dir.path(), "bm25");
+    std::fs::remove_file(index_path(dir.path())).expect("drop index");
+    let cold = find_json(dir.path(), "bm25");
+
+    assert_eq!(warm, cold, "cached and uncached BM25 results must match");
+}
+
+#[test]
+fn find_results_are_stable_across_processes() {
+    let dir = temp_workspace();
+    write_fixture_graph(dir.path());
+
+    let first = find_json(dir.path(), "bm25");
+    let second = find_json(dir.path(), "bm25");
+
+    assert_eq!(first, second);
+}
+
+#[test]
+fn unchanged_indexed_content_reuses_the_index() {
+    let dir = temp_workspace();
+    write_redb_fixture(dir.path());
+    let before = std::fs::read(index_path(dir.path())).expect("index");
+
+    exec_ok(
+        &[
+            "kg",
+            "retrieval-golden",
+            "node",
+            "modify",
+            "convention:commit_style",
+            "--importance",
+            "0.8",
+        ],
+        dir.path(),
+    );
+    let reused = std::fs::read(index_path(dir.path())).expect("index");
+    assert_eq!(
+        before, reused,
+        "importance does not feed the index, so it must be reused"
+    );
+
+    exec_ok(
+        &[
+            "kg",
+            "retrieval-golden",
+            "node",
+            "modify",
+            "convention:commit_style",
+            "--description",
+            "Konwencja opisow commitow repozytorium z prefiksem",
+        ],
+        dir.path(),
+    );
+    let rebuilt = std::fs::read(index_path(dir.path())).expect("index");
+    assert_ne!(
+        before, rebuilt,
+        "changed index content must rebuild the index"
+    );
+}
