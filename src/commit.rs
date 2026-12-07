@@ -25,7 +25,7 @@ pub(crate) fn commit_graph(
         bail!("graph validation failed:\n{}", indent(&report.errors));
     }
     if let Some(schema) = schema {
-        let violations = crate::validate_graph_with_schema(graph, schema);
+        let violations = schema.validate_graph(graph);
         crate::bail_on_schema_violations(&violations)?;
     }
 

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
+
 ### Changed
 - graph writes now serialize on an OS-held, per-graph lock that is released on process death; `KG_GRAPH_LOCK_TIMEOUT_MS` is unchanged
 - `kg` now requires Rust 1.89 or newer (declared `clippy.toml` MSRV); it uses the standard library's file locking instead of a hand-rolled lock file
@@ -11,6 +14,7 @@
 - `GraphFile::load` no longer rewrites legacy graphs; conversion to the current format happens on the next write, under the writer lock
 
 ### Fixed
+- persist node `valid_from`/`valid_to` in the `.kg` format so temporal queries and review see declared node validity after JSON migration
 - a killed writer could leave a lock file that blocked every later write
 - a redb sidecar-index failure could be reported as a failed mutation after the graph had already changed
 - stale, corrupt or older-format BM25 and `.kgindex` caches are now detected by format version and content fingerprint and are ignored instead of serving stale results

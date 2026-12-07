@@ -1536,6 +1536,8 @@ fn parse_kg_with_warnings(
             }
             match key {
                 "domain_area" => node.properties.domain_area = parse_text_field(value),
+                "valid_from" => node.properties.valid_from = parse_text_field(value),
+                "valid_to" => node.properties.valid_to = parse_text_field(value),
                 "scan" => {
                     node.properties.scan = parse_boolish(value);
                 }
@@ -1661,6 +1663,16 @@ fn serialize_kg(graph: &GraphFile) -> String {
             if !node.properties.domain_area.is_empty() {
                 out.push_str("- domain_area ");
                 out.push_str(&escape_kg_text(&node.properties.domain_area));
+                out.push('\n');
+            }
+            if !node.properties.valid_from.is_empty() {
+                out.push_str("- valid_from ");
+                out.push_str(&escape_kg_text(&node.properties.valid_from));
+                out.push('\n');
+            }
+            if !node.properties.valid_to.is_empty() {
+                out.push_str("- valid_to ");
+                out.push_str(&escape_kg_text(&node.properties.valid_to));
                 out.push('\n');
             }
             if let Some(scan) = node.properties.scan {
@@ -2311,6 +2323,8 @@ mod tests {
                 importance: 5.0,
                 key_facts: vec!["A".to_owned(), "b".to_owned()],
                 alias: vec!["Fridge".to_owned()],
+                valid_from: "2026-04-01".to_owned(),
+                valid_to: "2026-04-30".to_owned(),
                 scan: Some(true),
                 scan_ignore_unknown: Some(true),
                 ..Default::default()
@@ -2344,6 +2358,8 @@ mod tests {
         assert_eq!(node.properties.provenance, "U");
         assert_eq!(node.properties.scan, Some(true));
         assert_eq!(node.properties.scan_ignore_unknown, Some(true));
+        assert_eq!(node.properties.valid_from, "2026-04-01");
+        assert_eq!(node.properties.valid_to, "2026-04-30");
         assert_eq!(node.name, "Lodowka");
         assert_eq!(loaded.edges[0].relation, "READS_FROM");
         assert_eq!(loaded.edges[0].properties.detail, "runtime read");

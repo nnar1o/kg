@@ -35,6 +35,7 @@ mod kg_sidecar;
 mod kql;
 mod ops;
 pub mod output;
+pub mod review;
 mod schema;
 pub mod scl;
 mod scoring;
@@ -199,37 +200,6 @@ pub(crate) fn discover_graph_schema(cwd: &Path) -> Result<Option<GraphSchema>> {
         )
     })?;
     Ok(discovered.map(|(_path, schema)| schema))
-}
-
-pub(crate) fn validate_graph_with_schema(
-    graph: &GraphFile,
-    schema: &GraphSchema,
-) -> Vec<SchemaViolation> {
-    let mut all_violations = Vec::new();
-    for node in &graph.nodes {
-        all_violations.extend(schema.validate_node_add(node));
-    }
-    let node_type_map: std::collections::HashMap<&str, &str> = graph
-        .nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.r#type.as_str()))
-        .collect();
-    for edge in &graph.edges {
-        if let (Some(src_type), Some(tgt_type)) = (
-            node_type_map.get(edge.source_id.as_str()),
-            node_type_map.get(edge.target_id.as_str()),
-        ) {
-            all_violations.extend(schema.validate_edge_add(
-                &edge.source_id,
-                src_type,
-                &edge.relation,
-                &edge.target_id,
-                tgt_type,
-            ));
-        }
-    }
-    all_violations.extend(schema.validate_uniqueness(&graph.nodes));
-    all_violations
 }
 
 // ---------------------------------------------------------------------------
@@ -501,7 +471,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::Check(args) => Ok(execute_check(&graph_file, cwd, &args)),
                 GraphCommand::Audit(args) => Ok(execute_audit(&graph_file, cwd, &args)),
 
-                GraphCommand::Quality { command } => Ok(execute_quality(command, &graph_file)),
+                GraphCommand::Quality { command } => execute_quality(command, &graph_file, cwd),
 
                 // Short aliases (e.g. `kg graph fridge missing-descriptions`)
                 GraphCommand::MissingDescriptions(args) => {

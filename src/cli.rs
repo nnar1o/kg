@@ -33,7 +33,7 @@ const HELP_BANNER: &str = r#"▓ ▄▄
                                           ▄▄▄▄▄▓▓██▓▄▄           ▄▄▓█▀
                                           ▀▀▀       ▀▀▀█▓▓▓▓▓▓▓█▀▀▀"#;
 
-const HELP_EXAMPLES: &str = "Examples:\n  kg create fridge\n  kg list\n  kg graph fridge node find lodowka\n  kg graph fridge node get concept:refrigerator\n  kg graph fridge annotate \"Need fridge help\"\n  kg graph fridge kql \"node type=Process\"\n  kg graph fridge stats\n  kg graph fridge quality duplicates";
+const HELP_EXAMPLES: &str = "Examples:\n  kg create fridge\n  kg list\n  kg graph fridge node find lodowka\n  kg graph fridge node get concept:refrigerator\n  kg graph fridge annotate \"Need fridge help\"\n  kg graph fridge kql \"node type=Process\"\n  kg graph fridge stats\n  kg graph fridge quality duplicates\n  kg graph fridge quality review --as-of 2026-05-01T00:00:00Z --limit 20";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -617,6 +617,24 @@ pub enum QualityCommand {
     Duplicates(DuplicatesArgs),
     #[command(name = "edge-gaps", about = "Find missing expected edges")]
     EdgeGaps(EdgeGapsArgs),
+    #[command(
+        name = "review",
+        about = "Review graph quality with evidence and suggested questions"
+    )]
+    Review(ReviewArgs),
+}
+
+#[derive(Debug, Args, Clone)]
+pub struct ReviewArgs {
+    /// Observation timestamp for temporal findings (RFC3339 UTC)
+    #[arg(long)]
+    pub as_of: String,
+    /// Maximum findings to return; the full total is reported separately
+    #[arg(long, default_value_t = crate::review::DEFAULT_REVIEW_LIMIT)]
+    pub limit: usize,
+    /// Emit the structured review report as JSON
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Clone, ValueEnum)]

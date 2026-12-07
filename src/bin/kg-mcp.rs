@@ -318,7 +318,7 @@ fn get_help(domain: &str) -> String {
             "## Stats\n  `stats [--by-type] [--by-relation] [--include-features] [--show-sources]`\n\n  Example:\n    stats --by-type\n  Canonical: `kg <graph> stats ...`\n\n",
             "## Check\n  `kg <graph> check [--deep] [--errors-only] [--warnings-only] [--base-dir ...]`\n\n  Example:\n    kg fridge check --deep\n\n",
             "## Audit\n  `kg <graph> audit [--deep] [--errors-only]`\n\n  Example:\n    kg fridge audit --deep\n\n",
-            "## Quality\n  `kg <graph> quality <cmd> [--type ...] [--limit N] [--include-features] [--threshold ...] [--relation ...] [--sort ...]`\n\n  Commands: missing-descriptions, missing-facts, edge-gaps, duplicates\n\n",
+            "## Quality\n  `kg <graph> quality <cmd> [--type ...] [--limit N] [--include-features] [--threshold ...] [--relation ...] [--sort ...]`\n\n  Commands: missing-descriptions, missing-facts, edge-gaps, duplicates, review\n  `quality review --as-of <RFC3339 UTC> [--limit N] [--json]` aggregates validation, temporal and quality findings with evidence and suggested questions. It is read-only: apply confirmed fixes with normal CRUD/merge commands, then review again.\n\n",
             "## Gap Summary\n  `kg <graph> gap-summary [--limit N]`\n\n  Returns all quality gaps (missing descriptions, missing facts, edge gaps, duplicates) in one report.\n\n",
         ),
         "schema" => format!(

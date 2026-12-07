@@ -9,10 +9,12 @@ use crate::analysis::{
 };
 use crate::cli::{
     AuditArgs, BaselineArgs, CheckArgs, FeedbackLogArgs, FeedbackSummaryArgs, KqlArgs,
-    QualityCommand, StatsArgs,
+    QualityCommand, ReviewArgs, StatsArgs,
 };
 use crate::graph::GraphFile;
 use crate::kql;
+use crate::review::{ReviewReport, review_graph};
+use crate::schema::GraphSchema;
 
 pub(crate) fn execute_feedback_log(cwd: &Path, args: &FeedbackLogArgs) -> Result<String> {
     crate::render_feedback_log(cwd, args)
@@ -30,8 +32,12 @@ pub(crate) fn execute_audit(graph: &GraphFile, cwd: &Path, args: &AuditArgs) -> 
     crate::render_audit(graph, cwd, args)
 }
 
-pub(crate) fn execute_quality(command: QualityCommand, graph: &GraphFile) -> String {
-    match command {
+pub(crate) fn execute_quality(
+    command: QualityCommand,
+    graph: &GraphFile,
+    cwd: &Path,
+) -> Result<String> {
+    let rendered = match command {
         QualityCommand::MissingDescriptions(args) => {
             if args.json {
                 render_missing_descriptions_json(graph, &args)
@@ -60,7 +66,53 @@ pub(crate) fn execute_quality(command: QualityCommand, graph: &GraphFile) -> Str
                 render_edge_gaps(graph, &args)
             }
         }
+        QualityCommand::Review(args) => return execute_review(graph, cwd, &args),
+    };
+    Ok(rendered)
+}
+
+pub(crate) fn execute_review(graph: &GraphFile, cwd: &Path, args: &ReviewArgs) -> Result<String> {
+    let schema = GraphSchema::discover(cwd)?.map(|(_, schema)| schema);
+    let report = review_graph(graph, &args.as_of, args.limit, schema.as_ref())?;
+    if args.json {
+        Ok(render_review_json(&report))
+    } else {
+        Ok(render_review_text(&report))
     }
+}
+
+pub(crate) fn render_review_json(report: &ReviewReport) -> String {
+    serde_json::to_string_pretty(report).unwrap_or_else(|_| "{}".to_owned())
+}
+
+pub(crate) fn render_review_text(report: &ReviewReport) -> String {
+    let mut lines = vec![
+        format!("= review (as_of: {})", report.as_of),
+        format!("graph: {}", report.graph),
+        format!("total: {}", report.total_findings),
+        format!("shown: {}", report.shown),
+        "counts:".to_owned(),
+    ];
+    for (code, count) in &report.counts_by_code {
+        lines.push(format!("  {code}: {count}"));
+    }
+    for finding in &report.findings {
+        let mut line = format!(
+            "- [{}] {}",
+            finding.severity.as_str(),
+            finding.code.as_str()
+        );
+        if !finding.node_ids.is_empty() {
+            line.push_str(&format!(" | nodes={}", finding.node_ids.join(",")));
+        }
+        if !finding.edge_keys.is_empty() {
+            line.push_str(&format!(" | edges={}", finding.edge_keys.join(",")));
+        }
+        line.push_str(&format!(" | evidence={}", finding.evidence.join("; ")));
+        line.push_str(&format!(" | question={}", finding.question));
+        lines.push(line);
+    }
+    format!("{}\n", lines.join("\n"))
 }
 
 pub(crate) fn execute_missing_descriptions(
