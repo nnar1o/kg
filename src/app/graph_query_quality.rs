@@ -8,17 +8,12 @@ use crate::analysis::{
     render_missing_facts, render_missing_facts_json, render_stats,
 };
 use crate::cli::{
-    AuditArgs, BaselineArgs, CheckArgs, FeedbackLogArgs, FeedbackSummaryArgs, KqlArgs,
-    QualityCommand, ReviewArgs, StatsArgs,
+    AuditArgs, BaselineArgs, CheckArgs, KqlArgs, QualityCommand, ReviewArgs, StatsArgs,
 };
 use crate::graph::GraphFile;
 use crate::kql;
 use crate::review::{ReviewReport, review_graph};
 use crate::schema::GraphSchema;
-
-pub(crate) fn execute_feedback_log(cwd: &Path, args: &FeedbackLogArgs) -> Result<String> {
-    crate::render_feedback_log(cwd, args)
-}
 
 pub(crate) fn execute_stats(graph: &GraphFile, args: &StatsArgs) -> String {
     render_stats(graph, args)
@@ -170,17 +165,17 @@ pub(crate) fn execute_list(graph: &GraphFile, args: &crate::cli::ListArgs) -> Re
     let mut query = String::from("node");
 
     // Add type filter
-    if let Some(ref node_type) = args.r#type {
-        if !node_type.is_empty() {
-            query.push_str(&format!(" type={}", node_type));
-        }
+    if let Some(ref node_type) = args.r#type
+        && !node_type.is_empty()
+    {
+        query.push_str(&format!(" type={}", node_type));
     }
 
     // Add since filter (created_at >= date)
-    if let Some(ref since) = args.since {
-        if !since.is_empty() {
-            query.push_str(&format!(" created_at>={}", since));
-        }
+    if let Some(ref since) = args.since
+        && !since.is_empty()
+    {
+        query.push_str(&format!(" created_at>={}", since));
     }
 
     // Add sorting and limit
@@ -193,14 +188,6 @@ pub(crate) fn execute_list(graph: &GraphFile, args: &crate::cli::ListArgs) -> Re
 
     // Execute via KQL
     kql::render_query(graph, &query)
-}
-
-pub(crate) fn execute_feedback_summary(
-    cwd: &Path,
-    graph_name: &str,
-    args: &FeedbackSummaryArgs,
-) -> Result<String> {
-    crate::render_feedback_summary_for_graph(cwd, graph_name, args)
 }
 
 pub(crate) fn execute_baseline(

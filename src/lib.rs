@@ -8,13 +8,10 @@ mod access_log;
 mod analysis;
 pub mod annotate;
 mod app;
-mod auto_update;
 mod cache_paths;
 mod cli;
-mod code_symbols;
 mod commit;
 mod config;
-mod document_sections;
 mod event_log;
 mod export_html;
 mod facts;
@@ -102,10 +99,10 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
 use cli::{
     AsOfArgs, AuditArgs, BaselineArgs, CheckArgs, Cli, Command, DiffAsOfArgs, EdgeCommand,
-    ExportDotArgs, ExportGraphmlArgs, ExportMdArgs, ExportMermaidArgs, FeedbackLogArgs,
-    FeedbackSummaryArgs, FindMode as CliFindMode, GraphCommand, HistoryArgs, ImportCsvArgs,
-    ImportMarkdownArgs, MergeStrategy, NodeCommand, NoteAddArgs, NoteCommand, NoteListArgs,
-    ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs, UpdateArgs, VectorCommand,
+    ExportDotArgs, ExportGraphmlArgs, ExportMdArgs, ExportMermaidArgs, FindMode as CliFindMode,
+    GraphCommand, HistoryArgs, ImportCsvArgs, ImportMarkdownArgs, MergeStrategy, NodeCommand,
+    NoteAddArgs, NoteCommand, NoteListArgs, ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs,
+    VectorCommand,
 };
 use serde::Serialize;
 // (graph types are re-exported above)
@@ -117,8 +114,8 @@ use app::graph_node_edge::{GraphCommandContext, execute_edge, execute_node};
 use app::graph_note::{GraphNoteContext, execute_note};
 use app::graph_query_quality::{
     execute_audit, execute_baseline, execute_check, execute_duplicates, execute_edge_gaps,
-    execute_feedback_log, execute_feedback_summary, execute_kql, execute_list,
-    execute_missing_descriptions, execute_missing_facts, execute_quality, execute_stats,
+    execute_kql, execute_list, execute_missing_descriptions, execute_missing_facts,
+    execute_quality, execute_stats,
 };
 use app::graph_transfer_temporal::{
     GraphTransferContext, execute_access_log, execute_access_paths, execute_access_stats,
@@ -364,8 +361,6 @@ where
         || first == "merge"
         || first == "graph"
         || first == "list"
-        || first == "feedback-log"
-        || first == "feedback-summary"
     {
         return collected;
     }
@@ -417,7 +412,6 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 render_graph_list(store.as_ref(), args.full)
             }
         }
-        Command::FeedbackLog(args) => execute_feedback_log(cwd, &args),
         Command::Graph {
             graph,
             legacy,
@@ -571,24 +565,10 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::History(args) => execute_history(&path, &graph, args),
                 GraphCommand::Timeline(args) => execute_timeline(&path, &graph, args),
                 GraphCommand::DiffAsOf(args) => execute_diff_as_of(&path, &graph, args),
-                GraphCommand::FeedbackSummary(args) => {
-                    Ok(execute_feedback_summary(cwd, &graph, &args)?)
-                }
                 GraphCommand::Baseline(args) => {
                     Ok(execute_baseline(cwd, &graph, &graph_file, &args)?)
                 }
                 GraphCommand::ScoreAll(args) => execute_score_all(&graph_file, &path, &args),
-                GraphCommand::Update(args) => execute_update(
-                    GraphCommandContext {
-                        graph_name: &graph,
-                        path: &path,
-                        user_short_uid: &user_short_uid,
-                        graph_file: &mut graph_file,
-                        schema: schema.as_ref(),
-                        store: store.as_ref(),
-                    },
-                    args,
-                ),
             }
         }
     }
@@ -636,10 +616,8 @@ fn graph_command_mutates(command: &GraphCommand) -> bool {
         | GraphCommand::History(_)
         | GraphCommand::Timeline(_)
         | GraphCommand::DiffAsOf(_)
-        | GraphCommand::FeedbackSummary(_)
         | GraphCommand::Baseline(_)
         | GraphCommand::ScoreAll(_) => false,
-        GraphCommand::Update(_) => true,
     }
 }
 
@@ -663,29 +641,6 @@ fn execute_score_all(graph: &GraphFile, path: &Path, args: &ScoreAllArgs) -> Res
         outcome.edges,
         outcome.clusters,
         outcome.path.display()
-    ))
-}
-
-fn execute_update(ctx: GraphCommandContext<'_>, _args: UpdateArgs) -> Result<String> {
-    let summary = auto_update::auto_update_graph(ctx.graph_file)?;
-
-    crate::commit::commit_graph(ctx.store, ctx.path, ctx.graph_file, ctx.schema)?;
-    append_event_after_commit(
-        ctx.path,
-        "graph.update",
-        Some(ctx.graph_name.to_string()),
-        ctx.graph_file,
-    );
-
-    Ok(format!(
-        "= update\n- roots_updated: {}\n- nodes_added: {}\n- nodes_updated: {}\n- nodes_removed: {}\n- edges_added: {}\n- edges_removed: {}\n- notes_removed: {}\n",
-        summary.roots_updated,
-        summary.nodes_added,
-        summary.nodes_updated,
-        summary.nodes_removed,
-        summary.edges_added,
-        summary.edges_removed,
-        summary.notes_removed
     ))
 }
 
@@ -1329,10 +1284,10 @@ fn select_subgraph<'a>(
                 } else {
                     None
                 };
-                if let Some(next_id) = next {
-                    if selected.insert(next_id.clone()) {
-                        frontier.push_back((next_id, dist + 1));
-                    }
+                if let Some(next_id) = next
+                    && selected.insert(next_id.clone())
+                {
+                    frontier.push_back((next_id, dist + 1));
                 }
             }
         }
@@ -1349,10 +1304,10 @@ fn select_subgraph<'a>(
         .iter()
         .filter(|node| selected.contains(&node.id))
         .filter(|node| {
-            if let Some(focus_id) = focus {
-                if node.id == focus_id {
-                    return true;
-                }
+            if let Some(focus_id) = focus
+                && node.id == focus_id
+            {
+                return true;
             }
             !has_filter || type_filter.contains(&node.r#type.to_lowercase())
         })
@@ -1830,55 +1785,6 @@ pub(crate) fn map_find_mode(mode: CliFindMode) -> output::FindMode {
     }
 }
 
-pub(crate) fn render_feedback_log(cwd: &Path, args: &FeedbackLogArgs) -> Result<String> {
-    let path = first_existing_feedback_log_path(cwd);
-    if !path.exists() {
-        return Ok(String::from("= feedback-log\nempty: no entries yet\n"));
-    }
-
-    let content = std::fs::read_to_string(&path)?;
-    let mut entries: Vec<FeedbackLogEntry> = Vec::new();
-    for line in content.lines() {
-        if let Some(entry) = FeedbackLogEntry::parse(line) {
-            if let Some(ref uid) = args.uid {
-                if &entry.uid != uid {
-                    continue;
-                }
-            }
-            if let Some(ref graph) = args.graph {
-                if &entry.graph != graph {
-                    continue;
-                }
-            }
-            entries.push(entry);
-        }
-    }
-
-    entries.reverse();
-    let shown: Vec<&FeedbackLogEntry> = entries.iter().take(args.limit).collect();
-
-    let mut output = vec![String::from("= feedback-log")];
-    output.push(format!("total_entries: {}", entries.len()));
-    output.push(format!("showing: {}", shown.len()));
-    output.push(String::from("recent_entries:"));
-    for e in shown {
-        let pick = e.pick.as_deref().unwrap_or("-");
-        let selected = e.selected.as_deref().unwrap_or("-");
-        let graph = if e.graph.is_empty() { "-" } else { &e.graph };
-        let queries = if e.queries.is_empty() {
-            "-"
-        } else {
-            &e.queries
-        };
-        output.push(format!(
-            "- {} | {} | {} | pick={} | selected={} | graph={} | {}",
-            e.ts_ms, e.uid, e.action, pick, selected, graph, queries
-        ));
-    }
-
-    Ok(format!("{}\n", output.join("\n")))
-}
-
 pub(crate) fn handle_vector_command(
     path: &Path,
     _graph: &str,
@@ -1926,170 +1832,9 @@ pub(crate) fn handle_vector_command(
     }
 }
 
-fn render_feedback_summary(cwd: &Path, args: &FeedbackSummaryArgs) -> Result<String> {
-    use std::collections::HashMap;
-
-    let path = first_existing_feedback_log_path(cwd);
-    if !path.exists() {
-        return Ok(String::from("= feedback-summary\nNo feedback yet.\n"));
-    }
-
-    let content = std::fs::read_to_string(&path)?;
-    let mut entries: Vec<FeedbackLogEntry> = Vec::new();
-    for line in content.lines() {
-        if let Some(entry) = FeedbackLogEntry::parse(line) {
-            if let Some(ref graph) = args.graph {
-                if &entry.graph != graph {
-                    continue;
-                }
-            }
-            entries.push(entry);
-        }
-    }
-
-    entries.reverse();
-    let _shown = entries.iter().take(args.limit).collect::<Vec<_>>();
-
-    let mut lines = vec![String::from("= feedback-summary")];
-    lines.push(format!("Total entries: {}", entries.len()));
-
-    let mut by_action: HashMap<&str, usize> = HashMap::new();
-    let mut nil_queries: Vec<&str> = Vec::new();
-    let mut yes_count = 0;
-    let mut no_count = 0;
-    let mut pick_map: HashMap<&str, usize> = HashMap::new();
-    let mut query_counts: HashMap<&str, usize> = HashMap::new();
-
-    for e in &entries {
-        *by_action.entry(&e.action).or_insert(0) += 1;
-
-        match e.action.as_str() {
-            "NIL" => {
-                if !e.queries.is_empty() {
-                    nil_queries.push(&e.queries);
-                }
-            }
-            "YES" => yes_count += 1,
-            "NO" => no_count += 1,
-            "PICK" => {
-                if let Some(ref sel) = e.selected {
-                    *pick_map.entry(sel).or_insert(0) += 1;
-                }
-            }
-            _ => {}
-        }
-
-        if !e.queries.is_empty() {
-            *query_counts.entry(&e.queries).or_insert(0) += 1;
-        }
-    }
-
-    lines.push(String::from("\n### By response"));
-    lines.push(format!(
-        "YES:  {} ({:.0}%)",
-        yes_count,
-        if !entries.is_empty() {
-            (yes_count as f64 / entries.len() as f64) * 100.0
-        } else {
-            0.0
-        }
-    ));
-    lines.push(format!("NO:   {}", no_count));
-    lines.push(format!("PICK: {}", by_action.get("PICK").unwrap_or(&0)));
-    lines.push(format!("NIL:  {} (no results)", nil_queries.len()));
-
-    if !nil_queries.is_empty() {
-        lines.push(String::from("\n### Brakujące node'y (NIL queries)"));
-        for q in nil_queries.iter().take(10) {
-            lines.push(format!("- \"{}\"", q));
-        }
-        if nil_queries.len() > 10 {
-            lines.push(format!("  ... i {} więcej", nil_queries.len() - 10));
-        }
-    }
-
-    if !pick_map.is_empty() {
-        lines.push(String::from("\n### Najczęściej wybierane node'y (PICK)"));
-        let mut sorted: Vec<_> = pick_map.iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(a.1));
-        for (node, count) in sorted.iter().take(10) {
-            lines.push(format!("- {} ({}x)", node, count));
-        }
-    }
-
-    if !query_counts.is_empty() {
-        lines.push(String::from("\n### Top wyszukiwane terminy"));
-        let mut sorted: Vec<_> = query_counts.iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(a.1));
-        for (query, count) in sorted.iter().take(10) {
-            lines.push(format!("- \"{}\" ({})", query, count));
-        }
-    }
-
-    if yes_count == 0 && no_count == 0 && nil_queries.is_empty() {
-        lines.push(String::from(
-            "\n(Wpływy za mało na wnioski - potrzeba więcej feedbacku)",
-        ));
-    } else if yes_count > no_count * 3 {
-        lines.push(String::from(
-            "\n✓ Feedback pozytywny - wyszukiwania działają dobrze.",
-        ));
-    } else if no_count > yes_count {
-        lines.push(String::from(
-            "\n⚠ Dużo NO - sprawdź jakość aliasów i dopasowań.",
-        ));
-    }
-
-    Ok(format!("{}\n", lines.join("\n")))
-}
-
-pub fn feedback_log_path(cwd: &Path) -> PathBuf {
-    cache_paths::cache_root_for_cwd(cwd).join("kg-mcp.feedback.log")
-}
-
-fn legacy_feedback_log_path(cwd: &Path) -> PathBuf {
-    cwd.join("kg-mcp.feedback.log")
-}
-
-pub fn first_existing_feedback_log_path(cwd: &Path) -> PathBuf {
-    let preferred = feedback_log_path(cwd);
-    if preferred.exists() {
-        return preferred;
-    }
-    let legacy = legacy_feedback_log_path(cwd);
-    if legacy.exists() {
-        return legacy;
-    }
-    preferred
-}
-
-pub(crate) fn render_feedback_summary_for_graph(
-    cwd: &Path,
-    graph: &str,
-    args: &FeedbackSummaryArgs,
-) -> Result<String> {
-    let mut args = args.clone();
-    args.graph = Some(graph.to_string());
-    render_feedback_summary(cwd, &args)
-}
-
-#[derive(Debug, Serialize)]
-struct BaselineFeedbackMetrics {
-    entries: usize,
-    yes: usize,
-    no: usize,
-    pick: usize,
-    nil: usize,
-    yes_rate: f64,
-    no_rate: f64,
-    nil_rate: f64,
-}
-
 #[derive(Debug, Serialize)]
 struct BaselineCostMetrics {
     find_operations: usize,
-    feedback_events: usize,
-    feedback_events_per_1000_find_ops: f64,
     token_cost_estimate: Option<f64>,
     token_cost_note: &'static str,
 }
@@ -2108,27 +1853,8 @@ struct BaselineReport {
     graph: String,
     quality: crate::analysis::QualitySnapshot,
     quality_score: BaselineQualityScore,
-    feedback: BaselineFeedbackMetrics,
     cost: BaselineCostMetrics,
     golden: Option<retrieval_eval::GoldenSetReport>,
-}
-
-fn parse_feedback_entries(cwd: &Path, graph_name: &str) -> Result<Vec<FeedbackLogEntry>> {
-    let path = first_existing_feedback_log_path(cwd);
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
-
-    let content = std::fs::read_to_string(path)?;
-    let mut entries = Vec::new();
-    for line in content.lines() {
-        if let Some(entry) = FeedbackLogEntry::parse(line) {
-            if entry.graph == graph_name {
-                entries.push(entry);
-            }
-        }
-    }
-    Ok(entries)
 }
 
 fn parse_find_operations(graph_path: &Path) -> Result<usize> {
@@ -2141,40 +1867,13 @@ fn parse_find_operations(graph_path: &Path) -> Result<usize> {
     for line in content.lines() {
         let mut parts = line.split('\t');
         let _ts = parts.next();
-        if let Some(op) = parts.next() {
-            if op == "FIND" {
-                find_ops += 1;
-            }
+        if let Some(op) = parts.next()
+            && op == "FIND"
+        {
+            find_ops += 1;
         }
     }
     Ok(find_ops)
-}
-
-fn compute_feedback_metrics(entries: &[FeedbackLogEntry]) -> BaselineFeedbackMetrics {
-    let mut yes = 0usize;
-    let mut no = 0usize;
-    let mut pick = 0usize;
-    let mut nil = 0usize;
-    for entry in entries {
-        match entry.action.as_str() {
-            "YES" => yes += 1,
-            "NO" => no += 1,
-            "PICK" => pick += 1,
-            "NIL" => nil += 1,
-            _ => {}
-        }
-    }
-    let total = entries.len() as f64;
-    BaselineFeedbackMetrics {
-        entries: entries.len(),
-        yes,
-        no,
-        pick,
-        nil,
-        yes_rate: if total > 0.0 { yes as f64 / total } else { 0.0 },
-        no_rate: if total > 0.0 { no as f64 / total } else { 0.0 },
-        nil_rate: if total > 0.0 { nil as f64 / total } else { 0.0 },
-    }
 }
 
 fn compute_quality_score(snapshot: &crate::analysis::QualitySnapshot) -> BaselineQualityScore {
@@ -2243,25 +1942,25 @@ fn eval_golden_set(
         anyhow::bail!("--find-limit must be at least 1 for golden evaluation");
     }
     let mode_label = find_mode_label(args.mode);
-    if let Some(graph_name) = fixture.graph.as_deref() {
-        if graph_name != graph.metadata.name {
-            anyhow::bail!(
-                "golden set targets graph `{graph_name}` but the loaded graph is `{}`",
-                graph.metadata.name
-            );
-        }
+    if let Some(graph_name) = fixture.graph.as_deref()
+        && graph_name != graph.metadata.name
+    {
+        anyhow::bail!(
+            "golden set targets graph `{graph_name}` but the loaded graph is `{}`",
+            graph.metadata.name
+        );
     }
-    if let Some(fixture_mode) = fixture.mode.as_deref() {
-        if fixture_mode != mode_label {
-            anyhow::bail!(
-                "golden set records mode `{fixture_mode}` but evaluation runs `{mode_label}`"
-            );
-        }
+    if let Some(fixture_mode) = fixture.mode.as_deref()
+        && fixture_mode != mode_label
+    {
+        anyhow::bail!(
+            "golden set records mode `{fixture_mode}` but evaluation runs `{mode_label}`"
+        );
     }
-    if let Some(fixture_k) = fixture.k {
-        if fixture_k != k {
-            anyhow::bail!("golden set records k={fixture_k} but --find-limit is {k}");
-        }
+    if let Some(fixture_k) = fixture.k
+        && fixture_k != k
+    {
+        anyhow::bail!("golden set records k={fixture_k} but --find-limit is {k}");
     }
 
     let mode = map_find_mode(args.mode);
@@ -2314,21 +2013,12 @@ pub(crate) fn render_baseline_report(
     quality: &crate::analysis::QualitySnapshot,
     args: &BaselineArgs,
 ) -> Result<String> {
-    let feedback_entries = parse_feedback_entries(cwd, graph_name)?;
-    let feedback = compute_feedback_metrics(&feedback_entries);
-
     let graph_root = default_graph_root(cwd);
     let graph_path = resolve_graph_path(cwd, &graph_root, graph_name)?;
     let find_operations = parse_find_operations(&graph_path)?;
 
     let cost = BaselineCostMetrics {
         find_operations,
-        feedback_events: feedback.entries,
-        feedback_events_per_1000_find_ops: if find_operations > 0 {
-            (feedback.entries as f64 / find_operations as f64) * 1000.0
-        } else {
-            0.0
-        },
         token_cost_estimate: None,
         token_cost_note: "token cost unavailable in current logs (instrumentation pending)",
     };
@@ -2351,7 +2041,6 @@ pub(crate) fn render_baseline_report(
             },
         },
         quality_score,
-        feedback,
         cost,
         golden,
     };
@@ -2392,33 +2081,10 @@ pub(crate) fn render_baseline_report(
         report.quality.edge_gaps.total_candidates()
     ));
 
-    lines.push(String::from("feedback:"));
-    lines.push(format!("- entries: {}", report.feedback.entries));
-    lines.push(format!(
-        "- YES/NO/NIL/PICK: {}/{}/{}/{}",
-        report.feedback.yes, report.feedback.no, report.feedback.nil, report.feedback.pick
-    ));
-    lines.push(format!(
-        "- yes_rate: {:.1}%",
-        report.feedback.yes_rate * 100.0
-    ));
-    lines.push(format!(
-        "- no_rate: {:.1}%",
-        report.feedback.no_rate * 100.0
-    ));
-
     lines.push(String::from("cost:"));
     lines.push(format!(
         "- find_operations: {}",
         report.cost.find_operations
-    ));
-    lines.push(format!(
-        "- feedback_events: {}",
-        report.cost.feedback_events
-    ));
-    lines.push(format!(
-        "- feedback_events_per_1000_find_ops: {:.1}",
-        report.cost.feedback_events_per_1000_find_ops
     ));
     lines.push(format!("- token_cost: {}", report.cost.token_cost_note));
 
@@ -2449,72 +2115,6 @@ pub(crate) fn render_baseline_report(
     }
 
     Ok(format!("{}\n", lines.join("\n")))
-}
-
-#[derive(Debug, Clone)]
-struct FeedbackLogEntry {
-    ts_ms: String,
-    uid: String,
-    action: String,
-    pick: Option<String>,
-    selected: Option<String>,
-    graph: String,
-    queries: String,
-}
-
-impl FeedbackLogEntry {
-    fn parse(line: &str) -> Option<Self> {
-        // Expected (tab-separated):
-        // ts_ms=...\tuid=...\taction=...\tpick=...\tselected=...\tgraph=...\tqueries=...
-        let mut ts_ms: Option<String> = None;
-        let mut uid: Option<String> = None;
-        let mut action: Option<String> = None;
-        let mut pick: Option<String> = None;
-        let mut selected: Option<String> = None;
-        let mut graph: Option<String> = None;
-        let mut queries: Option<String> = None;
-
-        for part in line.split('\t') {
-            let (k, v) = part.split_once('=')?;
-            let v = v.trim();
-            match k {
-                "ts_ms" => ts_ms = Some(v.to_owned()),
-                "uid" => uid = Some(v.to_owned()),
-                "action" => action = Some(v.to_owned()),
-                "pick" => {
-                    if v != "-" {
-                        pick = Some(v.to_owned());
-                    }
-                }
-                "selected" => {
-                    if v != "-" {
-                        selected = Some(v.to_owned());
-                    }
-                }
-                "graph" => {
-                    if v != "-" {
-                        graph = Some(v.to_owned());
-                    }
-                }
-                "queries" => {
-                    if v != "-" {
-                        queries = Some(v.to_owned());
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        Some(Self {
-            ts_ms: ts_ms?,
-            uid: uid?,
-            action: action?,
-            pick,
-            selected,
-            graph: graph.unwrap_or_default(),
-            queries: queries.unwrap_or_default(),
-        })
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2548,21 +2148,9 @@ pub fn resolve_graph_path(cwd: &Path, graph_root: &Path, graph: &str) -> Result<
     store.resolve_graph_path(graph)
 }
 
-/// Load the MCP nudge probability from `.kg.toml`, defaulting to 20.
-pub fn feedback_nudge_percent(cwd: &Path) -> Result<u8> {
-    Ok(config::KgConfig::discover(cwd)?
-        .map(|(_, config)| config.nudge_percent())
-        .unwrap_or(config::DEFAULT_NUDGE_PERCENT))
-}
-
 /// Resolve and (if needed) persist `user_short_uid` for sidecar logging.
 pub fn sidecar_user_short_uid(cwd: &Path) -> String {
     config::ensure_user_short_uid(cwd)
-}
-
-/// Best-effort append of an `F` feedback record to `<graph>.kglog`.
-pub fn append_kg_feedback(graph_path: &Path, user_short_uid: &str, node_id: &str, feedback: &str) {
-    let _ = kg_sidecar::append_feedback_with_uid(graph_path, user_short_uid, node_id, feedback);
 }
 
 // ---------------------------------------------------------------------------
@@ -2677,7 +2265,8 @@ mod tests {
         assert!(!rendered.contains("▓ ▄▄"));
         assert!(rendered.contains("create"));
         assert!(rendered.contains("list"));
-        assert!(rendered.contains("feedback-log"));
+        assert!(!rendered.contains("feedback-log"));
+        assert!(!rendered.contains("feedback-summary"));
         assert!(rendered.contains("fridge node"));
         assert!(rendered.contains("edge"));
         assert!(rendered.contains("quality"));

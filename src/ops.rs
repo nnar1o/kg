@@ -5,7 +5,7 @@ use anyhow::{Result, anyhow, bail};
 use crate::graph::{Edge, GraphFile, Node};
 use crate::validate::{
     edge_type_rule, format_edge_source_type_error, format_edge_target_type_error,
-    is_generated_node_type, is_generated_relation, is_valid_node_type, is_valid_relation,
+    is_generated_node_type, is_valid_node_type, is_valid_relation,
 };
 
 // ---------------------------------------------------------------------------
@@ -13,9 +13,6 @@ use crate::validate::{
 // ---------------------------------------------------------------------------
 
 pub fn validate_node(node: &Node) -> Result<()> {
-    if is_generated_node_type(&node.r#type) {
-        bail!("generated nodes are managed by kg-index: {}", node.id);
-    }
     if !is_valid_node_type(&node.r#type) {
         bail!(
             "invalid node_type '{}'. Valid types: {:?}",
@@ -26,7 +23,11 @@ pub fn validate_node(node: &Node) -> Result<()> {
     if let Err(error) = crate::validate::canonicalize_node_id_for_type(&node.id, &node.r#type) {
         bail!(error);
     }
-    validate_required_metadata(node)?;
+    // Legacy scanner records are static data now: keep type/id/edge integrity,
+    // but do not demand the manual authorship metadata they never carried.
+    if !is_generated_node_type(&node.r#type) {
+        validate_required_metadata(node)?;
+    }
     Ok(())
 }
 
@@ -58,18 +59,12 @@ pub fn modify_node(
     sources: Vec<String>,
     valid_from: Option<String>,
     valid_to: Option<String>,
-    scan: Option<bool>,
-    scan_ignore_unknown: Option<bool>,
 ) -> Result<()> {
     let idx = graph
         .nodes
         .iter()
         .position(|node| node.id == id)
         .ok_or_else(|| anyhow!("node not found: {id}"))?;
-
-    if is_generated_node_type(&graph.nodes[idx].r#type) {
-        bail!("generated nodes are managed by kg-index: {id}");
-    }
 
     let mut updated = graph.nodes[idx].clone();
 
@@ -113,13 +108,6 @@ pub fn modify_node(
     if let Some(v) = valid_to {
         updated.properties.valid_to = v;
     }
-    if let Some(v) = scan {
-        updated.properties.scan = Some(v);
-    }
-    if let Some(v) = scan_ignore_unknown {
-        updated.properties.scan_ignore_unknown = Some(v);
-    }
-
     normalize_sources(&mut updated.source_files);
 
     validate_node(&updated)?;
@@ -182,12 +170,6 @@ fn validate_required_metadata(node: &Node) -> Result<()> {
 }
 
 pub fn remove_node(graph: &mut GraphFile, id: &str) -> Result<usize> {
-    if graph
-        .node_by_id(id)
-        .is_some_and(|node| is_generated_node_type(&node.r#type))
-    {
-        bail!("generated nodes are managed by kg-index: {id}");
-    }
     let before_nodes = graph.nodes.len();
     graph.nodes.retain(|node| node.id != id);
     if before_nodes == graph.nodes.len() {
@@ -207,14 +189,6 @@ pub fn remove_node(graph: &mut GraphFile, id: &str) -> Result<usize> {
 // ---------------------------------------------------------------------------
 
 pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> Result<()> {
-    if is_generated_relation(&edge.relation) {
-        bail!(
-            "generated edges are managed by kg-index: {} {} {}",
-            edge.source_id,
-            edge.relation,
-            edge.target_id
-        );
-    }
     if !is_valid_relation(&edge.relation) {
         bail!(
             "invalid relation '{}'. Valid: {:?}",
@@ -236,32 +210,22 @@ pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> Result<()> {
     let src_node = graph.node_by_id(&edge.source_id);
     let tgt_node = graph.node_by_id(&edge.target_id);
 
-    if let (Some(src), Some(tgt)) = (src_node, tgt_node) {
-        if crate::validate::VALID_TYPES.contains(&src.r#type.as_str())
-            && crate::validate::VALID_TYPES.contains(&tgt.r#type.as_str())
-        {
-            if let Some((src_types, tgt_types)) = edge_type_rule(edge.relation.as_str()) {
-                if !src_types.is_empty() && !src_types.contains(&src.r#type.as_str()) {
-                    bail!(
-                        "{}",
-                        format_edge_source_type_error(
-                            &src.r#type,
-                            edge.relation.as_str(),
-                            src_types
-                        )
-                    );
-                }
-                if !tgt_types.is_empty() && !tgt_types.contains(&tgt.r#type.as_str()) {
-                    bail!(
-                        "{}",
-                        format_edge_target_type_error(
-                            &tgt.r#type,
-                            edge.relation.as_str(),
-                            tgt_types
-                        )
-                    );
-                }
-            }
+    if let (Some(src), Some(tgt)) = (src_node, tgt_node)
+        && crate::validate::VALID_TYPES.contains(&src.r#type.as_str())
+        && crate::validate::VALID_TYPES.contains(&tgt.r#type.as_str())
+        && let Some((src_types, tgt_types)) = edge_type_rule(edge.relation.as_str())
+    {
+        if !src_types.is_empty() && !src_types.contains(&src.r#type.as_str()) {
+            bail!(
+                "{}",
+                format_edge_source_type_error(&src.r#type, edge.relation.as_str(), src_types)
+            );
+        }
+        if !tgt_types.is_empty() && !tgt_types.contains(&tgt.r#type.as_str()) {
+            bail!(
+                "{}",
+                format_edge_target_type_error(&tgt.r#type, edge.relation.as_str(), tgt_types)
+            );
         }
     }
     Ok(())
@@ -294,9 +258,6 @@ pub fn remove_edge(
     relation: &str,
     target_id: &str,
 ) -> Result<()> {
-    if is_generated_relation(relation) {
-        bail!("generated edges are managed by kg-index: {source_id} {relation} {target_id}");
-    }
     let before = graph.edges.len();
     graph.edges.retain(|edge| {
         !(edge.source_id == source_id && edge.relation == relation && edge.target_id == target_id)
@@ -431,25 +392,36 @@ mod tests {
     }
 
     #[test]
-    fn add_node_rejects_generated_type() {
+    fn legacy_generated_records_are_editable_static_data() {
         use crate::graph::GraphFile;
         let mut graph = GraphFile::new("test");
         let node = valid_node("GDIR:root", "Root", "GDIR");
+        add_node(&mut graph, node).expect("legacy generated type is ordinary static data");
 
-        let err = add_node(&mut graph, node).expect_err("generated type should be rejected");
-        assert!(err.to_string().contains("managed by kg-index"));
-    }
+        modify_node(
+            &mut graph,
+            "GDIR:root",
+            None,
+            Some("Renamed".to_owned()),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+        )
+        .expect("legacy generated node can be edited");
+        assert_eq!(graph.node_by_id("GDIR:root").expect("node").name, "Renamed");
 
-    #[test]
-    fn remove_node_rejects_generated_node() {
-        use crate::graph::GraphFile;
-        let mut graph = GraphFile::new("test");
-        let node = valid_node("GDIR:root", "Root", "GDIR");
-        graph.nodes.push(node);
-
-        let err =
-            remove_node(&mut graph, "GDIR:root").expect_err("generated node should be blocked");
-        assert!(err.to_string().contains("managed by kg-index"));
+        assert_eq!(
+            remove_node(&mut graph, "GDIR:root").expect("legacy generated node can be removed"),
+            0
+        );
     }
 
     #[test]
@@ -476,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn add_edge_rejects_generated_relation() {
+    fn legacy_generated_relations_are_editable_static_data() {
         use crate::graph::{Edge, EdgeProperties, GraphFile};
         let mut graph = GraphFile::new("test");
         let source = valid_node("concept:source", "Source", "Concept");
@@ -484,7 +456,7 @@ mod tests {
         add_node(&mut graph, source).expect("source node");
         add_node(&mut graph, target).expect("target node");
 
-        let err = add_edge(
+        add_edge(
             &mut graph,
             Edge {
                 source_id: "concept:source".to_owned(),
@@ -493,9 +465,9 @@ mod tests {
                 properties: EdgeProperties::default(),
             },
         )
-        .expect_err("generated relation should be rejected");
-
-        assert!(err.to_string().contains("managed by kg-index"));
+        .expect("legacy generated relation is ordinary static data");
+        remove_edge(&mut graph, "concept:source", "GCONTAINS", "concept:target")
+            .expect("legacy generated relation can be removed");
     }
 
     #[test]

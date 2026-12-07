@@ -24,6 +24,29 @@
 - CI now runs tests on Linux, macOS and Windows, strict Clippy, formatting, benchmark compilation and a representative benchmark with evidence upload
 - installer verifies release checksums before installing binaries
 
+### Removed
+- filesystem/code indexing: `kg graph <graph> update`, the former `kg-index` scanner,
+  Tree-sitter parsing, generated directory/file/document/section/symbol creation and
+  `--scan` / `--scan_ignore_unknown` options
+- feedback and adaptive ranking: `feedback-log`, `feedback-summary`,
+  `--skip-feedback` / `--with-feedback`, MCP feedback lines and
+  `requires_feedback`, feedback nudges, passive feedback, the retrospective
+  prompt and feedback-based score boosts
+- feedback/nudge configuration (`nudge`) and feedback fields from active graph
+  models and CLI/MCP JSON output
+
+### Migration
+- Old graphs stay readable. Legacy generated records (`GDIR`, `GFIL`, `GDOC`,
+  `GSEC`, `GSYM`, `GHAS`, `GDEF`, ...) are treated as static, manually editable
+  data and keep their IDs, relations, notes and source strings.
+- Retired `scan*`, `feedback_*` and `edge_feedback_*` fields are accepted and
+  ignored when reading `.kg`, JSON or redb graphs, and are no longer written.
+  Old `F` records in `*.kglog` are not replayed and never affect ranking.
+- There is no automatic replacement for the scanner. Add knowledge with explicit
+  `import-csv`, `import-md`, `import-json` or node/edge commands.
+- The formerly implicit fallback is gone: removed commands and flags fail as
+  unsupported instead of being silently executed or ignored.
+
 ### Fixed
 - persist node `valid_from`/`valid_to` in the `.kg` format so temporal queries and review see declared node validity after JSON migration
 - compute golden-set nDCG with the ideal count `min(k, unique expected ids)` instead of the number of returned rows, and reject empty expectations and invalid `k`

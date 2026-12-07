@@ -31,15 +31,6 @@ pub fn append_hit_with_uid(graph_path: &Path, user_short_uid: &str, node_id: &st
     append_kglog_line(graph_path, user_short_uid, 'H', node_id, None)
 }
 
-pub fn append_feedback_with_uid(
-    graph_path: &Path,
-    user_short_uid: &str,
-    node_id: &str,
-    feedback: &str,
-) -> Result<()> {
-    append_kglog_line(graph_path, user_short_uid, 'F', node_id, Some(feedback))
-}
-
 pub fn append_warning(graph_path: &Path, warning: &str) -> Result<()> {
     append_kglog_line(graph_path, "kgparse0", 'W', "-", Some(warning))
 }
@@ -57,7 +48,7 @@ fn append_kglog_line(
     user_short_uid: &str,
     marker: char,
     node_id: &str,
-    feedback: Option<&str>,
+    message: Option<&str>,
 ) -> Result<()> {
     let Some(path) = kglog_path(graph_path) else {
         return Ok(());
@@ -70,7 +61,7 @@ fn append_kglog_line(
         marker,
         node_id
     );
-    if let Some(value) = feedback {
+    if let Some(value) = message {
         line.push(' ');
         line.push_str(&normalize_kglog_field(value));
     }

@@ -48,7 +48,7 @@ kg graph <graph-name> --legacy stats
 They are sidecar files for `.kg` graphs:
 
 - `.kgindex` - line index to speed up lookups
-- `.kglog` - hit/feedback log used by tooling and analysis
+- `.kglog` - access and parser-warning log used by diagnostics (never a ranking input)
 
 They are expected and managed automatically.
 

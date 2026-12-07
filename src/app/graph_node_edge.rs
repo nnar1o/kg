@@ -41,7 +41,6 @@ pub(crate) fn execute_node(
             json,
             debug_score,
             include_metadata,
-            skip_feedback,
             tune,
             vector_query,
         } => {
@@ -157,12 +156,6 @@ pub(crate) fn execute_node(
                 }
             }
 
-            let result = if skip_feedback && !json {
-                // Append feedback-skipped note to CLI output
-                format!("{}# feedback skipped\n", result.trim_end())
-            } else {
-                result
-            };
             Ok(result)
         }
 
@@ -219,8 +212,6 @@ pub(crate) fn execute_node(
             source,
             valid_from,
             valid_to,
-            scan,
-            scan_ignore_unknown,
         }) => {
             let id = crate::validate::canonicalize_node_id_for_type(&id, &node_type)
                 .map_err(anyhow::Error::msg)?;
@@ -249,9 +240,6 @@ pub(crate) fn execute_node(
                     alias,
                     valid_from: valid_from.unwrap_or_default(),
                     valid_to: valid_to.unwrap_or_default(),
-                    scan: Some(scan),
-                    scan_ignore_unknown: Some(scan_ignore_unknown),
-                    ..NodeProperties::default()
                 },
                 source_files: source,
             };
@@ -293,8 +281,6 @@ pub(crate) fn execute_node(
             source,
             valid_from,
             valid_to,
-            scan,
-            scan_ignore_unknown,
         }) => {
             let id = resolve_existing_node_id(context.graph_file, &id);
 
@@ -317,8 +303,6 @@ pub(crate) fn execute_node(
                 source.clone(),
                 valid_from.clone(),
                 valid_to.clone(),
-                scan,
-                scan_ignore_unknown,
             )?;
             crate::commit::commit_graph(
                 context.store,
@@ -336,70 +320,56 @@ pub(crate) fn execute_node(
             // Generate diff output
             let mut diff_lines = vec![format!("~ node {id}")];
 
-            if let Some(old) = old_node {
-                if let Some(new) = context.graph_file.node_by_id(&id) {
-                    // Name diff
-                    if old.name != new.name {
-                        diff_lines.push(format!("- name: {}", old.name));
-                        diff_lines.push(format!("+ name: {}", new.name));
+            if let Some(old) = old_node
+                && let Some(new) = context.graph_file.node_by_id(&id)
+            {
+                // Name diff
+                if old.name != new.name {
+                    diff_lines.push(format!("- name: {}", old.name));
+                    diff_lines.push(format!("+ name: {}", new.name));
+                }
+                // Description diff
+                if old.properties.description != new.properties.description {
+                    let old_desc = old.properties.description.lines().next().unwrap_or("");
+                    let new_desc = new.properties.description.lines().next().unwrap_or("");
+                    if old_desc != new_desc {
+                        diff_lines.push(format!("- description: {}", old_desc));
+                        diff_lines.push(format!("+ description: {}", new_desc));
                     }
-                    // Description diff
-                    if old.properties.description != new.properties.description {
-                        let old_desc = old.properties.description.lines().next().unwrap_or("");
-                        let new_desc = new.properties.description.lines().next().unwrap_or("");
-                        if old_desc != new_desc {
-                            diff_lines.push(format!("- description: {}", old_desc));
-                            diff_lines.push(format!("+ description: {}", new_desc));
-                        }
-                    }
-                    // Importance diff
-                    if (old.properties.importance - new.properties.importance).abs() > 0.001 {
-                        diff_lines.push(format!("- importance: {}", old.properties.importance));
-                        diff_lines.push(format!("+ importance: {}", new.properties.importance));
-                    }
-                    if old.properties.scan != new.properties.scan {
-                        diff_lines.push(format!("- scan: {:?}", old.properties.scan));
-                        diff_lines.push(format!("+ scan: {:?}", new.properties.scan));
-                    }
-                    if old.properties.scan_ignore_unknown != new.properties.scan_ignore_unknown {
-                        diff_lines.push(format!(
-                            "- scan_ignore_unknown: {:?}",
-                            old.properties.scan_ignore_unknown
-                        ));
-                        diff_lines.push(format!(
-                            "+ scan_ignore_unknown: {:?}",
-                            new.properties.scan_ignore_unknown
-                        ));
-                    }
-                    // Confidence diff
-                    let old_conf = old.properties.confidence.unwrap_or(-1.0);
-                    let new_conf = new.properties.confidence.unwrap_or(-1.0);
-                    if (old_conf - new_conf).abs() > 0.001 {
-                        diff_lines.push(format!(
-                            "- confidence: {}",
-                            old.properties
-                                .confidence
-                                .map(|c| c.to_string())
-                                .unwrap_or_else(|| "none".to_string())
-                        ));
-                        diff_lines.push(format!(
-                            "+ confidence: {}",
-                            new.properties
-                                .confidence
-                                .map(|c| c.to_string())
-                                .unwrap_or_else(|| "none".to_string())
-                        ));
-                    }
-                    // valid_from diff
-                    if old.properties.valid_from != new.properties.valid_from {
-                        diff_lines.push(format!("- valid_from: {}", old.properties.valid_from));
-                        diff_lines.push(format!("+ valid_from: {}", new.properties.valid_from));
-                    }
-                    // valid_to diff
-                    if old.properties.valid_to != new.properties.valid_to {
-                        diff_lines.push(format!("- valid_to: {}", old.properties.valid_to));
-                        diff_lines.push(format!("+ valid_to: {}", new.properties.valid_to));
-                    }
+                }
+                // Importance diff
+                if (old.properties.importance - new.properties.importance).abs() > 0.001 {
+                    diff_lines.push(format!("- importance: {}", old.properties.importance));
+                    diff_lines.push(format!("+ importance: {}", new.properties.importance));
+                }
+                // Confidence diff
+                let old_conf = old.properties.confidence.unwrap_or(-1.0);
+                let new_conf = new.properties.confidence.unwrap_or(-1.0);
+                if (old_conf - new_conf).abs() > 0.001 {
+                    diff_lines.push(format!(
+                        "- confidence: {}",
+                        old.properties
+                            .confidence
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "none".to_string())
+                    ));
+                    diff_lines.push(format!(
+                        "+ confidence: {}",
+                        new.properties
+                            .confidence
+                            .map(|c| c.to_string())
+                            .unwrap_or_else(|| "none".to_string())
+                    ));
+                }
+                // valid_from diff
+                if old.properties.valid_from != new.properties.valid_from {
+                    diff_lines.push(format!("- valid_from: {}", old.properties.valid_from));
+                    diff_lines.push(format!("+ valid_from: {}", new.properties.valid_from));
+                }
+                // valid_to diff
+                if old.properties.valid_to != new.properties.valid_to {
+                    diff_lines.push(format!("- valid_to: {}", old.properties.valid_to));
+                    diff_lines.push(format!("+ valid_to: {}", new.properties.valid_to));
                 }
             }
 
@@ -681,7 +651,6 @@ mod tests {
             json,
             debug_score: false,
             include_metadata: false,
-            skip_feedback: false,
             tune: None,
             vector_query: None,
         };

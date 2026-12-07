@@ -828,14 +828,6 @@ fn parse_utc_timestamp(value: &str) -> bool {
         && matches!(second, Some(0..=59))
 }
 
-fn parse_boolish(value: &str) -> Option<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" | "on" => Some(true),
-        "0" | "false" | "no" | "off" => Some(false),
-        _ => None,
-    }
-}
-
 fn strict_kg_mode() -> bool {
     let Ok(value) = std::env::var("KG_STRICT_FORMAT") else {
         return false;
@@ -1538,39 +1530,17 @@ fn parse_kg_with_warnings(
                 "domain_area" => node.properties.domain_area = parse_text_field(value),
                 "valid_from" => node.properties.valid_from = parse_text_field(value),
                 "valid_to" => node.properties.valid_to = parse_text_field(value),
-                "scan" => {
-                    node.properties.scan = parse_boolish(value);
-                }
-                "scan_ignore_unknown" => {
-                    node.properties.scan_ignore_unknown = parse_boolish(value);
-                }
-                "feedback_score" => {
-                    node.properties.feedback_score = value.trim().parse::<f64>().unwrap_or(0.0)
-                }
-                "feedback_count" => {
-                    node.properties.feedback_count = value.trim().parse::<u64>().unwrap_or(0)
-                }
-                "feedback_last_ts_ms" => {
-                    node.properties.feedback_last_ts_ms = value.trim().parse::<u64>().ok()
-                }
-                "edge_feedback_score" => {
-                    if let Some(edge_idx) = current_edge_index {
-                        graph.edges[edge_idx].properties.feedback_score =
-                            value.trim().parse::<f64>().unwrap_or(0.0);
-                    }
-                }
-                "edge_feedback_count" => {
-                    if let Some(edge_idx) = current_edge_index {
-                        graph.edges[edge_idx].properties.feedback_count =
-                            value.trim().parse::<u64>().unwrap_or(0);
-                    }
-                }
-                "edge_feedback_last_ts_ms" => {
-                    if let Some(edge_idx) = current_edge_index {
-                        graph.edges[edge_idx].properties.feedback_last_ts_ms =
-                            value.trim().parse::<u64>().ok();
-                    }
-                }
+                // Retired scanner and feedback control metadata stays in legacy
+                // `.kg` files. It is recognized so those files still parse, but
+                // the values are ignored and never written again.
+                "scan"
+                | "scan_ignore_unknown"
+                | "feedback_score"
+                | "feedback_count"
+                | "feedback_last_ts_ms"
+                | "edge_feedback_score"
+                | "edge_feedback_count"
+                | "edge_feedback_last_ts_ms" => {}
                 _ => {}
             }
             continue;
@@ -1675,28 +1645,6 @@ fn serialize_kg(graph: &GraphFile) -> String {
                 out.push_str(&escape_kg_text(&node.properties.valid_to));
                 out.push('\n');
             }
-            if let Some(scan) = node.properties.scan {
-                out.push_str(&format!("- scan {}\n", scan));
-            }
-            if let Some(scan_ignore_unknown) = node.properties.scan_ignore_unknown {
-                out.push_str(&format!("- scan_ignore_unknown {}\n", scan_ignore_unknown));
-            }
-            if node.properties.feedback_score != 0.0 {
-                out.push_str(&format!(
-                    "- feedback_score {}\n",
-                    node.properties.feedback_score
-                ));
-            }
-            if node.properties.feedback_count != 0 {
-                out.push_str(&format!(
-                    "- feedback_count {}\n",
-                    node.properties.feedback_count
-                ));
-            }
-            if let Some(ts) = node.properties.feedback_last_ts_ms {
-                out.push_str(&format!("- feedback_last_ts_ms {}\n", ts));
-            }
-
             for source in sort_case_insensitive(&node.source_files) {
                 push_text_line(&mut out, "S", &source);
             }
@@ -1739,21 +1687,6 @@ fn serialize_kg(graph: &GraphFile) -> String {
             }
             if !edge.properties.valid_to.is_empty() {
                 out.push_str(&format!("x {}\n", edge.properties.valid_to));
-            }
-            if edge.properties.feedback_score != 0.0 {
-                out.push_str(&format!(
-                    "- edge_feedback_score {}\n",
-                    edge.properties.feedback_score
-                ));
-            }
-            if edge.properties.feedback_count != 0 {
-                out.push_str(&format!(
-                    "- edge_feedback_count {}\n",
-                    edge.properties.feedback_count
-                ));
-            }
-            if let Some(ts) = edge.properties.feedback_last_ts_ms {
-                out.push_str(&format!("- edge_feedback_last_ts_ms {}\n", ts));
             }
         }
 
@@ -1850,16 +1783,6 @@ pub struct NodeProperties {
     pub valid_from: String,
     #[serde(default)]
     pub valid_to: String,
-    #[serde(default)]
-    pub scan: Option<bool>,
-    #[serde(default)]
-    pub scan_ignore_unknown: Option<bool>,
-    #[serde(default)]
-    pub feedback_score: f64,
-    #[serde(default)]
-    pub feedback_count: u64,
-    #[serde(default)]
-    pub feedback_last_ts_ms: Option<u64>,
 }
 
 fn default_importance() -> f64 {
@@ -1883,11 +1806,6 @@ impl Default for NodeProperties {
             alias: Vec::new(),
             valid_from: String::new(),
             valid_to: String::new(),
-            scan: None,
-            scan_ignore_unknown: None,
-            feedback_score: 0.0,
-            feedback_count: 0,
-            feedback_last_ts_ms: None,
         }
     }
 }
@@ -1909,12 +1827,6 @@ pub struct EdgeProperties {
     pub valid_from: String,
     #[serde(default)]
     pub valid_to: String,
-    #[serde(default)]
-    pub feedback_score: f64,
-    #[serde(default)]
-    pub feedback_count: u64,
-    #[serde(default)]
-    pub feedback_last_ts_ms: Option<u64>,
     #[serde(default)]
     pub bidirectional: bool,
     #[serde(default)]
@@ -2325,8 +2237,6 @@ mod tests {
                 alias: vec!["Fridge".to_owned()],
                 valid_from: "2026-04-01".to_owned(),
                 valid_to: "2026-04-30".to_owned(),
-                scan: Some(true),
-                scan_ignore_unknown: Some(true),
                 ..Default::default()
             },
             source_files: vec!["docs/fridge.md".to_owned()],
@@ -2356,8 +2266,6 @@ mod tests {
             .expect("domain node");
         assert_eq!(node.properties.importance, 5.0);
         assert_eq!(node.properties.provenance, "U");
-        assert_eq!(node.properties.scan, Some(true));
-        assert_eq!(node.properties.scan_ignore_unknown, Some(true));
         assert_eq!(node.properties.valid_from, "2026-04-01");
         assert_eq!(node.properties.valid_to, "2026-04-30");
         assert_eq!(node.name, "Lodowka");

@@ -11,7 +11,7 @@ If you are new to MCP, start with `kg-mcp` as a local stdio process (no network 
 3. Restart the client and verify tools appear.
 4. Run a simple tool call: `kg_schema` to inspect valid types/relations, `kg_help` with a domain for examples, then `kg` to execute.
 
-Start with `kg_schema` so you can see valid relations, allowed source/target types, and ID prefixes before mutating the graph. Call `kg_help <domain>` (domains: `node`, `edge`, `graph`, `schema`, `kql`, `feedback`, `batch`, `script`, `all`) for detailed syntax and examples.
+Start with `kg_schema` so you can see valid relations, allowed source/target types, and ID prefixes before mutating the graph. Call `kg_help <domain>` (domains: `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all`) for detailed syntax and examples.
 
 Example first command through MCP tool (the explicit `graph` argument is preferred):
 
@@ -69,11 +69,11 @@ Installation stays the same:
 
 ## Tools (3)
 
-All kg operations are exposed through **3 tools**. The `kg` script runner handles node/edge CRUD, graph management, stats, audit, and feedback. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
+All kg operations are exposed through **3 tools**. The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
 
 ### `kg` — Script runner
 
-Execute one or more kg commands separated by `;` or newlines. Lines starting with `#` are comments. Feedback lines (`uid=...`) are buffered and flushed before the next non-feedback command.
+Execute one or more kg commands separated by `;` or newlines. Lines starting with `#` are comments. Ranking uses only the current graph, the query and explicit settings; there is no feedback protocol or learning state.
 
 Parameters: `graph` (string, optional and preferred for graph-scoped scripts), `script` (string), `mode` (`best_effort`|`strict`, default `best_effort`), `debug` (bool, optional).
 
@@ -102,11 +102,11 @@ line can scope multiple operations. A bare graph-scoped command such as
 `kg(script: "node find refrigerator")` is rejected when none of these three
 selection mechanisms is present.
 
-For example, a feedback flow can use the same explicit graph argument for
+For example, a find-then-get flow can use the same explicit graph argument for
 every graph-scoped line:
 
 ```text
-kg(graph: "fridge", script: "node find refrigerator --output-size 1200; uid=abc123 YES; node get concept:refrigerator --full")
+kg(graph: "fridge", script: "node find refrigerator --output-size 1200; node get concept:refrigerator --full")
 ```
 
 The shell tool passes normal CLI flags through unchanged. For read/search flows it mirrors the CLI surface for `node find`, `node get`, and `kql`, including `--output-size`, `--limit`, `--mode`, and `--full`.
@@ -152,9 +152,8 @@ kg(graph: "fridge", script: "quality review --as-of 2026-05-01T00:00:00Z --limit
 Internal metadata nodes and generated records are excluded. Deep source-file
 checks are not run, so a review is safe on a machine without the source tree.
 
-| `schema` | node types, ID format, edge rules, G-prefix conventions |
+| `schema` | node types, ID format, edge rules, legacy G-prefix records |
 | `kql` | KQL query language syntax and examples |
-| `feedback` | YES/NO/NIL/PICK lines, passive feedback, feedback-required flow |
 | `batch` | node/edge batch modes (atomic vs best_effort), on_conflict=skip, dry-run |
 | `script` | multi-command syntax, separators, comments, mode selection |
 | `all` | complete reference (all domains combined) |
@@ -184,14 +183,14 @@ Resource template (parameterized URI):
 
 - `kg_workflow_prompt` — template for planning safe multi-step edits (discover → mutate → verify)
 - `kg_collaborative_prompt` — collaborative graph improvement session: analyzes gaps and works with the user to fill them
-- `kg_feedback_retrospective_prompt` — retrospective session using feedback signals + quality gaps to improve the graph
 
 Ready-to-copy ingestion prompt: [`docs/ai-prompt-graph-from-docs.md`](ai-prompt-graph-from-docs.md)
 
 ## Common issues
 
 - Tools not visible in client: verify command path and restart the client process.
-- Feedback-required flow in some operations: follow `structured_content.requires_feedback` in `kg` responses and submit feedback via `uid=...` lines in the next `kg` script call (see `kg_help domain="feedback"`).
+- A `feedback ...` line or a former `--skip-feedback`/`--with-feedback` flag is
+  rejected as unsupported; remove it from the script or flags.
 - Unexpected graph format behavior: check whether runtime is using default `.kg` mode or `--legacy` JSON mode.
 
 See also: [`docs/troubleshooting.md`](troubleshooting.md)

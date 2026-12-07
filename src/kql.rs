@@ -611,10 +611,10 @@ fn find_neighbors(
                         }
                     }
                 };
-                if let Some(nid) = next_id {
-                    if visited.insert(nid.clone()) {
-                        next_frontier.insert(nid);
-                    }
+                if let Some(nid) = next_id
+                    && visited.insert(nid.clone())
+                {
+                    next_frontier.insert(nid);
                 }
             }
         }
@@ -670,13 +670,13 @@ fn find_path(graph: &GraphFile, from: &str, to: &str, max_hops: usize) -> Result
                 None
             };
 
-            if let Some(nid) = next {
-                if !visited.contains(&nid) {
-                    visited.insert(nid.clone());
-                    let mut new_path = path.clone();
-                    new_path.push(nid.clone());
-                    queue.push_back((nid, new_path));
-                }
+            if let Some(nid) = next
+                && !visited.contains(&nid)
+            {
+                visited.insert(nid.clone());
+                let mut new_path = path.clone();
+                new_path.push(nid.clone());
+                queue.push_back((nid, new_path));
             }
         }
     }

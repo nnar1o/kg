@@ -238,9 +238,9 @@ impl SclError {
 /// `to_args(ctx)` produces the canonical CLI argument vector for dispatch
 /// via `run_args_safe`.
 ///
-/// Some variants (`ListTypes`, `ListRelations`, `ListGraphs`, `Help`,
-/// `Feedback`) are expected to be handled directly by the MCP server rather
-/// than dispatched through the CLI. For those, `to_args()` returns an empty
+/// Some variants (`ListTypes`, `ListRelations`, `ListGraphs`, `Help`) are
+/// expected to be handled directly by the MCP server rather than dispatched
+/// through the CLI. For those, `to_args()` returns an empty
 /// vector — the caller should detect this and handle appropriately.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CanonicalLine {
@@ -303,20 +303,15 @@ pub enum CanonicalLine {
     Help {
         topic: Option<String>,
     },
-    Feedback {
-        uid: String,
-        verdict: String,
-        pick: Option<u32>,
-    },
 }
 
 impl CanonicalLine {
     /// Convert this canonical line into a CLI argument vector suitable for
     /// `run_args_safe`.
     ///
-    /// For `ListTypes`, `ListRelations`, `ListGraphs`, `Help`, and `Feedback`,
-    /// returns an empty vector because those are handled directly by the MCP
-    /// server without CLI dispatch.
+    /// For `ListTypes`, `ListRelations`, `ListGraphs` and `Help`, returns an
+    /// empty vector because those are handled directly by the MCP server
+    /// without CLI dispatch.
     pub fn to_args(&self, ctx: &Ctx) -> Vec<OsString> {
         match self {
             CanonicalLine::NodeFind {
@@ -528,8 +523,7 @@ impl CanonicalLine {
             | CanonicalLine::ListGraphs
             | CanonicalLine::ListNodes
             | CanonicalLine::ListEdges
-            | CanonicalLine::Help { .. }
-            | CanonicalLine::Feedback { .. } => Vec::new(),
+            | CanonicalLine::Help { .. } => Vec::new(),
         }
     }
 }
@@ -641,7 +635,6 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
         "help" => Ok(Some(CanonicalLine::Help {
             topic: tokens.get(1).cloned(),
         })),
-        "feedback" => parse_feedback(&tokens, trimmed),
         _ => {
             // Unknown verb — not an error, signals passthrough.
             Ok(None)
@@ -1124,19 +1117,19 @@ fn parse_modify(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErro
     let id = tokens[1].clone();
 
     // Validate id format (best-effort, infer type from prefix)
-    if let Some((prefix, _)) = id.split_once(':') {
-        if let Some(typ) = validate::type_for_prefix(prefix) {
-            validate::canonicalize_node_id_for_type(&id, typ).map_err(|e| {
-                SclError::new(
-                    category::BAD_ID_FORMAT,
-                    e,
-                    input.to_owned(),
-                    "modify <nodeid>",
-                    "modify concept:fridge --importance 0.9",
-                    "",
-                )
-            })?;
-        }
+    if let Some((prefix, _)) = id.split_once(':')
+        && let Some(typ) = validate::type_for_prefix(prefix)
+    {
+        validate::canonicalize_node_id_for_type(&id, typ).map_err(|e| {
+            SclError::new(
+                category::BAD_ID_FORMAT,
+                e,
+                input.to_owned(),
+                "modify <nodeid>",
+                "modify concept:fridge --importance 0.9",
+                "",
+            )
+        })?;
     }
 
     let mut name: Option<String> = None;
@@ -1368,29 +1361,31 @@ fn parse_connect(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErr
             .split_once(':')
             .and_then(|(prefix, _)| validate::type_for_prefix(prefix));
 
-        if let Some(st) = src_type {
-            if !valid_src_types.is_empty() && !valid_src_types.contains(&st) {
-                return Err(SclError::new(
-                    category::EDGE_TYPE_MISMATCH,
-                    format!("source type '{st}' is not valid for relation '{relation}'"),
-                    input.to_owned(),
-                    "connect <src> <relation> <tgt>",
-                    &format!("use a valid source type for relation '{relation}'"),
-                    "",
-                ));
-            }
+        if let Some(st) = src_type
+            && !valid_src_types.is_empty()
+            && !valid_src_types.contains(&st)
+        {
+            return Err(SclError::new(
+                category::EDGE_TYPE_MISMATCH,
+                format!("source type '{st}' is not valid for relation '{relation}'"),
+                input.to_owned(),
+                "connect <src> <relation> <tgt>",
+                &format!("use a valid source type for relation '{relation}'"),
+                "",
+            ));
         }
-        if let Some(tt) = tgt_type {
-            if !valid_tgt_types.is_empty() && !valid_tgt_types.contains(&tt) {
-                return Err(SclError::new(
-                    category::EDGE_TYPE_MISMATCH,
-                    format!("target type '{tt}' is not valid for relation '{relation}'"),
-                    input.to_owned(),
-                    "connect <src> <relation> <tgt>",
-                    &format!("use a valid target type for relation '{relation}'"),
-                    "",
-                ));
-            }
+        if let Some(tt) = tgt_type
+            && !valid_tgt_types.is_empty()
+            && !valid_tgt_types.contains(&tt)
+        {
+            return Err(SclError::new(
+                category::EDGE_TYPE_MISMATCH,
+                format!("target type '{tt}' is not valid for relation '{relation}'"),
+                input.to_owned(),
+                "connect <src> <relation> <tgt>",
+                &format!("use a valid target type for relation '{relation}'"),
+                "",
+            ));
         }
     }
 
@@ -1491,64 +1486,6 @@ fn parse_stats(tokens: &[String], _input: &str) -> Result<Option<CanonicalLine>,
     } else {
         Ok(Some(CanonicalLine::Stats { graph: None }))
     }
-}
-
-/// `feedback <uid> yes|no|nil|pick <N>`
-fn parse_feedback(tokens: &[String], input: &str) -> Result<Option<CanonicalLine>, SclError> {
-    if tokens.len() < 3 {
-        return Err(SclError::new(
-            category::BAD_ID_FORMAT,
-            "missing uid or verdict".to_owned(),
-            input.to_owned(),
-            "feedback <uid> yes|no|nil|pick <N>",
-            "feedback abc123 yes",
-            "",
-        ));
-    }
-
-    let uid = tokens[1].clone();
-    let verdict = tokens[2].to_ascii_lowercase();
-    let pick = match verdict.as_str() {
-        "yes" | "no" | "nil" => None,
-        "pick" => {
-            if tokens.len() < 4 {
-                return Err(SclError::new(
-                    category::BAD_VALUE_RANGE,
-                    "missing pick number".to_owned(),
-                    input.to_owned(),
-                    "feedback <uid> pick <N>",
-                    "feedback abc123 pick 2",
-                    "",
-                ));
-            }
-            Some(tokens[3].parse::<u32>().map_err(|_| {
-                SclError::new(
-                    category::BAD_VALUE_RANGE,
-                    format!("invalid pick number '{}'", tokens[3]),
-                    input.to_owned(),
-                    "feedback <uid> pick <N>",
-                    "feedback abc123 pick 2",
-                    "",
-                )
-            })?)
-        }
-        other => {
-            return Err(SclError::new(
-                category::BAD_VALUE_RANGE,
-                format!("unknown verdict '{other}', expected yes|no|nil|pick <N>"),
-                input.to_owned(),
-                "feedback <uid> yes|no|nil|pick <N>",
-                "feedback abc123 yes",
-                "",
-            ));
-        }
-    };
-
-    Ok(Some(CanonicalLine::Feedback {
-        uid,
-        verdict: verdict.to_ascii_uppercase(),
-        pick,
-    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1798,33 +1735,12 @@ mod tests {
     }
 
     #[test]
-    fn feedback_yes() {
-        let line = parse_line("feedback abc123 yes", &test_ctx())
-            .unwrap()
-            .unwrap();
-        match &line {
-            CanonicalLine::Feedback { uid, verdict, pick } => {
-                assert_eq!(uid, "abc123");
-                assert_eq!(verdict, "YES");
-                assert_eq!(*pick, None);
-            }
-            _ => panic!("expected Feedback"),
-        }
-    }
-
-    #[test]
-    fn feedback_pick() {
-        let line = parse_line("feedback abc123 pick 2", &test_ctx())
-            .unwrap()
-            .unwrap();
-        match &line {
-            CanonicalLine::Feedback { uid, verdict, pick } => {
-                assert_eq!(uid, "abc123");
-                assert_eq!(verdict, "PICK");
-                assert_eq!(*pick, Some(2));
-            }
-            _ => panic!("expected Feedback"),
-        }
+    fn retired_feedback_verb_is_not_special_cased() {
+        assert!(
+            parse_line("feedback abc123 yes", &test_ctx())
+                .expect("retired verb parses as passthrough")
+                .is_none()
+        );
     }
 
     #[test]
@@ -1930,12 +1846,11 @@ mod tests {
     }
 
     #[test]
-    fn feedback_inside_script() {
+    fn retired_feedback_inside_script_is_an_unknown_verb() {
         let mut ctx = test_ctx();
-        let result = parse_script("find compressor\nfeedback abc123 yes", &mut ctx).unwrap();
-        assert_eq!(result.len(), 2);
-        assert!(matches!(result[0], CanonicalLine::NodeFind { .. }));
-        assert!(matches!(result[1], CanonicalLine::Feedback { .. }));
+        let err = parse_script("find compressor\nfeedback abc123 yes", &mut ctx)
+            .expect_err("retired feedback is not an SCL command");
+        assert_eq!(err.category, category::UNKNOWN_VERB);
     }
 
     #[test]
@@ -2200,36 +2115,6 @@ mod tests {
     fn link_alias_works() {
         let line = parse_line("link x HAS y", &test_ctx()).unwrap().unwrap();
         assert!(matches!(line, CanonicalLine::EdgeAdd { .. }));
-    }
-
-    #[test]
-    fn feedback_nil() {
-        let line = parse_line("feedback uid123 nil", &test_ctx())
-            .unwrap()
-            .unwrap();
-        match &line {
-            CanonicalLine::Feedback { uid, verdict, pick } => {
-                assert_eq!(uid, "uid123");
-                assert_eq!(verdict, "NIL");
-                assert_eq!(*pick, None);
-            }
-            _ => panic!("expected Feedback"),
-        }
-    }
-
-    #[test]
-    fn feedback_no() {
-        let line = parse_line("feedback uid123 no", &test_ctx())
-            .unwrap()
-            .unwrap();
-        match &line {
-            CanonicalLine::Feedback { uid, verdict, pick } => {
-                assert_eq!(uid, "uid123");
-                assert_eq!(verdict, "NO");
-                assert_eq!(*pick, None);
-            }
-            _ => panic!("expected Feedback"),
-        }
     }
 
     #[test]

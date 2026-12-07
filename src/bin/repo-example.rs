@@ -209,7 +209,7 @@ fn build_graph() -> GraphFile {
         "Append-only event log support for graph mutations.",
         vec![
             "Mutating operations can be captured as snapshots.",
-            "The repo includes feedback and log workflows around this store.",
+            "The repo keeps an append-only log of graph mutations around this store.",
         ],
         vec![
             "DOC README.md",

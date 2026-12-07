@@ -353,10 +353,6 @@ pub fn is_generated_node_type(node_type: &str) -> bool {
     node_type.starts_with('G') && node_type.len() > 1
 }
 
-pub fn is_generated_relation(value: &str) -> bool {
-    value.starts_with('G') && value.len() > 1
-}
-
 fn is_valid_custom_token(token: &str, max_len: usize) -> bool {
     if token.is_empty() || token.len() > max_len {
         return false;

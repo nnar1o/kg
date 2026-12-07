@@ -40,7 +40,7 @@ and helpful errors. #7 was addressed by removing the typed tools — only `kg`,
    (server config / session). A `use <graph>` line overrides for the script.
 3. **Verb-first grammar.** Every line starts with a verb: `find`, `search`,
    `get`, `add`, `create`, `modify`, `remove`, `connect`, `disconnect`,
-   `list`, `stats`, `help`, `feedback`, `use`. No nested subcommands.
+   `list`, `stats`, `help`, `use`. No nested subcommands.
 4. **Synonyms collapse to one verb.** `search` = `find`. `create` = `add`
    (for nodes). `connect` = `add edge`. `disconnect` = `remove edge`.
 5. **Positional first, flags second.** The essential argument is positional;
@@ -65,7 +65,7 @@ and helpful errors. #7 was addressed by removing the typed tools — only `kg`,
 ```
 script      ::= line ( ";" | newline )*
 line        ::= use | find | get | add | modify | remove |
-                connect | disconnect | list | stats | help | feedback |
+                connect | disconnect | list | stats | help |
                 strict | cli_passthrough
 
 use         ::= "use" graphname
@@ -80,8 +80,6 @@ disconnect  ::= ("disconnect"|"remove edge") srcid relation tgtid
 list        ::= "list" ("nodes"|"edges"|"types"|"relations"|"graphs")
 stats        ::= "stats" ["graph" graphname]
 help        ::= "help" [topic]
-feedback    ::= "feedback" uid verdict
-verdict     ::= "yes" | "no" | "nil" | "pick" number
 
 target      ::= nodeid | (srcid relation tgtid)
 nodeid      ::= typecode ":" name
@@ -171,27 +169,20 @@ stats [graph <graphname>]
 
 ### 4.10 `help`
 ```
-help [find|get|add|modify|remove|connect|list|feedback|...]
+help [find|get|add|modify|remove|connect|list|...]
 ```
 Returns grammar + examples for the topic. `help` alone returns the full
 SCL cheat-sheet (this is what the MCP server should expose as tool
 description so LLMs see it up front).
 
-### 4.11 `feedback`
-```
-feedback <uid> yes | no | nil | pick <N>
-```
-- `feedback abc123 yes`
-- `feedback abc123 pick 2`
-
-### 4.12 `use`
+### 4.11 `use`
 ```
 use <graphname>
 ```
 Sets active graph for the rest of the script. If omitted, server uses
 its configured default graph.
 
-### 4.13 `strict`
+### 4.12 `strict`
 ```
 strict
 ```
@@ -216,7 +207,6 @@ Place at script start for strict mode throughout.
 | `disconnect x HAS y` | `<g> edge remove x HAS y` |
 | `list types` | (new) returns schema node types |
 | `stats` | `<g> stats` |
-| `feedback abc yes` | `uid=abc YES` |
 | `use fridge` | sets graph context |
 | `strict` | toggles strict mode |
 
@@ -294,7 +284,6 @@ Cover every row in §5 plus edge cases:
 - strict mode rejects missing fields
 - unknown verb falls through to CLI
 - `use` persists across `;`-separated lines
-- `feedback` line inside a script
 - ID with unknown prefix → actionable error
 - relation invalid for given source/target type → actionable error
 - empty script → returns help, not error
@@ -339,8 +328,6 @@ Cover every row in §5 plus edge cases:
   a failure mid-script leaves partial changes. For batch adds, prefer the
   existing `edge add-batch` atomic path. Consider an optional
   `begin ... end` block in v2.
-- **Feedback inside script** is convenient but mixes read/write with
-  training-signal capture. Keep it, but log separately.
 - **`remove` ambiguity**: `remove x HAS y` (edge) vs `remove x` (node).
   Grammar resolves via the `edge` keyword or by detecting
   `<id> <RELATION> <id>` shape, but LLMs may still write
@@ -370,7 +357,6 @@ disconnect <s> <R> <t>           delete edge (alias: remove edge)
 list nodes|edges|types|relations|graphs
 stats
 help [verb]
-feedback <uid> yes|no|nil|pick <n>
 use <graph>            set active graph
 strict                 disable defaults for following lines
 

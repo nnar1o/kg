@@ -688,8 +688,8 @@ fn document_parts(node: &Node, notes: Option<&Vec<&Note>>) -> DocumentParts {
 }
 
 /// Fingerprint of the indexed fields only: ids, types, names, descriptions,
-/// aliases, facts and notes. Edges, importance, feedback and validity dates do
-/// not feed a BM25 document, so changing them must not rebuild the index.
+/// aliases, facts and notes. Edges, importance and validity dates do not feed
+/// a BM25 document, so changing them must not rebuild the index.
 fn indexed_content_fingerprint(graph: &GraphFile) -> String {
     let mut canonical = Vec::new();
     for node in &graph.nodes {

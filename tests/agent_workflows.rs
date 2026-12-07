@@ -70,20 +70,18 @@ fn json_text(response: &Value) -> Value {
         .and_then(|content| content["steps"].as_array())
         .and_then(|steps| steps.last())
         .and_then(|step| step["stdout"].as_str())
+        && let Ok(value) = serde_json::from_str(stdout)
     {
-        if let Ok(value) = serde_json::from_str(stdout) {
-            return value;
-        }
+        return value;
     }
     let text = McpClient::tool_text(response);
     let start = text.find(['{', '[']);
     let end = text.rfind(['}', ']']);
-    if let (Some(start), Some(end)) = (start, end) {
-        if start < end {
-            if let Ok(value) = serde_json::from_str(&text[start..=end]) {
-                return value;
-            }
-        }
+    if let (Some(start), Some(end)) = (start, end)
+        && start < end
+        && let Ok(value) = serde_json::from_str(&text[start..=end])
+    {
+        return value;
     }
     panic!("tool response is not JSON:\n{text}\nraw: {response}")
 }

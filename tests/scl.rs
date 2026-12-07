@@ -412,23 +412,17 @@ fn use_persists_across_lines() {
 }
 
 // ---------------------------------------------------------------------------
-// 16. feedback — parses to Feedback variant with correct fields
+// 16. feedback — retired verb falls through to CLI rejection
 // ---------------------------------------------------------------------------
 
 #[test]
-fn feedback_parses_correctly() {
+fn feedback_verb_is_not_parsed_as_scl() {
     let ctx = fridge_ctx();
-    let line = scl::parse_line("feedback abc123 yes", &ctx)
-        .expect("should parse")
-        .expect("should produce a line");
-    match line {
-        scl::CanonicalLine::Feedback { uid, verdict, pick } => {
-            assert_eq!(uid, "abc123");
-            assert_eq!(verdict, "YES");
-            assert_eq!(pick, None);
-        }
-        other => panic!("expected Feedback, got {other:?}"),
-    }
+    assert!(
+        scl::parse_line("feedback abc123 yes", &ctx)
+            .expect("retired verb is a passthrough")
+            .is_none()
+    );
 }
 
 // ---------------------------------------------------------------------------
