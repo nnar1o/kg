@@ -40,6 +40,24 @@ No ranking regression; no expected id was changed to pass. The `bm25` golden
 set gained the `filtr wody` no-match check (Feature document must stay hidden
 without `--include-features`).
 
+### Scoring-path alignment
+
+Before this change the indexed and uncached BM25 paths computed the same formula
+over different data: the index used unweighted unique terms without notes,
+whole-graph IDF/avgdl and an untied hash-order listing, while the uncached path
+used weighted tokens with notes and visible-document statistics. This change
+keeps the uncached algorithm as the reference and makes the index store exactly
+those tokens, so both paths now call one implementation. Visible changes:
+
+- neighbour-context scores use visible-document IDF/avgdl instead of whole-graph
+  values (matches the uncached path),
+- lexical boost iterates unique query terms in query order instead of hash
+  order, removing a cross-process tie source,
+- equal final scores break ties by canonical node id.
+
+Measured effect on the fixtures: unchanged (table above). Existing
+`graph_query`, `scl`, `mcp_integration` and `retrieval_quality` suites pass.
+
 The metric denominator fix is covered end to end by
 `incomplete_retrieval_uses_ideal_relevant_count`: k=3, two expected ids, one
 returned, nDCG = 1 / (1 + 1/log2(3)).
@@ -74,6 +92,11 @@ Command: `KG_BENCH_SIZES=<n> KG_BENCH_EDGES_PER_NODE=4 cargo bench --bench large
 `find_bm25_no_index` is the cold path: the request builds the index once and
 reuses it for all queries of that request. Output bytes for the three queries
 (adaptive rendering) are measured by `render_find_adaptive` (`rendered.len()`).
+
+Output bytes on the golden fixture, two queries (`smart api`, `drzwi`, bm25,
+limit 5): 8082 bytes JSON, 6758 bytes adaptive text. Both formats render the
+same evaluated rows, so the counts in the JSON `nodes` arrays and the access
+log agree (`multi_query_find_logs_one_count_per_query_matching_json`).
 
 ## Performance: index build/save/load (Criterion `benches/persistence.rs`)
 
