@@ -3,7 +3,10 @@
 Change: `improve-deterministic-retrieval` (sprint 4)
 
 Host: macOS arm64 (Apple silicon), rustc stable, Criterion 0.5.
-Baseline commit: `6073f70` (master before this change).
+Baseline commit: `6073f70` (master before this change). Rebased onto master
+`8dc5300`, which merged sprint 2 (`harden-graph-persistence`); the persisted
+index now uses sprint 2's atomic publish and `load_verified` contract with
+index format version 3.
 Candidate: branch `change/improve-deterministic-retrieval`.
 
 Timing on a shared machine is noisy. Criterion numbers below use short runs
@@ -108,14 +111,24 @@ Command: `KG_BENCH_NODES=<n> KG_BENCH_EDGES_PER_NODE=4 cargo bench --bench persi
 | bm25_build | 10000 | 27.7 ms | 66.2 ms | +139% (reviewed) |
 | bm25_save_fresh | 1000 | 49.0 ms | 36.2 ms | -26% |
 | bm25_save_fresh | 10000 | 69.1 ms | 44.0 ms | -37% |
-| bm25_load | 10000 | 27.2 ms | 26.3 ms | -2.5% |
-| index_reuse_decision (new) | 10000 | — | 12.5 ms | — |
-| content_fingerprint (new) | 10000 | — | 1.82 ms | — |
+| bm25_load | 10000 | 27.2 ms | 26.4 ms | -2.5% |
+| index_reuse_decision (new) | 1000 | — | 14.8 ms | — |
+| index_reuse_decision (new) | 10000 | — | 12.6 ms | — |
 
 Reviewed regression: the index build now stores interned weighted document
-tokens and per-field tokens. Build costs ~2.4x more once, but removes all
+tokens and per-field tokens. Build costs ~2.3x more once, but removes all
 per-query tokenization; find is 67-90% faster and the save-time reuse decision
-(12.5 ms) is cheaper than rebuilding (66 ms) when content is unchanged.
+(12.6 ms) is cheaper than rebuilding (63 ms) when content is unchanged.
+
+Two fingerprints keep sprint 2's cache contract and reuse independent:
+
+- `source_fingerprint` — fingerprint of the graph bytes, required by
+  `load_verified` before a persisted index is trusted (any graph change is
+  detected);
+- `indexed_fingerprint` — fingerprint of only ids, types, names, descriptions,
+  aliases, facts and notes. When it matches, a save refreshes just the source
+  fingerprint (one small redb write) instead of rebuilding, so edge, importance,
+  feedback and validity changes do not re-tokenize the graph.
 
 ## Performance: CLI end to end (Criterion `benches/cli_e2e.rs`)
 
@@ -137,8 +150,10 @@ Index reuse on save, direct wall clock (`/usr/bin/time -p`, 10k nodes, redb):
 
 | Command | Time |
 | --- | --- |
-| `node modify --importance 0.6` (index reused) | 0.10 s |
-| `node modify --description "gen N"` (index rebuilt) | 0.29 s |
+| `node modify --importance 0.6` (index reused, source fingerprint refreshed) | 0.15 s |
+| `edge add ...` (index reused) | 0.03 s |
+| `node modify --description "gen N"` (index rebuilt) | 0.31 s |
+| warm `find cache --mode bm25` after the save | 0.17 s |
 
 The Criterion mutation benches at 10k report ~180 ms for both paths because
 process start, graph load and graph validation dominate; the direct wall-clock
@@ -164,8 +179,12 @@ KG_BENCH_MUTATION_NODES=1000 cargo bench --bench cli_e2e
   match unrelated documents and are not used as no-match expectations.
 - The optional 100k-node size was not measured on this host; the 1k/10k sizes
   are recorded and reproducible with `KG_BENCH_SIZES`.
-- Save-time reuse needs `stored_fingerprint` to read the cache metadata
-  (12.5 ms at 10k). Below roughly 2k nodes the rebuild is comparable, so reuse
-  mainly helps large graphs.
+- Save-time reuse needs `stored_fingerprints` to read the cache metadata
+  (12.6 ms at 10k, mostly opening the redb file). Below roughly 2k nodes the
+  rebuild is comparable, so reuse mainly helps large graphs.
 - `find` still builds an in-memory index per request on the JSON backend, which
   never persisted an index; only the redb backend publishes one.
+- `cargo clippy --all-targets -- -D warnings` fails on master (before this
+  change) with `clippy::collapsible_if` under the local toolchain in ~30
+  pre-existing spots. The changed files are clean:
+  `cargo clippy --all-targets -- -A clippy::collapsible_if -D warnings` passes.

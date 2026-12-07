@@ -20,6 +20,7 @@ const LEGACY_TERMS_TABLE: redb::TableDefinition<&str, &[u8]> =
     redb::TableDefinition::new("bm25_terms");
 const INDEX_BODY_KEY: &str = "body";
 const SOURCE_FINGERPRINT_KEY: &str = "source_fingerprint";
+const INDEXED_FINGERPRINT_KEY: &str = "indexed_fingerprint";
 pub const INDEX_FORMAT_VERSION: u32 = 3;
 
 /// Id used for a query term that appears in no indexed document.
@@ -63,6 +64,7 @@ struct PersistedIndex {
     k1: f32,
     b: f32,
     source_fingerprint: String,
+    indexed_fingerprint: String,
     terms: Vec<String>,
     docs: Vec<DocEntry>,
 }
@@ -78,6 +80,7 @@ pub struct Bm25Index {
     pub format_version: u32,
     /// Fingerprint of the graph bytes this index was built from.
     pub source_fingerprint: String,
+    indexed_fingerprint: String,
     terms: Vec<String>,
     term_index: BTreeMap<String, u32>,
     docs: Vec<DocEntry>,
@@ -105,6 +108,7 @@ impl Bm25Index {
             b: 0.75,
             format_version: INDEX_FORMAT_VERSION,
             source_fingerprint: String::new(),
+            indexed_fingerprint: String::new(),
             terms: Vec::new(),
             term_index: BTreeMap::new(),
             docs: Vec::new(),
@@ -174,6 +178,7 @@ impl Bm25Index {
             b: 0.75,
             format_version: INDEX_FORMAT_VERSION,
             source_fingerprint: String::new(),
+            indexed_fingerprint: indexed_content_fingerprint(graph),
             terms,
             term_index,
             docs,
@@ -182,18 +187,46 @@ impl Bm25Index {
         }
     }
 
-    /// Read the stored source fingerprint without parsing the index body.
-    pub fn stored_source_fingerprint(db_path: &Path) -> Option<String> {
+    /// Fingerprint of exactly the fields a BM25 document is built from.
+    pub fn indexed_content_fingerprint(graph: &GraphFile) -> String {
+        indexed_content_fingerprint(graph)
+    }
+
+    /// Read the stored source and indexed fingerprints without parsing the
+    /// index body. Used to decide whether a save can reuse the index.
+    pub fn stored_fingerprints(db_path: &Path) -> Option<(String, String)> {
         if !db_path.exists() {
             return None;
         }
         let db = Database::open(db_path).ok()?;
         let read_txn = db.begin_read().ok()?;
-        read_txn
-            .open_table(REDB_META_TABLE)
-            .ok()
-            .and_then(|table| table.get(SOURCE_FINGERPRINT_KEY).ok().flatten())
-            .and_then(|value| std::str::from_utf8(value.value()).ok().map(str::to_owned))
+        let table = read_txn.open_table(REDB_META_TABLE).ok()?;
+        let read = |key: &str| -> Option<String> {
+            table
+                .get(key)
+                .ok()
+                .flatten()
+                .and_then(|value| std::str::from_utf8(value.value()).ok().map(str::to_owned))
+        };
+        Some((
+            read(SOURCE_FINGERPRINT_KEY)?,
+            read(INDEXED_FINGERPRINT_KEY)?,
+        ))
+    }
+
+    /// Refresh only the graph-bytes fingerprint after a save whose indexed
+    /// content is unchanged; the token body is left untouched.
+    pub fn update_source_fingerprint(db_path: &Path, fingerprint: &str) -> Result<()> {
+        let db = Database::open(db_path).context("failed to open index db")?;
+        let write_txn = db
+            .begin_write()
+            .context("failed to start write transaction")?;
+        {
+            let mut table = write_txn.open_table(REDB_META_TABLE)?;
+            table.insert(SOURCE_FINGERPRINT_KEY, fingerprint.as_bytes())?;
+        }
+        write_txn.commit().context("failed to commit index")?;
+        Ok(())
     }
 
     /// Best-effort guard for callers holding an index from elsewhere.
@@ -218,6 +251,7 @@ impl Bm25Index {
             k1: self.k1,
             b: self.b,
             source_fingerprint: self.source_fingerprint.clone(),
+            indexed_fingerprint: self.indexed_fingerprint.clone(),
             terms: self.terms.clone(),
             docs: self.docs.clone(),
         };
@@ -238,6 +272,7 @@ impl Bm25Index {
             let mut table = write_txn.open_table(REDB_META_TABLE)?;
             table.insert(INDEX_BODY_KEY, encoded.as_slice())?;
             table.insert(SOURCE_FINGERPRINT_KEY, self.source_fingerprint.as_bytes())?;
+            table.insert(INDEXED_FINGERPRINT_KEY, self.indexed_fingerprint.as_bytes())?;
         }
         write_txn.commit().context("failed to commit index")?;
         Ok(())
@@ -298,6 +333,7 @@ impl Bm25Index {
             b: body.b,
             format_version: body.format_version,
             source_fingerprint: body.source_fingerprint,
+            indexed_fingerprint: body.indexed_fingerprint,
             terms: body.terms,
             term_index,
             docs: body.docs,
@@ -651,6 +687,49 @@ fn document_parts(node: &Node, notes: Option<&Vec<&Note>>) -> DocumentParts {
     }
 }
 
+/// Fingerprint of the indexed fields only: ids, types, names, descriptions,
+/// aliases, facts and notes. Edges, importance, feedback and validity dates do
+/// not feed a BM25 document, so changing them must not rebuild the index.
+fn indexed_content_fingerprint(graph: &GraphFile) -> String {
+    let mut canonical = Vec::new();
+    for node in &graph.nodes {
+        canonical.extend_from_slice(node.id.as_bytes());
+        canonical.push(0);
+        canonical.extend_from_slice(node.r#type.as_bytes());
+        canonical.push(0);
+        canonical.extend_from_slice(node.name.as_bytes());
+        canonical.push(0);
+        canonical.extend_from_slice(node.properties.description.as_bytes());
+        canonical.push(0);
+        for alias in &node.properties.alias {
+            canonical.extend_from_slice(alias.as_bytes());
+            canonical.push(0);
+        }
+        canonical.push(1);
+        for fact in &node.properties.key_facts {
+            canonical.extend_from_slice(fact.as_bytes());
+            canonical.push(0);
+        }
+        canonical.push(2);
+    }
+    let mut notes: Vec<&Note> = graph.notes.iter().collect();
+    notes.sort_by(|left, right| left.id.cmp(&right.id));
+    for note in notes {
+        canonical.extend_from_slice(note.id.as_bytes());
+        canonical.push(0);
+        canonical.extend_from_slice(note.node_id.as_bytes());
+        canonical.push(0);
+        canonical.extend_from_slice(note.body.as_bytes());
+        canonical.push(0);
+        for tag in &note.tags {
+            canonical.extend_from_slice(tag.as_bytes());
+            canonical.push(0);
+        }
+        canonical.push(3);
+    }
+    crate::fingerprint::content_fingerprint(&canonical)
+}
+
 fn notes_by_node(graph: &GraphFile) -> HashMap<&str, Vec<&Note>> {
     let mut notes: HashMap<&str, Vec<&Note>> = HashMap::new();
     for note in &graph.notes {
@@ -795,6 +874,50 @@ mod tests {
     }
 
     #[test]
+    fn indexed_fingerprint_ignores_non_indexed_fields() {
+        let mut graph = graph();
+        let fingerprint = Bm25Index::indexed_content_fingerprint(&graph);
+
+        graph.nodes[0].properties.importance = 0.9;
+        graph.nodes[0].properties.domain_area = "other".to_owned();
+        assert_eq!(Bm25Index::indexed_content_fingerprint(&graph), fingerprint);
+
+        graph.nodes[0].properties.description.push_str(" changed");
+        assert_ne!(Bm25Index::indexed_content_fingerprint(&graph), fingerprint);
+    }
+
+    #[test]
+    fn indexed_fingerprint_covers_notes_and_aliases() {
+        let mut with_alias = graph();
+        let fingerprint = Bm25Index::indexed_content_fingerprint(&with_alias);
+
+        with_alias.nodes[0]
+            .properties
+            .alias
+            .push("extra alias".to_owned());
+        assert_ne!(
+            Bm25Index::indexed_content_fingerprint(&with_alias),
+            fingerprint
+        );
+
+        let mut with_note = graph();
+        with_note.notes.push(crate::graph::Note {
+            id: "note:new".to_owned(),
+            node_id: "concept:alpha".to_owned(),
+            body: "new note body".to_owned(),
+            tags: vec!["tag".to_owned()],
+            author: "test".to_owned(),
+            created_at: "2026-01-01T00:00:00Z".to_owned(),
+            provenance: "U".to_owned(),
+            source_files: vec!["docs/test.md".to_owned()],
+        });
+        assert_ne!(
+            Bm25Index::indexed_content_fingerprint(&with_note),
+            fingerprint
+        );
+    }
+
+    #[test]
     fn save_and_load_roundtrip_preserves_scores() {
         let graph = graph();
         let index = Bm25Index::build(&graph);
@@ -810,6 +933,7 @@ mod tests {
         assert_eq!(loaded.avg_doc_len, index.avg_doc_len);
         assert_eq!(loaded.doc_count, index.doc_count);
         assert_eq!(loaded.format_version, INDEX_FORMAT_VERSION);
+        assert_eq!(loaded.indexed_fingerprint, index.indexed_fingerprint);
         for node_id in ["concept:alpha", "concept:beta"] {
             assert_eq!(
                 index.self_score(node_id, &stats),

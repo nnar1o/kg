@@ -119,7 +119,7 @@ fn bench_persistence(c: &mut Criterion) {
         &base_path,
         |b, path| {
             b.iter(|| {
-                let stored = Bm25Index::stored_source_fingerprint(black_box(path));
+                let stored = Bm25Index::stored_fingerprints(black_box(path));
                 black_box(stored.is_some());
             })
         },
