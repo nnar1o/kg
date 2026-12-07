@@ -1,3 +1,5 @@
+> Historical planning record. The active implementation roadmap is [OpenSpec sprints](../openspec/README.md). Historical `done` labels are not current verification evidence. Feedback and adaptive-nudge work described below was removed by the `simplify-core-scope` change.
+
 # Memory Quality Sprint Plan
 
 Owner: kg project

@@ -59,7 +59,7 @@ Node type dictionary: `Concept`, `Process`, `DataStore`, `Interface`, `Rule`, `F
 
 Edge relation dictionary: `HAS`, `STORED_IN`, `TRIGGERS`, `CREATED_BY`, `AFFECTED_BY`, `AVAILABLE_IN`, `DOCUMENTED_IN`, `DEPENDS_ON`, `TRANSITIONS`, `DECIDED_BY`, `GOVERNED_BY`, `USES`, `READS_FROM`.
 
-Provenance dictionary: `U` = User input, `D` = Documentation scan, `A` = AI deduction, `G` = Generated (system/auto-created nodes).
+Provenance dictionary: `U` = User input, `D` = Documentation, `A` = AI deduction. Legacy records may carry `G`; they remain readable as static data.
 
 Source type dictionary: `URL`, `SVN`, `SOURCECODE`, `WIKI`, `CONFLUENCE`, `CONVERSATION`, `GIT_COMMIT`, `PULL_REQUEST`, `ISSUE`, `DOC`, `LOG`, `OTHER`.
 
@@ -185,13 +185,14 @@ All kg operations are exposed through 3 MCP tools. Call `kg_help <domain>` for d
 
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
-| `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, graph create/stats, audit, feedback. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
-| `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `feedback`, `batch`, `script`, `all` |
+| `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
+| `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all` |
 | `kg_schema` | Return valid node types, relations, ID prefixes, and edge rules. | (none) |
 
 ### Recommended Defaults
 
 - Start with `kg_schema()` to discover valid types/relations.
 - Call `kg_help(domain="node")` or `kg_help(domain="edge")` before unfamiliar operations.
-- Use `kg` for all execution and pass `graph: "<name>"` for graph-scoped scripts. Multi-step flows (find → feedback → get) go in one script call.
-- Inspect `structured_content.requires_feedback` after `node find`/`node get`; submit feedback via `uid=...` lines in the next `kg` call.
+- Use `kg` for all execution and pass `graph: "<name>"` for graph-scoped scripts. Multi-step flows (find → get → modify) go in one script call.
+- Search is deterministic: ranking depends only on the graph, the query and explicit settings such as importance. There is no feedback line, nudge or `requires_feedback` field; remove such legacy lines from scripts.
+- Knowledge enters the graph only through explicit CRUD or import commands. Source references are stored strings and never trigger filesystem reads, directory scans, code-symbol extraction or document-section generation.

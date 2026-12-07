@@ -109,7 +109,6 @@ help
 | `stats` | show graph statistics |
 | `use <graph>` | switch active graph |
 | `help [verb]` | get help for a verb or all |
-| `feedback <uid> yes\|no\|nil\|pick <n>` | give feedback on search results |
 | `strict` | disable defaults for following lines |
 
 ### IDs
@@ -166,21 +165,42 @@ Longer prompt for this workflow: [`docs/ai-prompt-graph-from-docs.md`](docs/ai-p
 
 For a ready-made repository example, run `cargo run --bin repo-example` to generate `repo-example.kg` from this repo.
 
-### Automatic graph for a directory
+### Explicit imports
 
-`kg` can turn an existing folder into a graph automatically. It scans the directory tree, recognizes many common file types, extracts symbols for Rust, Java, JavaScript/TypeScript, Python, and C/C++, and keeps the generated structure separate from the manual graph.
-
-For markdown-like documents, it also creates document (`GDOC`) and chapter (`GSEC`) nodes with section content.
-
-It is a fast way to get a useful map of a codebase or workspace without modeling everything by hand. The generated index is local, refreshable, and safe to ignore in git.
-
-Example:
+`kg` never crawls a directory, extracts code symbols, or generates document
+sections. You decide what enters the graph and import it explicitly:
 
 ```sh
-cargo run --bin repo-example
+kg graph payments import-md --path docs/payments.md
+kg graph payments import-csv --nodes nodes.csv
+kg graph payments import-json --input graph.json
 ```
 
-This generates `repo-example.kg` from this repository as a local demo.
+Source references such as `SOURCECODE src/graph.rs` or `DOC docs/manual.md` are
+ordinary strings. They are stored and displayed, but they never cause the CLI to
+read or index the referenced files. This keeps graphs portable and avoids
+implicit filesystem work.
+
+For a ready-made, manually authored example, run `cargo run --bin repo-example`
+to generate `repo-example.kg` from this repository.
+
+## Search modes and storage
+
+`node find` is deterministic and supports explicit modes:
+
+- `--mode fuzzy` — lexical/fuzzy matching over names, descriptions, aliases, facts and notes;
+- `--mode bm25` — BM25 over the same indexed fields, with a reusable local index cache;
+- `--mode hybrid` (default) — the configured BM25/fuzzy blend;
+- `--mode vector --vector-query ...` — local vectors imported with `vectors import`.
+
+Scores combine lexical relevance with explicit `importance` and an authority cap. No
+usage history, feedback or learned state changes the result order.
+
+Graphs are stored under `~/.kg/graphs` (or `graph_dir`/`graph_dirs`) as native `.kg`
+text by default. `backend = "redb"` stores the same graph JSON in a `.db` file.
+Legacy `.json` graphs remain readable; an explicit write migrates them side-by-side to
+`.kg` after writing a backup, and `.kg` files with legacy generated records keep those
+records as static data.
 
 ## Ask the Assistant About Facts in the Graph
 
@@ -256,7 +276,6 @@ Example:
 backend = "json" # json backend writes native .kg files by default
 graph_dir = ".kg/graphs"
 graph_dirs = ["../shared-graphs", "../team-graphs"]
-nudge = 20
 user_short_uid = "dev_01"
 
 [graphs]
@@ -268,7 +287,7 @@ Notes:
 - `backend = "json"` is the default and prefers `.kg` text graphs.
 - `backend = "redb"` stores graphs in `.db` files.
 - `graph_dir` sets a primary graph directory.
-- `graph_dirs` adds extra directories scanned by `kg list` and graph resolution.
+- `graph_dirs` adds extra directories searched by `kg list` and graph resolution.
 
 ### Keep Graphs in Git
 
@@ -296,7 +315,7 @@ Suggested `.gitignore`:
 In practice:
 
 - `*.kg` is the main graph file you usually want to review and commit,
-- `*.kglog` is a local access/feedback log,
+- `*.kglog` is a local access log (hits and warnings),
 - `*.kgindex` is a generated local index,
 - `*.event.log` is a local append-only change timeline,
 - `*.bak` is the previous on-disk version from the last write,

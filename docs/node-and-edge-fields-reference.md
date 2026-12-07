@@ -13,10 +13,10 @@ This document describes all fields stored in graph nodes and edges.
 | `facts` | string[] | No (defaults to empty) | Atomic factual statements about the node. | Prefer specific facts over long prose. | `["Node stores entity metadata"]` |
 | `aliases` | string[] | No (defaults to empty) | Alternative names or synonyms. | Improves discovery and matching. | `["vertex", "entity node"]` |
 | `sources` | string[] | No (defaults to empty) | Supporting references for node data. | Can include docs, URLs, tickets, file paths. | `["docs/schema.md"]` |
-| `provenance` | string \| null | No | Origin/context for the information. | Example values: imported, inferred, manual. | `Imported from architecture docs` |
+| `provenance` | string | Yes for manual CRUD | Origin code for the information. | One of `U` (user), `D` (documentation), `A` (AI deduction), `G` (generated). | `U` |
 | `domain_area` | string \| null | No | Domain or subsystem classification. | Helps grouping and filtering. | `Knowledge Graph` |
 | `confidence` | number \| null | No | Confidence score for node correctness. | Numeric score; exact scale is policy-defined. | `0.92` |
-| `importance` | integer \| null | No | Relative importance or priority. | Integer range `0..255`. | `180` |
+| `importance` | number | No | Relative importance used by deterministic ranking. | Range `0..1` (default `0.5`). | `0.9` |
 | `created_at` | string \| null | No | Creation timestamp metadata. | Typically ISO-8601 format. | `2026-04-10T12:30:00Z` |
 | `valid_from` | string \| null | No | Start of validity period for facts. | Empty = valid from beginning. | `2026-01-01` |
 | `valid_to` | string \| null | No | End of validity period for facts. | Empty = still valid (current). | `2026-04-01` |

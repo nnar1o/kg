@@ -104,8 +104,8 @@ kg graph fridge timeline
 - Default runtime prefers `.kg` text graphs.
 - If only `.json` exists, runtime can migrate side-by-side to `.kg`.
 - Optional sidecars may appear for `.kg` graphs:
-  - `<graph>.kgindex`
-  - `<graph>.kglog`
+  - `<graph>.kgindex` - line lookup cache
+  - `<graph>.kglog` - access and parser-warning log (diagnostics only)
 - Use `--legacy` to force JSON-first behavior for older integrations:
 
 ```sh
