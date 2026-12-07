@@ -456,18 +456,18 @@ impl GraphStore for JsonGraphStore {
     }
 
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf> {
-        if let Some(path) = self.config_graph_path(graph) {
-            if path.is_file() {
-                if !self.force_legacy_json
-                    && path.extension().and_then(|ext| ext.to_str()) == Some("json")
-                {
-                    let kg_path = path.with_extension("kg");
-                    if let Some(resolved) = self.resolve_json_or_kg(path.clone(), kg_path)? {
-                        return Ok(resolved);
-                    }
+        if let Some(path) = self.config_graph_path(graph)
+            && path.is_file()
+        {
+            if !self.force_legacy_json
+                && path.extension().and_then(|ext| ext.to_str()) == Some("json")
+            {
+                let kg_path = path.with_extension("kg");
+                if let Some(resolved) = self.resolve_json_or_kg(path.clone(), kg_path)? {
+                    return Ok(resolved);
                 }
-                return Ok(path);
             }
+            return Ok(path);
         }
         for config_graph_dir in self.config_graph_dirs() {
             let direct = config_graph_dir.join(graph);
@@ -603,10 +603,10 @@ impl GraphStore for RedbGraphStore {
     }
 
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf> {
-        if let Some(path) = self.config_graph_path(graph) {
-            if path.is_file() {
-                return Ok(path);
-            }
+        if let Some(path) = self.config_graph_path(graph)
+            && path.is_file()
+        {
+            return Ok(path);
         }
         for config_graph_dir in self.config_graph_dirs() {
             let direct = config_graph_dir.join(graph);
@@ -740,8 +740,8 @@ fn publish_bm25_index(graph_path: &Path, graph: &GraphFile, fingerprint: &str) -
     crate::fault::check(crate::fault::Seam::IndexWrite)?;
     let index_path = redb_index_path(graph_path);
     // Reuse the derived index when its content is unchanged. Changes to edges,
-    // importance, feedback or validity dates do not feed a BM25 document, so
-    // only the graph-bytes fingerprint needs refreshing.
+    // importance or validity dates do not feed a BM25 document, so only the
+    // graph-bytes fingerprint needs refreshing.
     if let Some((stored_source, stored_indexed)) = Bm25Index::stored_fingerprints(&index_path) {
         if stored_source == fingerprint {
             return Ok(());

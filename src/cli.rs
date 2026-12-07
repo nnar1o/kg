@@ -76,8 +76,6 @@ pub enum Command {
     },
     #[command(about = "List available graphs")]
     List(ListGraphsArgs),
-    #[command(name = "feedback-log", about = "Show recent kg-mcp feedback events")]
-    FeedbackLog(FeedbackLogArgs),
     #[command(about = "Run commands against a graph")]
     Graph {
         graph: String,
@@ -115,23 +113,6 @@ pub struct ListGraphsArgs {
     pub full: bool,
     #[arg(long)]
     pub json: bool,
-}
-
-#[derive(Debug, Args)]
-pub struct FeedbackLogArgs {
-    #[arg(long, default_value_t = 50)]
-    pub limit: usize,
-    #[arg(long)]
-    pub uid: Option<String>,
-    #[arg(long)]
-    pub graph: Option<String>,
-}
-
-#[derive(Debug, Args, Clone)]
-pub struct FeedbackSummaryArgs {
-    #[arg(long, default_value_t = 30)]
-    pub limit: usize,
-    pub graph: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -234,11 +215,9 @@ pub enum GraphCommand {
     Timeline(TimelineArgs),
     #[command(name = "diff-as-of", about = "Diff two snapshots by timestamp")]
     DiffAsOf(DiffAsOfArgs),
-    #[command(name = "feedback-summary", about = "Human-readable feedback summary")]
-    FeedbackSummary(FeedbackSummaryArgs),
     #[command(
         name = "baseline",
-        about = "Compute quality and feedback baseline metrics"
+        about = "Compute quality and golden retrieval baseline metrics"
     )]
     Baseline(BaselineArgs),
     #[command(
@@ -246,8 +225,6 @@ pub enum GraphCommand {
         about = "Compute all-vs-all similarity scores into cache graph"
     )]
     ScoreAll(ScoreAllArgs),
-    #[command(name = "update", about = "Auto-update graph nodes from filesystem")]
-    Update(UpdateArgs),
 }
 
 #[derive(Debug, Args, Clone)]
@@ -264,11 +241,6 @@ pub struct ScoreAllArgs {
     pub cluster_resolution: f64,
     #[arg(long, default_value_t = 5)]
     pub membership_top_k: usize,
-}
-
-#[derive(Debug, Args, Clone)]
-pub struct UpdateArgs {
-    // Intentionally empty: update scans all root D/DIR nodes already present in graph.
 }
 
 #[derive(Debug, Args, Clone)]
@@ -520,8 +492,6 @@ pub enum NodeCommand {
         debug_score: bool,
         #[arg(long)]
         include_metadata: bool,
-        #[arg(long)]
-        skip_feedback: bool,
         /// Optional tuning weights for find ranking, e.g. bm25=0.6,fuzzy=0.3,vector=0.1
         #[arg(long)]
         tune: Option<String>,
@@ -778,10 +748,6 @@ pub struct AddNodeArgs {
     pub valid_from: Option<String>,
     #[arg(long)]
     pub valid_to: Option<String>,
-    #[arg(long, default_value_t = true)]
-    pub scan: bool,
-    #[arg(long, default_value_t = true)]
-    pub scan_ignore_unknown: bool,
 }
 
 #[derive(Debug, Args)]
@@ -813,10 +779,6 @@ pub struct ModifyNodeArgs {
     pub valid_from: Option<String>,
     #[arg(long)]
     pub valid_to: Option<String>,
-    #[arg(long)]
-    pub scan: Option<bool>,
-    #[arg(long)]
-    pub scan_ignore_unknown: Option<bool>,
 }
 
 #[derive(Debug, Args)]

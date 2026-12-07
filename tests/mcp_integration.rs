@@ -90,17 +90,29 @@ fn mcp_kg_rejects_graph_scoped_scl_without_graph() {
 fn mcp_kg_rejects_graphless_canonical_commands() {
     let (_dir, mut client) = setup();
 
-    for script in [
-        "kg --event-log vectors stats",
-        "kg --event-log feedback-summary",
-        "--legacy node find query",
-    ] {
+    for script in ["kg --event-log vectors stats", "--legacy node find query"] {
         let response = run_kg(&mut client, script);
         assert!(McpClient::tool_is_error(&response), "script: {script}");
         let text = McpClient::tool_text(&response);
         assert!(text.contains("top-level `graph` argument"), "{}", text);
         assert!(text.contains("use <graph>"), "{}", text);
         assert!(text.contains("kg <graph>"), "{}", text);
+    }
+}
+
+#[test]
+fn mcp_removed_feedback_commands_fail() {
+    let (_dir, mut client) = setup();
+
+    for script in [
+        "kg --event-log feedback-summary",
+        "kg fridge feedback-summary",
+        "feedback abc123 yes",
+        "kg fridge node find query --skip-feedback",
+        "kg fridge node find query --with-feedback",
+    ] {
+        let response = run_kg(&mut client, script);
+        assert!(McpClient::tool_is_error(&response), "script: {script}");
     }
 }
 
@@ -208,9 +220,8 @@ fn mcp_kg_graph_argument_scopes_scl_script() {
         .or_else(|| response["result"].get("structured_content"))
         .expect("structured content for SCL get");
     assert!(
-        structured["requires_feedback"]
-            .as_array()
-            .is_some_and(|items| !items.is_empty())
+        structured.get("requires_feedback").is_none(),
+        "removed feedback protocol must not appear in MCP responses: {structured}"
     );
 
     for script in [
@@ -338,7 +349,7 @@ fn mcp_kg_help_returns_content_for_all_domains() {
     let (_dir, mut client) = setup();
 
     let domains = [
-        "node", "edge", "graph", "schema", "kql", "feedback", "batch", "script", "all",
+        "node", "edge", "graph", "schema", "kql", "batch", "script", "all",
     ];
 
     for domain in &domains {
@@ -353,6 +364,11 @@ fn mcp_kg_help_returns_content_for_all_domains() {
         assert!(
             !text.is_empty(),
             "kg_help('{}') should return non-empty text",
+            domain
+        );
+        assert!(
+            !text.to_ascii_lowercase().contains("feedback"),
+            "kg_help('{}') must not document removed feedback",
             domain
         );
     }
@@ -471,20 +487,20 @@ fn mcp_kg_error_includes_detail_in_message() {
 }
 
 #[test]
-fn mcp_feedback_auto_skip_on_high_score() {
+fn mcp_find_never_returns_feedback_contract() {
     let (_dir, mut client) = setup();
 
     // Create graph
-    let output = run_kg_text(&mut client, "kg graph create feedback_graph");
+    let output = run_kg_text(&mut client, "kg graph create find_graph");
     assert!(output.contains("created"), "graph creation: {}", output);
 
     // Add a node with a distinctive name (will be exact-match-found)
-    let script = r#"kg feedback_graph node add concept:very_specific --type Concept --name "ultra_specific_thing_xyz_123" --description "Unique test node" --domain-area testing --provenance U --confidence 0.95 --importance 0.9 --created-at "2026-06-26T12:00:00Z" --source "test""#;
+    let script = r#"kg find_graph node add concept:very_specific --type Concept --name "ultra_specific_thing_xyz_123" --description "Unique test node" --domain-area testing --provenance U --confidence 0.95 --importance 0.9 --created-at "2026-06-26T12:00:00Z" --source "test""#;
     let output = run_kg_text(&mut client, script);
     assert!(!output.contains("ERROR"), "add node: {}", output);
 
     // Add a second node so total > 1 (avoids total<=1 auto-skip)
-    let script = r#"kg feedback_graph node add concept:other_node --type Concept --name "Some Other Thing" --description "Another node" --domain-area testing --provenance U --confidence 0.5 --importance 0.3 --created-at "2026-06-26T12:00:00Z" --source "test""#;
+    let script = r#"kg find_graph node add concept:other_node --type Concept --name "Some Other Thing" --description "Another node" --domain-area testing --provenance U --confidence 0.5 --importance 0.3 --created-at "2026-06-26T12:00:00Z" --source "test""#;
     let output = run_kg_text(&mut client, script);
     assert!(!output.contains("ERROR"), "add second node: {}", output);
 
@@ -492,13 +508,17 @@ fn mcp_feedback_auto_skip_on_high_score() {
     // The exact match should produce a high BM25 score (>= 800 threshold)
     let output = run_kg_text(
         &mut client,
-        r#"kg --event-log feedback_graph node find "ultra_specific_thing_xyz_123""#,
+        r#"kg --event-log find_graph node find "ultra_specific_thing_xyz_123""#,
     );
 
-    // When feedback is auto-skipped (top_score >= 800), no NUDGE line should appear
+    assert!(
+        !output.to_ascii_lowercase().contains("feedback"),
+        "find must not emit feedback prompts, got:\n{}",
+        output
+    );
     assert!(
         !output.contains("NUDGE"),
-        "auto-skipped feedback should not include a NUDGE line, got:\n{}",
+        "find must not emit nudge prompts, got:\n{}",
         output
     );
 
@@ -511,7 +531,7 @@ fn mcp_feedback_auto_skip_on_high_score() {
 }
 
 #[test]
-fn mcp_event_log_preserves_feedback_and_passive_resolution() {
+fn mcp_event_log_records_find_and_get_without_feedback_steps() {
     let (_dir, mut client) = setup();
 
     let output = run_kg_text(&mut client, "kg graph create event_feedback_graph");
@@ -529,18 +549,18 @@ fn mcp_event_log_preserves_feedback_and_passive_resolution() {
 
     let response = run_kg(
         &mut client,
-        "kg --event-log event_feedback_graph node find event --with-feedback; kg --event-log event_feedback_graph node get concept:event_first",
+        "kg --event-log event_feedback_graph node find event; kg --event-log event_feedback_graph node get concept:event_first",
     );
     assert!(!McpClient::tool_is_error(&response));
     let structured = response["result"]
         .get("structuredContent")
         .or_else(|| response["result"].get("structured_content"))
         .expect("structured content");
-    assert!(
-        structured["steps"]
-            .as_array()
-            .is_some_and(|steps| { steps.iter().any(|step| step["kind"] == "passive_feedback") })
-    );
+    let steps = structured["steps"].as_array().expect("steps");
+    assert_eq!(steps.len(), 2);
+    assert!(!steps.iter().any(|step| step["kind"] == "passive_feedback"));
+    assert!(!steps.iter().any(|step| step["kind"] == "feedback"));
+    assert!(structured.get("requires_feedback").is_none());
 }
 
 #[test]

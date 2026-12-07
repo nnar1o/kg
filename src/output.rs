@@ -101,7 +101,6 @@ impl ScoredNode<'_> {
                 raw_relevance: self.breakdown.raw_relevance,
                 normalized_relevance: self.breakdown.normalized_relevance,
                 lexical_boost: self.breakdown.lexical_boost,
-                feedback_boost: self.breakdown.feedback_boost,
                 importance_boost: self.breakdown.importance_boost,
                 authority_raw: self.breakdown.authority_raw,
                 authority_applied: self.breakdown.authority_applied,
@@ -116,7 +115,6 @@ struct ScoreBreakdown {
     raw_relevance: f64,
     normalized_relevance: i64,
     lexical_boost: i64,
-    feedback_boost: i64,
     importance_boost: i64,
     authority_raw: i64,
     authority_applied: i64,
@@ -198,7 +196,6 @@ pub struct ScoreBreakdownResult {
     pub raw_relevance: f64,
     pub normalized_relevance: i64,
     pub lexical_boost: i64,
-    pub feedback_boost: i64,
     pub importance_boost: i64,
     pub authority_raw: i64,
     pub authority_applied: i64,
@@ -535,7 +532,6 @@ pub fn find_scored_nodes_and_total_with_index_tuned(
                 raw_relevance: item.breakdown.raw_relevance,
                 normalized_relevance: item.breakdown.normalized_relevance,
                 lexical_boost: item.breakdown.lexical_boost,
-                feedback_boost: item.breakdown.feedback_boost,
                 importance_boost: item.breakdown.importance_boost,
                 authority_raw: item.breakdown.authority_raw,
                 authority_applied: item.breakdown.authority_applied,
@@ -1052,11 +1048,10 @@ fn render_scored_node_block(
 
 fn render_score_debug_line(node: &ScoredNodeResult) -> String {
     format!(
-        "score_debug: raw_relevance={:.3} normalized_relevance={} lexical_boost={} feedback_boost={} importance_boost={} authority_raw={} authority_applied={} authority_cap={}",
+        "score_debug: raw_relevance={:.3} normalized_relevance={} lexical_boost={} importance_boost={} authority_raw={} authority_applied={} authority_cap={}",
         node.breakdown.raw_relevance,
         node.breakdown.normalized_relevance,
         node.breakdown.lexical_boost,
-        node.breakdown.feedback_boost,
         node.breakdown.importance_boost,
         node.breakdown.authority_raw,
         node.breakdown.authority_applied,
@@ -1309,14 +1304,14 @@ fn incident_edges<'a>(graph: &'a GraphFile, node_id: &str) -> Vec<IncidentEdge<'
                     incoming: false,
                 });
             }
-        } else if edge.target_id == node_id {
-            if let Some(related) = graph.node_by_id(&edge.source_id) {
-                edges.push(IncidentEdge {
-                    edge,
-                    related,
-                    incoming: true,
-                });
-            }
+        } else if edge.target_id == node_id
+            && let Some(related) = graph.node_by_id(&edge.source_id)
+        {
+            edges.push(IncidentEdge {
+                edge,
+                related,
+                incoming: true,
+            });
         }
     }
     edges.sort_by(incident_edge_default_cmp);
@@ -1439,12 +1434,6 @@ fn render_node_block_with_query(
                 escape_cli_text(&node.properties.domain_area)
             ));
         }
-        if let Some(scan) = node.properties.scan {
-            lines.push(format!("scan: {scan}"));
-        }
-        if let Some(scan_ignore_unknown) = node.properties.scan_ignore_unknown {
-            lines.push(format!("scan_ignore_unknown: {scan_ignore_unknown}"));
-        }
         if !node.properties.provenance.is_empty() {
             lines.push(format!(
                 "provenance: {}",
@@ -1479,24 +1468,15 @@ fn render_node_block_with_query(
         lines.push(format!("... {omitted} more facts omitted"));
     }
 
-    if full && !generated {
-        if !node.source_files.is_empty() {
-            lines.push(format!(
-                "sources: {}",
-                node.source_files
-                    .iter()
-                    .map(|source| escape_cli_text(source))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        }
-        push_feedback_lines(
-            &mut lines,
-            node.properties.feedback_score,
-            node.properties.feedback_count,
-            node.properties.feedback_last_ts_ms,
-            None,
-        );
+    if full && !generated && !node.source_files.is_empty() {
+        lines.push(format!(
+            "sources: {}",
+            node.source_files
+                .iter()
+                .map(|source| escape_cli_text(source))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
 
     let attached_notes: Vec<_> = graph
@@ -1643,13 +1623,6 @@ fn render_edge_lines(prefix: &str, edge: &Edge, related: &Node, full: bool) -> V
     }
     let mut lines = vec![line];
     if full {
-        push_feedback_lines(
-            &mut lines,
-            edge.properties.feedback_score,
-            edge.properties.feedback_count,
-            edge.properties.feedback_last_ts_ms,
-            Some("edge_"),
-        );
         if !edge.properties.valid_from.is_empty() {
             lines.push(format!("edge_valid_from: {}", edge.properties.valid_from));
         }
@@ -1729,25 +1702,6 @@ fn domain_area_is_redundant(node: &Node) -> bool {
 
 fn is_default_graph_metadata_node(node: &Node) -> bool {
     node.r#type == "^" || node.id.starts_with("^:graph_")
-}
-
-fn push_feedback_lines(
-    lines: &mut Vec<String>,
-    score: f64,
-    count: u64,
-    last_ts_ms: Option<u64>,
-    prefix: Option<&str>,
-) {
-    let prefix = prefix.unwrap_or("");
-    if score != 0.0 {
-        lines.push(format!("{prefix}feedback_score: {score}"));
-    }
-    if count != 0 {
-        lines.push(format!("{prefix}feedback_count: {count}"));
-    }
-    if let Some(ts) = last_ts_ms {
-        lines.push(format!("{prefix}feedback_last_ts_ms: {ts}"));
-    }
 }
 
 fn render_attached_note_lines(note: &crate::graph::Note) -> Vec<String> {
@@ -1900,9 +1854,8 @@ fn compose_scores<'a>(candidates: Vec<RawCandidate<'a>>) -> Vec<ScoredNode<'a>> 
             } else {
                 0
             };
-            let feedback = feedback_boost(candidate.node);
             let importance = importance_boost(candidate.node);
-            let authority_raw = feedback + importance;
+            let authority_raw = importance;
             let relative_cap =
                 ((normalized_relevance as f64) * SCORE_META_MAX_RATIO).round() as i64;
             let authority_cap = relative_cap.max(SCORE_META_MIN_CAP).min(SCORE_META_MAX_CAP);
@@ -1916,7 +1869,6 @@ fn compose_scores<'a>(candidates: Vec<RawCandidate<'a>>) -> Vec<ScoredNode<'a>> 
                     raw_relevance: candidate.raw_relevance,
                     normalized_relevance,
                     lexical_boost: candidate.lexical_boost,
-                    feedback_boost: feedback,
                     importance_boost: importance,
                     authority_raw,
                     authority_applied,
@@ -1925,17 +1877,6 @@ fn compose_scores<'a>(candidates: Vec<RawCandidate<'a>>) -> Vec<ScoredNode<'a>> 
             })
         })
         .collect()
-}
-
-fn feedback_boost(node: &Node) -> i64 {
-    let count = node.properties.feedback_count as f64;
-    if count <= 0.0 {
-        return 0;
-    }
-    let avg = node.properties.feedback_score / count;
-    let confidence = (count.ln_1p() / 3.0).min(1.0);
-    let scaled = avg * 200.0 * confidence;
-    scaled.clamp(-300.0, 300.0).round() as i64
 }
 
 fn importance_boost(node: &Node) -> i64 {
@@ -2339,16 +2280,12 @@ mod tests {
         key_facts: &[&str],
         alias: &[&str],
         importance: f64,
-        feedback_score: f64,
-        feedback_count: u64,
     ) -> Node {
         let mut properties = crate::graph::NodeProperties::default();
         properties.description = description.to_owned();
         properties.key_facts = key_facts.iter().map(|v| (*v).to_owned()).collect();
         properties.alias = alias.iter().map(|v| (*v).to_owned()).collect();
         properties.importance = importance;
-        properties.feedback_score = feedback_score;
-        properties.feedback_count = feedback_count;
         Node {
             id: id.to_owned(),
             r#type: "Concept".to_owned(),
@@ -2399,8 +2336,6 @@ mod tests {
             &["Autentykacja OAuth2 przez konto producenta"],
             &[],
             0.5,
-            0.0,
-            0,
         );
         let mut graph = GraphFile::new("test");
         graph.nodes.push(node.clone());
@@ -2423,7 +2358,7 @@ mod tests {
         assert!(score.is_some_and(|value| value > 0));
 
         let empty_graph = GraphFile::new("empty");
-        let empty_node = make_node("concept:gateway", "Gateway", "", &[], &[], 0.5, 0.0, 0);
+        let empty_node = make_node("concept:gateway", "Gateway", "", &[], &[], 0.5);
         let empty_context = FindQueryContext::build(&empty_graph);
         let mut matcher = Matcher::new(Config::DEFAULT);
         let empty_score = score_node(
@@ -2446,8 +2381,6 @@ mod tests {
             &[],
             &["Fridge"],
             0.5,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:authentication",
@@ -2456,8 +2389,6 @@ mod tests {
             &[],
             &["Login"],
             0.5,
-            0.0,
-            0,
         ));
 
         let rendered = render_annotate(&graph, "Uh, we need the fridge and login flow.");
@@ -2476,12 +2407,10 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         ));
         graph
             .nodes
-            .push(make_node("concept:home", "Home", "", &[], &[], 0.5, 0.0, 0));
+            .push(make_node("concept:home", "Home", "", &[], &[], 0.5));
 
         let rendered = render_annotate(&graph, "smart home api");
         assert!(rendered.contains("smart home api{{kg:test|K:home_assistant}}"));
@@ -2498,8 +2427,6 @@ mod tests {
             &[],
             &["Fridge"],
             0.5,
-            0.0,
-            0,
         ));
 
         let rendered = render_annotate(&graph, "uh wiesz generalnie");
@@ -2516,8 +2443,6 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         ));
 
         let rendered = render_annotate(&graph, "stable id");
@@ -2534,8 +2459,6 @@ mod tests {
             &[],
             &["No frost"],
             0.5,
-            0.0,
-            0,
         );
         node.r#type = "Feature".to_owned();
         graph.nodes.push(node);
@@ -2555,8 +2478,6 @@ mod tests {
             &[],
             &[],
             1.0,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:low",
@@ -2565,8 +2486,6 @@ mod tests {
             &[],
             &[],
             0.0,
-            0.0,
-            0,
         ));
 
         let results = find_all_matches_with_index(
@@ -2593,8 +2512,6 @@ mod tests {
             &["BatchPlugin OUTPUT_DIR rule in WebLogic path"],
             &[],
             0.5,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:hub",
@@ -2603,8 +2520,6 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:neighbor_hit",
@@ -2613,8 +2528,6 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         ));
         graph
             .edges
@@ -2637,16 +2550,9 @@ mod tests {
     #[test]
     fn link_rendering_sorts_incident_edges_by_query_relevance() {
         let mut graph = GraphFile::new("test");
-        graph.nodes.push(make_node(
-            "concept:center",
-            "Center",
-            "",
-            &[],
-            &[],
-            0.5,
-            0.0,
-            0,
-        ));
+        graph
+            .nodes
+            .push(make_node("concept:center", "Center", "", &[], &[], 0.5));
         graph.nodes.push(make_node(
             "concept:relevant",
             "Push notification template",
@@ -2654,8 +2560,6 @@ mod tests {
             &[],
             &[],
             0.2,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:irrelevant_a",
@@ -2664,8 +2568,6 @@ mod tests {
             &[],
             &[],
             0.9,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:irrelevant_b",
@@ -2674,8 +2576,6 @@ mod tests {
             &[],
             &[],
             0.8,
-            0.0,
-            0,
         ));
         graph
             .edges
@@ -2699,16 +2599,7 @@ mod tests {
 
     #[test]
     fn final_score_caps_authority_boost_for_weak_relevance() {
-        let weak = make_node(
-            "concept:weak",
-            "Weak",
-            "smart home api",
-            &[],
-            &[],
-            1.0,
-            300.0,
-            1,
-        );
+        let weak = make_node("concept:weak", "Weak", "smart home api", &[], &[], 1.0);
         let strong = make_node(
             "concept:strong",
             "Strong",
@@ -2716,18 +2607,16 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         );
         let candidates = vec![
             RawCandidate {
                 node: &weak,
-                raw_relevance: 12.0,
+                raw_relevance: 1.0,
                 lexical_boost: 0,
             },
             RawCandidate {
                 node: &strong,
-                raw_relevance: 100.0,
+                raw_relevance: 1.0e12,
                 lexical_boost: 0,
             },
         ];
@@ -2744,18 +2633,11 @@ mod tests {
     }
 
     #[test]
-    fn importance_and_feedback_boost_have_expected_ranges() {
-        let high_importance = make_node("concept:high", "High", "", &[], &[], 1.0, 0.0, 0);
-        let low_importance = make_node("concept:low", "Low", "", &[], &[], 0.0, 0.0, 0);
+    fn importance_boost_has_expected_range() {
+        let high_importance = make_node("concept:high", "High", "", &[], &[], 1.0);
+        let low_importance = make_node("concept:low", "Low", "", &[], &[], 0.0);
         assert_eq!(importance_boost(&high_importance), 66);
         assert_eq!(importance_boost(&low_importance), -66);
-
-        let positive = make_node("concept:pos", "Pos", "", &[], &[], 0.5, 1.0, 1);
-        let negative = make_node("concept:neg", "Neg", "", &[], &[], 0.5, -2.0, 1);
-        let saturated = make_node("concept:sat", "Sat", "", &[], &[], 0.5, 300.0, 1);
-        assert_eq!(feedback_boost(&positive), 46);
-        assert_eq!(feedback_boost(&negative), -92);
-        assert_eq!(feedback_boost(&saturated), 300);
     }
 
     #[test]
@@ -2768,8 +2650,6 @@ mod tests {
             &["Business rule validation"],
             &["billing rule"],
             0.5,
-            0.0,
-            0,
         ));
         graph.nodes.push(make_node(
             "concept:rule",
@@ -2778,8 +2658,6 @@ mod tests {
             &["Business rule duplicate"],
             &[],
             0.5,
-            0.0,
-            0,
         ));
 
         let results = find_all_matches_with_index(
@@ -2808,8 +2686,6 @@ mod tests {
             &["auth rule"],
             &["login policy"],
             0.5,
-            0.0,
-            0,
         ));
 
         let with_vector = find_all_matches_with_index(
@@ -2854,8 +2730,6 @@ mod tests {
             &["graph_uuid=abc123"],
             &[],
             0.5,
-            0.0,
-            0,
         ));
         if let Some(meta) = graph
             .nodes
@@ -2899,8 +2773,6 @@ mod tests {
             &["fact one", "fact two", "fact three"],
             &[],
             0.5,
-            0.0,
-            0,
         );
         node.properties.domain_area = "Concept".to_owned();
         node.source_files = vec!["src/domain.rs".to_owned()];
@@ -2923,8 +2795,6 @@ mod tests {
             &["graph_uuid=abc", "version=1"],
             &[],
             0.5,
-            0.0,
-            0,
         );
         node.r#type = "^".to_owned();
         graph.nodes.push(node.clone());
@@ -2945,8 +2815,6 @@ mod tests {
             &["supports eco mode"],
             &[],
             0.9,
-            0.0,
-            0,
         );
         node.properties.domain_area = "iot_controls".to_owned();
         node.properties.created_at = "2026-01-01T00:00:00Z".to_owned();
@@ -2983,8 +2851,6 @@ mod tests {
             &["shared fact"],
             &[],
             0.8,
-            0.0,
-            0,
         );
         left.source_files = vec!["src/cooling/a.rs".to_owned()];
         let mut right = make_node(
@@ -2994,8 +2860,6 @@ mod tests {
             &["shared fact"],
             &[],
             0.7,
-            0.0,
-            0,
         );
         right.source_files = vec!["src/cooling/b.rs".to_owned()];
         graph.nodes.push(left);
@@ -3030,8 +2894,6 @@ mod tests {
             &[],
             &[],
             0.5,
-            0.0,
-            0,
         );
         node.properties.domain_area = "hvac_controls".to_owned();
         graph.nodes.push(node.clone());

@@ -12,7 +12,7 @@ S SOURCECODE src/config.rs
 N Event log snapshots
 D Append-only event log support for graph mutations.
 F Mutating operations can be captured as snapshots.
-F The repo includes feedback and log workflows around this store.
+F The repo keeps an append-only log of graph mutations around this store.
 V 3
 P A
 S DOC README.md

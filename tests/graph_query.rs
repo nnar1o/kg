@@ -1076,3 +1076,73 @@ fn get_still_works_when_kglog_path_is_unwritable() {
     );
     assert!(output.contains("# concept:refrigerator | Lodowka"));
 }
+
+#[test]
+fn legacy_source_paths_are_inert_for_search_and_get() {
+    let dir = temp_workspace();
+    exec_ok(&["kg", "create", "project"], dir.path());
+
+    let target = dir.path().join("linked-target");
+    fs::create_dir_all(&target).expect("create target dir");
+    fs::write(target.join("marker.txt"), "must not be indexed").expect("write marker");
+    let symlink = dir.path().join("linked");
+    std::os::unix::fs::symlink(&target, &symlink).expect("create symlink");
+
+    let graph_path = test_graph_root(dir.path()).join("project.kg");
+    let mut graph = load_graph(&graph_path);
+    graph.nodes.push(kg::Node {
+        id: "GDIR:src".to_owned(),
+        r#type: "GDIR".to_owned(),
+        name: "src".to_owned(),
+        properties: kg::NodeProperties {
+            description: "Legacy generated directory".to_owned(),
+            ..kg::NodeProperties::default()
+        },
+        source_files: vec!["SOURCECODE /definitely/missing/path".to_owned()],
+    });
+    graph.nodes.push(kg::Node {
+        id: "GFIL:linked".to_owned(),
+        r#type: "GFIL".to_owned(),
+        name: "linked".to_owned(),
+        properties: kg::NodeProperties {
+            description: "Legacy generated link".to_owned(),
+            ..kg::NodeProperties::default()
+        },
+        source_files: vec![format!("SOURCECODE {}", symlink.display())],
+    });
+    graph.save(&graph_path).expect("save current graph");
+    // The serializer intentionally omits source references on generated
+    // records; restore the legacy shape for this compatibility test.
+    let raw = fs::read_to_string(&graph_path).expect("read graph");
+    let mut with_sources = String::new();
+    for line in raw.lines() {
+        with_sources.push_str(line);
+        with_sources.push('\n');
+        if line == "N src" {
+            with_sources.push_str("S SOURCECODE /definitely/missing/path\n");
+        } else if line == "N linked" {
+            with_sources.push_str(&format!("S SOURCECODE {}\n", symlink.display()));
+        }
+    }
+    fs::write(&graph_path, with_sources).expect("write legacy graph");
+    let before = fs::read(&graph_path).expect("read graph");
+
+    let found = exec_ok(
+        &["kg", "project", "node", "find", "linked", "--mode", "fuzzy"],
+        dir.path(),
+    );
+    assert!(found.contains("GFIL:linked") || found.contains("linked"));
+    let fetched = exec_ok(&["kg", "project", "node", "get", "GFIL:linked"], dir.path());
+    assert!(fetched.contains("GFIL:linked"));
+
+    assert_eq!(fs::read(&graph_path).expect("read graph"), before);
+    assert_eq!(
+        fs::read_to_string(target.join("marker.txt")).expect("read marker"),
+        "must not be indexed"
+    );
+    assert!(
+        fs::read_dir(&target)
+            .expect("read target dir")
+            .all(|entry| entry.expect("entry").file_name() == "marker.txt")
+    );
+}

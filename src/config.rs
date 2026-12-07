@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Deserializer, de};
 
-pub const DEFAULT_NUDGE_PERCENT: u8 = 20;
 #[derive(Debug, Default, Deserialize)]
 pub struct KgConfig {
     #[serde(default)]
@@ -16,8 +15,6 @@ pub struct KgConfig {
     pub graph_dir: Option<PathBuf>,
     #[serde(default)]
     pub graph_dirs: Vec<PathBuf>,
-    #[serde(default, deserialize_with = "deserialize_nudge_percent")]
-    pub nudge: Option<u8>,
     #[serde(default, deserialize_with = "deserialize_user_short_uid")]
     pub user_short_uid: Option<String>,
     #[serde(default)]
@@ -66,10 +63,6 @@ impl KgConfig {
     pub fn graph_path(&self, config_path: &Path, name: &str) -> Option<PathBuf> {
         let base = config_path.parent().unwrap_or_else(|| Path::new("."));
         self.graphs.get(name).map(|path| resolve_path(base, path))
-    }
-
-    pub fn nudge_percent(&self) -> u8 {
-        self.nudge.unwrap_or(DEFAULT_NUDGE_PERCENT)
     }
 
     /// Get default graph name from config or environment
@@ -137,18 +130,6 @@ fn resolve_path(base: &Path, path: &Path) -> PathBuf {
         path.to_path_buf()
     } else {
         base.join(path)
-    }
-}
-
-fn deserialize_nudge_percent<'de, D>(deserializer: D) -> Result<Option<u8>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let value = Option::<u8>::deserialize(deserializer)?;
-    match value {
-        Some(value) if value <= 100 => Ok(Some(value)),
-        Some(_) => Err(de::Error::custom("nudge must be between 0 and 100")),
-        None => Ok(None),
     }
 }
 
@@ -241,30 +222,8 @@ fn persist_user_short_uid(config_path: &Path, uid: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DEFAULT_NUDGE_PERCENT, KgConfig, normalize_user_short_uid, resolve_user_short_uid_with_env,
-    };
+    use super::{KgConfig, normalize_user_short_uid, resolve_user_short_uid_with_env};
     use std::path::PathBuf;
-
-    #[test]
-    fn nudge_defaults_to_twenty() {
-        let config: KgConfig = toml::from_str("").expect("config");
-        assert_eq!(config.nudge_percent(), DEFAULT_NUDGE_PERCENT);
-    }
-
-    #[test]
-    fn nudge_accepts_zero_and_hundred() {
-        let disabled: KgConfig = toml::from_str("nudge = 0\n").expect("config");
-        let always: KgConfig = toml::from_str("nudge = 100\n").expect("config");
-        assert_eq!(disabled.nudge_percent(), 0);
-        assert_eq!(always.nudge_percent(), 100);
-    }
-
-    #[test]
-    fn nudge_rejects_values_above_hundred() {
-        let err = toml::from_str::<KgConfig>("nudge = 101\n").expect_err("invalid config");
-        assert!(err.to_string().contains("nudge must be between 0 and 100"));
-    }
 
     #[test]
     fn user_short_uid_accepts_valid_value() {
@@ -289,7 +248,7 @@ mod tests {
     #[test]
     fn ensure_user_short_uid_persists_when_missing() {
         let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join(".kg.toml"), "nudge = 20\n").expect("write config");
+        std::fs::write(dir.path().join(".kg.toml"), "backend = \"json\"\n").expect("write config");
 
         let uid = resolve_user_short_uid_with_env(dir.path(), None);
         assert!(uid.len() <= 16);
