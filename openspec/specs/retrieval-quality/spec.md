@@ -2,7 +2,11 @@
 
 ## Purpose
 
-TBD - created by archiving change improve-deterministic-retrieval. Update Purpose after archive.
+Lexical retrieval has to be reproducible: one evaluation per query, the same
+ordering and scores with or without a persisted index, quality metrics that
+measure what they claim, and fixed fixtures plus benchmark commands that can be
+re-run on another host. This capability defines those guarantees for find and
+for the golden-set baseline.
 
 ## Requirements
 
