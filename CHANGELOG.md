@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- graph writes now serialize on an OS-held, per-graph lock that is released on process death; `KG_GRAPH_LOCK_TIMEOUT_MS` is unchanged
+- `kg` now requires Rust 1.89 or newer (declared `clippy.toml` MSRV); it uses the standard library's file locking instead of a hand-rolled lock file
+- every mutation validates the final candidate graph (built-in structural checks plus the discovered `.kg.schema.toml`) before persisting through a single commit boundary
+- malformed or unreadable custom schemas fail the write with the schema path instead of being ignored
+- the graph replace or redb transaction is the commit point: backup, search-index and event-log failures after it are reported as warnings, not failed writes
+- `GraphFile::load` no longer rewrites legacy graphs; conversion to the current format happens on the next write, under the writer lock
+
+### Fixed
+- a killed writer could leave a lock file that blocked every later write
+- a redb sidecar-index failure could be reported as a failed mutation after the graph had already changed
+- stale, corrupt or older-format BM25 and `.kgindex` caches are now detected by format version and content fingerprint and are ignored instead of serving stale results
+- lazy `.json` to `.kg` migration writes a required backup first, runs under the target lock and never overwrites a concurrently created target
+
 ## [0.3.0] - 2026-08-05
 
 ### Added

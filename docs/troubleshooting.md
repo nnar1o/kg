@@ -52,6 +52,82 @@ They are sidecar files for `.kg` graphs:
 
 They are expected and managed automatically.
 
+Both sidecars are versioned and carry a fingerprint of the graph bytes they
+were built from. When the graph changes, or the sidecar was written by another
+`kg` version, or the file is damaged, the cache is ignored and rebuilt instead
+of returning stale line offsets or search hits. Deleting a sidecar is always
+safe.
+
+## A write says the graph is locked
+
+Writers serialize on an OS-held lock in `.kg/cache/<graph>.<ext>.<hash>.write.lock`.
+The lock is released by the operating system when the process exits, so a
+killed writer never leaves a stale lock and the lock file itself is not
+deleted (deleting it would let two writers own different inodes).
+
+If another process legitimately holds the lock, the write fails with:
+
+```
+graph is locked by another process: <path> (waited N ms)
+```
+
+Wait for the other writer, or raise the wait budget:
+
+```sh
+KG_GRAPH_LOCK_TIMEOUT_MS=60000 kg graph <graph-name> node add ...
+```
+
+The default is 30 seconds. A lock file left on disk is normal; only its
+in-process OS lock means anything.
+
+## A write reports "committed but ..."
+
+The graph replace (JSON/`.kg`) or the redb transaction is the commit point.
+Everything after it — backup rotation, search index, event log — is derived
+data:
+
+- `graph <path> committed but the search index was not updated` — the graph
+  change is saved; the next search rebuilds the index from current content.
+- `graph <path> committed but the event log entry was not written` — history
+  is incomplete for that action, but the graph is current.
+- `graph <path> committed but directory sync failed; durability is uncertain`
+  — the data was renamed into place but the directory entry may not survive a
+  power loss. Re-running the mutation is safe only if it was not reported as
+  failed; never retry a command that reported a committed-with-warning result.
+- `graph <path> committed but the previous backup could not be written` — the
+  rotating `.bak` copy failed; the graph itself is saved.
+
+Failures *before* the commit point keep the previous graph readable and are
+reported as normal errors.
+
+## A custom schema blocks a write
+
+`.kg.schema.toml` is discovered from the current directory upwards. A schema
+that exists but cannot be read or parsed now fails the write instead of being
+silently ignored, and the error names the schema path. A schema that is simply
+absent is fine; built-in checks still run.
+
+Writes validate the final candidate graph before persisting it, so uniqueness
+constraints, allowed relations, required fields and dangling edge references
+are rejected with no partial write. Reads of existing graphs continue to work,
+and a broken schema never makes a graph unreadable.
+
+The advisory report from `kg graph <name> check` (edge type-rule lint, quality
+warnings and orphan notes) stays advisory: it describes existing data rather
+than a broken candidate and does not block writes.
+
+To test the recovery paths deterministically, `KG_FAULT_INJECT` accepts
+`pre_commit`, `post_commit`, `index_write`, `backup` and `event_log`. It is a
+diagnostic hook for tests, not for normal use.
+
+## `kg` reports a failed migration
+
+Before a legacy `.json` graph is converted, `kg` writes a required backup to
+`.kg/cache/<graph>.json.pre-migration.bak`. If that backup cannot be written the
+migration is refused and the source graph stays untouched. The migration runs
+under the target graph's writer lock and never overwrites an existing `.kg`
+that another process created first.
+
 ## `node get` / `node find` returns nothing
 
 Check these in order:
