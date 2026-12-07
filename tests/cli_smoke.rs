@@ -179,8 +179,9 @@ fn kg_graph_annotate_renders_inline_matches() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("fridge [kg fridge @K:refrigerator]"));
-    assert!(stdout.contains("lodowka [kg lodowka @K:refrigerator]"));
+    assert!(stdout.contains("fridge{{kg:"));
+    assert!(stdout.contains("lodowka{{kg:"));
+    assert!(stdout.contains("|K:refrigerator}}"));
 }
 
 #[test]

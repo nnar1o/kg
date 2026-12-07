@@ -4,8 +4,10 @@
 
 ### Added
 - add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
+- expose a public embedding API for annotate and validation (`AnnotationCandidate`, `collect_annotations`, `render_annotated_text_with_graph`, `node_ref`, `validate_graph`, `ValidationReport`, `help_text`, `schema_text`)
 
 ### Changed
+- render annotate matches as `text{{kg:<graph>|<node-ref>}}` typed markers instead of inline `[kg ... @...]` notes
 - graph writes now serialize on an OS-held, per-graph lock that is released on process death; `KG_GRAPH_LOCK_TIMEOUT_MS` is unchanged
 - `kg` now requires Rust 1.89 or newer (declared `clippy.toml` MSRV); it uses the standard library's file locking instead of a hand-rolled lock file
 - every mutation validates the final candidate graph (built-in structural checks plus the discovered `.kg.schema.toml`) before persisting through a single commit boundary

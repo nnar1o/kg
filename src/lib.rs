@@ -6,7 +6,7 @@
 
 mod access_log;
 mod analysis;
-mod annotate;
+pub mod annotate;
 mod app;
 mod auto_update;
 mod cache_paths;
@@ -63,13 +63,33 @@ pub use config::resolve_default_graph;
 
 // Re-export validation constants for schema tools.
 pub use validate::{
-    EDGE_TYPE_RULES, TYPE_TO_PREFIX, VALID_RELATIONS, VALID_TYPES, canonicalize_node_id_for_type,
-    edge_type_rule, format_edge_source_type_error, format_edge_target_type_error,
-    is_valid_node_type, is_valid_relation, normalize_node_id,
+    EDGE_TYPE_RULES, TYPE_TO_PREFIX, VALID_RELATIONS, VALID_TYPES, ValidationReport,
+    canonicalize_node_id_for_type, edge_type_rule, format_edge_source_type_error,
+    format_edge_target_type_error, is_valid_node_type, is_valid_relation, normalize_node_id,
+    validate_graph,
 };
 
 // Re-export BM25 index for embedding and benchmarks.
+pub use annotate::{collect_annotations, node_ref, render_annotated_text_with_graph};
 pub use index::Bm25Index;
+
+/// Return the upstream SCL help text used by the `kg` MCP contract.
+pub fn help_text(domain: &str) -> String {
+    match domain {
+        "scl" | "script" => "SCL commands:\nfind <query>\nget <id>\nadd <id> --name \"Name\"\nmodify <id> --field value\nremove <id>\nconnect <src> <REL> <dst>\ndisconnect <src> <REL> <dst>\nlist nodes|edges|types|relations|graphs\nstats\nuse <graph>\nstrict".to_owned(),
+        "schema" => schema_text(),
+        "all" => format!("{}\n\n{}", schema_text(), help_text("scl")),
+        _ => format!("Knowledge graph help for `{domain}`. Use `all`, `schema`, or `scl`."),
+    }
+}
+
+/// Return a deterministic schema reference without duplicating upstream
+/// validation constants in the host application.
+pub fn schema_text() -> String {
+    let node_types = VALID_TYPES.join(", ");
+    let relations = VALID_RELATIONS.join(", ");
+    format!("Node types: {node_types}\nRelations: {relations}")
+}
 
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -108,7 +128,6 @@ use app::graph_transfer_temporal::{
 };
 
 use schema::{GraphSchema, SchemaViolation};
-use validate::validate_graph;
 
 // Import extracted module functions.
 use graph_clusters::execute_clusters;

@@ -597,7 +597,23 @@ pub fn render_annotate_with_index(
     index: Option<&Bm25Index>,
 ) -> String {
     let selected = annotate::collect_annotations(graph, text, index);
-    format!("{}\n", annotate::render_annotated_text(text, &selected))
+    format!(
+        "{}\n",
+        annotate::render_annotated_text_with_graph(text, &selected, &graph_id(graph))
+    )
+}
+
+fn graph_id(graph: &GraphFile) -> String {
+    graph
+        .node_by_id("^:graph_info")
+        .and_then(|node| {
+            node.properties
+                .key_facts
+                .iter()
+                .find_map(|fact| fact.strip_prefix("graph_uuid="))
+        })
+        .map(str::to_owned)
+        .unwrap_or_else(|| graph.metadata.name.clone())
 }
 
 pub fn render_facts(graph: &GraphFile, text: &str, limit: usize, json: bool) -> String {
@@ -2591,9 +2607,9 @@ mod tests {
         ));
 
         let rendered = render_annotate(&graph, "Uh, we need the fridge and login flow.");
-        assert!(rendered.contains("fridge [kg fridge @K:refrigerator]"));
-        assert!(rendered.contains("login [kg login @K:authentication]"));
-        assert!(!rendered.contains("Uh [kg"));
+        assert!(rendered.contains("fridge{{kg:test|K:refrigerator}}"));
+        assert!(rendered.contains("login{{kg:test|K:authentication}}"));
+        assert!(!rendered.contains("Uh{{kg:"));
     }
 
     #[test]
@@ -2614,8 +2630,8 @@ mod tests {
             .push(make_node("concept:home", "Home", "", &[], &[], 0.5, 0.0, 0));
 
         let rendered = render_annotate(&graph, "smart home api");
-        assert!(rendered.contains("smart home api [kg smart home api @K:home_assistant]"));
-        assert!(!rendered.contains("home [kg home @K:home]"));
+        assert!(rendered.contains("smart home api{{kg:test|K:home_assistant}}"));
+        assert!(!rendered.contains("home{{kg:"));
     }
 
     #[test]
@@ -2651,7 +2667,7 @@ mod tests {
         ));
 
         let rendered = render_annotate(&graph, "stable id");
-        assert!(rendered.contains("stable id [kg stable id @K:stable_ids]"));
+        assert!(rendered.contains("stable id{{kg:test|K:stable_ids}}"));
     }
 
     #[test]
@@ -2671,8 +2687,8 @@ mod tests {
         graph.nodes.push(node);
 
         let rendered = render_annotate(&graph, "Mam lodowke no frost na 230V.");
-        assert!(rendered.contains("no frost [kg no frost @F:defrost]"));
-        assert!(!rendered.contains("frost [kg frost @F:defrost]"));
+        assert!(rendered.contains("no frost{{kg:test|F:defrost}}"));
+        assert_eq!(rendered.matches("{{kg:").count(), 1);
     }
 
     #[test]
