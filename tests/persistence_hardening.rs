@@ -310,6 +310,56 @@ fn legacy_read_upgrades_under_lock_and_then_stays_stable() {
 }
 
 #[test]
+fn first_mutation_of_a_legacy_graph_does_not_stall_on_its_own_lock() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    let graph = graph_path(cwd, "legacymut", "kg");
+    fs::create_dir_all(graph.parent().expect("parent")).expect("graph dir");
+    fs::write(
+        &graph,
+        "@ K:legacy\nN Legacy\nD Desc\nV 0.5\nP U\nS docs/a.md\n",
+    )
+    .expect("write legacy");
+
+    let started = Instant::now();
+    let output = run_with(
+        cwd,
+        &[
+            "graph",
+            "legacymut",
+            "node",
+            "add",
+            "concept:added",
+            "--type",
+            "Concept",
+            "--name",
+            "Added",
+        ],
+        &[("KG_GRAPH_LOCK_TIMEOUT_MS", "300")],
+    );
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !String::from_utf8_lossy(&output.stderr).contains("could not be upgraded in place"),
+        "the owned lock must be re-entrant: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "unexpected stall: {:?}",
+        started.elapsed()
+    );
+
+    let upgraded = fs::read_to_string(&graph).expect("read upgraded graph");
+    assert!(upgraded.contains("graph_info"));
+    let loaded = kg::GraphFile::load(&graph).expect("load graph");
+    assert!(loaded.node_by_id("concept:added").is_some());
+}
+
+#[test]
 fn concurrent_first_reads_migrate_once_without_losing_the_source() {
     let workspace = tempfile::tempdir().expect("tempdir");
     let cwd = workspace.path();

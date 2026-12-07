@@ -1,7 +1,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::thread;
+use std::sync::Mutex;
+use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
@@ -16,9 +17,16 @@ const LOCK_RETRY_SLEEP_MS: u64 = 50;
 /// leave a stale lock behind. The lock file itself is deliberately kept on
 /// disk: removing it while another handle still owns the inode would split
 /// lock ownership between the old and the new file.
+///
+/// Acquisition is re-entrant for the thread that already holds the lock, which
+/// keeps "locked orchestration" and internal helpers such as the legacy-graph
+/// upgrade from deadlocking on a second file descriptor. Other threads of the
+/// same process still contend normally.
 pub struct GraphWriteLock {
-    file: File,
+    file: Option<File>,
+    identity: PathBuf,
     path: PathBuf,
+    owner: ThreadId,
 }
 
 impl GraphWriteLock {
@@ -29,9 +37,44 @@ impl GraphWriteLock {
 
 impl Drop for GraphWriteLock {
     fn drop(&mut self) {
+        let Some(file) = self.file.take() else {
+            // Re-entrant guard: the owning guard releases the OS lock.
+            return;
+        };
         // Closing the handle also releases the lock; unlocking first keeps the
         // release explicit and independent of descriptor lifetime details.
-        let _ = self.file.unlock();
+        let _ = file.unlock();
+        release_registry(&self.identity, self.owner);
+    }
+}
+
+static HELD_LOCKS: Mutex<Vec<(PathBuf, ThreadId)>> = Mutex::new(Vec::new());
+
+fn held_by_current_thread(identity: &Path) -> bool {
+    let held = HELD_LOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let thread = std::thread::current().id();
+    held.iter()
+        .any(|(path, owner)| path == identity && *owner == thread)
+}
+
+fn register_lock(identity: PathBuf) {
+    let mut held = HELD_LOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    held.push((identity, std::thread::current().id()));
+}
+
+fn release_registry(identity: &Path, owner: ThreadId) {
+    let mut held = HELD_LOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(index) = held
+        .iter()
+        .position(|(path, held_by)| path == identity && *held_by == owner)
+    {
+        held.remove(index);
     }
 }
 
@@ -43,7 +86,16 @@ pub(crate) fn acquire_for_graph_with_timeout(
     graph_path: &Path,
     timeout: Duration,
 ) -> Result<GraphWriteLock> {
-    let lock_path = lock_path_for_graph(graph_path)?;
+    let identity = canonical_graph_identity(graph_path)?;
+    let lock_path = lock_path_for_identity(&identity);
+    if held_by_current_thread(&identity) {
+        return Ok(GraphWriteLock {
+            file: None,
+            identity,
+            path: lock_path,
+            owner: std::thread::current().id(),
+        });
+    }
     if let Some(parent) = lock_path.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create cache directory: {}", parent.display()))?;
@@ -62,9 +114,12 @@ pub(crate) fn acquire_for_graph_with_timeout(
         match file.try_lock() {
             Ok(()) => {
                 write_lock_owner(&file);
+                register_lock(identity.clone());
                 return Ok(GraphWriteLock {
-                    file,
+                    file: Some(file),
+                    identity,
                     path: lock_path,
+                    owner: std::thread::current().id(),
                 });
             }
             Err(std::fs::TryLockError::WouldBlock) => {
@@ -150,8 +205,7 @@ fn absolutize(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
-fn lock_path_for_graph(graph_path: &Path) -> Result<PathBuf> {
-    let identity = canonical_graph_identity(graph_path)?;
+fn lock_path_for_identity(identity: &Path) -> PathBuf {
     let stem = identity
         .file_stem()
         .and_then(|s| s.to_str())
@@ -161,8 +215,8 @@ fn lock_path_for_graph(graph_path: &Path) -> Result<PathBuf> {
         .and_then(|s| s.to_str())
         .unwrap_or("json");
     let key = stable_path_hash(identity.as_os_str().to_string_lossy().as_bytes());
-    let cache_root = crate::cache_paths::cache_root_for_graph(&identity);
-    Ok(cache_root.join(format!("{stem}.{ext}.{key:016x}.write.lock")))
+    let cache_root = crate::cache_paths::cache_root_for_graph(identity);
+    cache_root.join(format!("{stem}.{ext}.{key:016x}.write.lock"))
 }
 
 /// Deterministic FNV-1a hash. `DefaultHasher` is not stable across Rust
@@ -203,8 +257,38 @@ mod tests {
 
         let _first = acquire_for_graph_with_timeout(&graph_path, Duration::from_millis(50))
             .expect("first lock");
-        let second = acquire_for_graph_with_timeout(&graph_path, Duration::from_millis(120));
+        let contended_path = graph_path.clone();
+        let second = std::thread::spawn(move || {
+            acquire_for_graph_with_timeout(&contended_path, Duration::from_millis(120)).map(|_| ())
+        })
+        .join()
+        .expect("join contender");
         assert!(second.is_err());
+
+        let cleanup = root.parent().and_then(|p| p.parent()).expect("temp parent");
+        let _ = fs::remove_dir_all(cleanup);
+    }
+
+    #[test]
+    fn nested_acquire_on_the_owning_thread_is_reentrant() {
+        let root = temp_graph_root("reentrant");
+        let graph_path = root.join("fridge.kg");
+        fs::write(&graph_path, "{}").expect("write graph");
+
+        let _outer = acquire_for_graph_with_timeout(&graph_path, Duration::from_millis(50))
+            .expect("outer lock");
+        let inner = acquire_for_graph_with_timeout(&graph_path, Duration::from_millis(50))
+            .expect("nested acquire must not deadlock");
+        assert_eq!(inner.path(), _outer.path());
+        drop(inner);
+
+        let contended_path = graph_path.clone();
+        let other_thread = std::thread::spawn(move || {
+            acquire_for_graph_with_timeout(&contended_path, Duration::from_millis(120)).map(|_| ())
+        })
+        .join()
+        .expect("join contender");
+        assert!(other_thread.is_err(), "another thread must still contend");
 
         let cleanup = root.parent().and_then(|p| p.parent()).expect("temp parent");
         let _ = fs::remove_dir_all(cleanup);
@@ -261,7 +345,12 @@ mod tests {
 
         let _lock = acquire_for_graph_with_timeout(&graph_path, Duration::from_millis(50))
             .expect("direct lock");
-        let via_alias = acquire_for_graph_with_timeout(&alias, Duration::from_millis(120));
+        let alias_path = alias.clone();
+        let via_alias = std::thread::spawn(move || {
+            acquire_for_graph_with_timeout(&alias_path, Duration::from_millis(120)).map(|_| ())
+        })
+        .join()
+        .expect("join alias contender");
         assert!(via_alias.is_err(), "aliases must contend for one lock");
 
         let cleanup = root.parent().and_then(|p| p.parent()).expect("temp parent");
