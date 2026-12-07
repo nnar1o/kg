@@ -8,6 +8,123 @@ use crate::graph::{Edge, GraphFile};
 pub struct ValidationReport {
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
+    /// Structured form of the same findings, for typed consumers.
+    pub issues: Vec<ValidationIssue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationSeverity {
+    Error,
+    Warning,
+}
+
+/// Stable classification of one validation finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValidationIssueKind {
+    MetadataMissing,
+    InvalidNodeType,
+    MissingNodeName,
+    MissingSourceFiles,
+    InvalidNodeId,
+    UnknownTypeMarker,
+    InvalidCustomNodeId,
+    MalformedNodeId,
+    DuplicateNodeId,
+    MissingDescription,
+    MissingKeyFacts,
+    MissingProvenance,
+    ConfidenceOutOfRange,
+    LegacyImportance,
+    ImportanceOutOfRange,
+    InvalidProvenance,
+    InvalidSourceReference,
+    InvalidRelation,
+    MissingEdgeSource,
+    MissingEdgeTarget,
+    InvalidBidirectionalSimilarity,
+    InvalidScoreComponentLabel,
+    ScoreComponentOutOfRange,
+    EdgeTypeRule,
+    DuplicateEdge,
+    OrphanNode,
+    MissingSourceFile,
+}
+
+/// One structural or advisory validation finding with its subjects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationIssue {
+    pub severity: ValidationSeverity,
+    pub kind: ValidationIssueKind,
+    pub message: String,
+    pub node_ids: Vec<String>,
+    pub edge_key: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct IssueSink {
+    issues: Vec<ValidationIssue>,
+}
+
+impl IssueSink {
+    fn error(
+        &mut self,
+        kind: ValidationIssueKind,
+        message: impl Into<String>,
+        node_ids: Vec<String>,
+        edge_key: Option<String>,
+    ) {
+        self.push(
+            ValidationSeverity::Error,
+            kind,
+            message.into(),
+            node_ids,
+            edge_key,
+        );
+    }
+
+    fn warning(
+        &mut self,
+        kind: ValidationIssueKind,
+        message: impl Into<String>,
+        node_ids: Vec<String>,
+        edge_key: Option<String>,
+    ) {
+        self.push(
+            ValidationSeverity::Warning,
+            kind,
+            message.into(),
+            node_ids,
+            edge_key,
+        );
+    }
+
+    fn push(
+        &mut self,
+        severity: ValidationSeverity,
+        kind: ValidationIssueKind,
+        message: String,
+        node_ids: Vec<String>,
+        edge_key: Option<String>,
+    ) {
+        self.issues.push(ValidationIssue {
+            severity,
+            kind,
+            message,
+            node_ids,
+            edge_key,
+        });
+    }
+
+    fn messages(&self, severity: ValidationSeverity) -> Vec<String> {
+        let mut messages: Vec<String> = self
+            .issues
+            .iter()
+            .filter(|issue| issue.severity == severity)
+            .map(|issue| issue.message.clone())
+            .collect();
+        messages.sort();
+        messages
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -574,17 +691,26 @@ pub fn format_edge_target_type_error(
     format_edge_type_error("target", target_type, relation, allowed_target_types)
 }
 
-fn validate_metadata(graph: &GraphFile, errors: &mut Vec<String>) {
+fn validate_metadata(graph: &GraphFile, issues: &mut IssueSink) {
     if graph.metadata.name.trim().is_empty() {
-        errors.push("metadata.name missing".to_owned());
+        issues.error(
+            ValidationIssueKind::MetadataMissing,
+            "metadata.name missing",
+            Vec::new(),
+            None,
+        );
     }
 }
 
-fn validate_nodes<'a>(
-    graph: &'a GraphFile,
-    errors: &mut Vec<String>,
-    warnings: &mut Vec<String>,
-) -> HashMap<&'a str, &'a str> {
+fn edge_subjects(edge: &Edge) -> Vec<String> {
+    vec![edge.source_id.clone(), edge.target_id.clone()]
+}
+
+fn edge_key(edge: &Edge) -> String {
+    format!("{}|{}|{}", edge.source_id, edge.relation, edge.target_id)
+}
+
+fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&'a str, &'a str> {
     let type_to_prefix: HashMap<&str, &str> = TYPE_TO_PREFIX.iter().copied().collect();
     let type_to_code: HashMap<&str, &str> = TYPE_TO_CODE.iter().copied().collect();
 
@@ -592,15 +718,31 @@ fn validate_nodes<'a>(
     for node in &graph.nodes {
         *id_counts.entry(node.id.as_str()).or_insert(0) += 1;
         let generated = is_generated_node_type(&node.r#type);
+        let subject = vec![node.id.clone()];
 
         if !is_valid_node_type(&node.r#type) {
-            errors.push(format!("node {} has invalid type {}", node.id, node.r#type));
+            issues.error(
+                ValidationIssueKind::InvalidNodeType,
+                format!("node {} has invalid type {}", node.id, node.r#type),
+                subject.clone(),
+                None,
+            );
         }
         if node.name.trim().is_empty() && !generated && node.properties.provenance != "G" {
-            errors.push(format!("node {} missing name", node.id));
+            issues.error(
+                ValidationIssueKind::MissingNodeName,
+                format!("node {} missing name", node.id),
+                subject.clone(),
+                None,
+            );
         }
         if !generated && node.source_files.is_empty() {
-            errors.push(format!("node {} missing source_files", node.id));
+            issues.error(
+                ValidationIssueKind::MissingSourceFiles,
+                format!("node {} missing source_files", node.id),
+                subject.clone(),
+                None,
+            );
         }
 
         match canonicalize_node_id_for_type(&node.id, &node.r#type) {
@@ -611,27 +753,41 @@ fn validate_nodes<'a>(
                         type_to_code.get(node.r#type.as_str()),
                         type_to_prefix.get(node.r#type.as_str()),
                     ) {
-                        errors.push(format!(
-                            "node id {} invalid for type {} (expected {}:* or {}:*)",
-                            node.id, node.r#type, expected_code, expected_prefix
-                        ));
+                        issues.error(
+                            ValidationIssueKind::InvalidNodeId,
+                            format!(
+                                "node id {} invalid for type {} (expected {}:* or {}:*)",
+                                node.id, node.r#type, expected_code, expected_prefix
+                            ),
+                            subject.clone(),
+                            None,
+                        );
                         if type_for_code(head).is_none() && type_for_prefix(head).is_none() {
-                            errors.push(format!(
-                                "node id {} has unknown type marker '{}'",
-                                node.id, head
-                            ));
+                            issues.error(
+                                ValidationIssueKind::UnknownTypeMarker,
+                                format!("node id {} has unknown type marker '{}'", node.id, head),
+                                subject.clone(),
+                                None,
+                            );
                         }
                     } else {
-                        errors.push(format!(
-                            "node id {} invalid for custom type {} (expected {}:*)",
-                            node.id, node.r#type, node.r#type
-                        ));
+                        issues.error(
+                            ValidationIssueKind::InvalidCustomNodeId,
+                            format!(
+                                "node id {} invalid for custom type {} (expected {}:*)",
+                                node.id, node.r#type, node.r#type
+                            ),
+                            subject.clone(),
+                            None,
+                        );
                     }
                 } else {
-                    errors.push(format!(
-                        "node id {} does not match prefix:snake_case",
-                        node.id
-                    ));
+                    issues.error(
+                        ValidationIssueKind::MalformedNodeId,
+                        format!("node id {} does not match prefix:snake_case", node.id),
+                        subject.clone(),
+                        None,
+                    );
                 }
             }
         }
@@ -639,61 +795,103 @@ fn validate_nodes<'a>(
         // quality warnings (skip Feature nodes)
         if !generated && node.r#type != "Feature" && node.properties.provenance != "G" {
             if node.properties.description.trim().is_empty() {
-                warnings.push(format!("node {} missing description", node.id));
+                issues.warning(
+                    ValidationIssueKind::MissingDescription,
+                    format!("node {} missing description", node.id),
+                    subject.clone(),
+                    None,
+                );
             }
             if node.properties.key_facts.is_empty() {
-                warnings.push(format!("node {} missing key_facts", node.id));
+                issues.warning(
+                    ValidationIssueKind::MissingKeyFacts,
+                    format!("node {} missing key_facts", node.id),
+                    subject.clone(),
+                    None,
+                );
             }
             if node.properties.provenance.trim().is_empty() {
-                warnings.push(format!("node {} missing provenance", node.id));
+                issues.warning(
+                    ValidationIssueKind::MissingProvenance,
+                    format!("node {} missing provenance", node.id),
+                    subject.clone(),
+                    None,
+                );
             }
         }
         if let Some(confidence) = node.properties.confidence {
             if !(0.0..=1.0).contains(&confidence) {
-                warnings.push(format!(
-                    "node {} confidence out of range: {}",
-                    node.id, confidence
-                ));
+                issues.warning(
+                    ValidationIssueKind::ConfidenceOutOfRange,
+                    format!("node {} confidence out of range: {}", node.id, confidence),
+                    subject.clone(),
+                    None,
+                );
             }
         }
         if !generated && is_legacy_importance(node.properties.importance) {
-            warnings.push(format!(
-                "node {} uses legacy importance scale (1..6): {}",
-                node.id, node.properties.importance
-            ));
+            issues.warning(
+                ValidationIssueKind::LegacyImportance,
+                format!(
+                    "node {} uses legacy importance scale (1..6): {}",
+                    node.id, node.properties.importance
+                ),
+                subject.clone(),
+                None,
+            );
         } else if !generated && !is_valid_importance(node.properties.importance) {
-            errors.push(format!(
-                "node {} importance out of range: {}",
-                node.id, node.properties.importance
-            ));
+            issues.error(
+                ValidationIssueKind::ImportanceOutOfRange,
+                format!(
+                    "node {} importance out of range: {}",
+                    node.id, node.properties.importance
+                ),
+                subject.clone(),
+                None,
+            );
         }
 
         if !generated
             && !node.properties.provenance.trim().is_empty()
             && !VALID_PROVENANCE_CODES.contains(&node.properties.provenance.as_str())
         {
-            warnings.push(format!(
-                "node {} has non-dictionary provenance '{}' (expected one of: {})",
-                node.id,
-                node.properties.provenance,
-                VALID_PROVENANCE_CODES.join(", ")
-            ));
+            issues.warning(
+                ValidationIssueKind::InvalidProvenance,
+                format!(
+                    "node {} has non-dictionary provenance '{}' (expected one of: {})",
+                    node.id,
+                    node.properties.provenance,
+                    VALID_PROVENANCE_CODES.join(", ")
+                ),
+                subject.clone(),
+                None,
+            );
         }
 
         if !generated {
             for source in &node.source_files {
                 if let Err(err) = validate_source_reference(source) {
-                    warnings.push(format!(
-                        "node {} has non-standard source '{}': {}",
-                        node.id, source, err
-                    ));
+                    issues.warning(
+                        ValidationIssueKind::InvalidSourceReference,
+                        format!(
+                            "node {} has non-standard source '{}': {}",
+                            node.id, source, err
+                        ),
+                        subject.clone(),
+                        None,
+                    );
                 }
             }
         }
     }
     for (node_id, count) in &id_counts {
         if *count > 1 {
-            errors.push(format!("duplicate node id: {} ({})", node_id, count));
+            issues.error(
+                ValidationIssueKind::DuplicateNodeId,
+                format!("duplicate node id: {} ({})", node_id, count),
+                vec![(*node_id).to_owned()],
+                None,
+            );
         }
     }
 
@@ -704,7 +902,7 @@ fn validate_nodes<'a>(
         .collect()
 }
 
-fn validate_edge_type_rules(edge: &Edge, src_type: &str, tgt_type: &str, errors: &mut Vec<String>) {
+fn validate_edge_type_rules(edge: &Edge, src_type: &str, tgt_type: &str, issues: &mut IssueSink) {
     if !VALID_TYPES.contains(&src_type) || !VALID_TYPES.contains(&tgt_type) {
         return;
     }
@@ -712,53 +910,79 @@ fn validate_edge_type_rules(edge: &Edge, src_type: &str, tgt_type: &str, errors:
         return;
     };
     if !valid_src.is_empty() && !valid_src.contains(&src_type) {
-        errors.push(format!(
-            "edge {} {} {} invalid: {}",
-            edge.source_id,
-            edge.relation,
-            edge.target_id,
-            format_edge_source_type_error(src_type, edge.relation.as_str(), valid_src)
-        ));
+        issues.error(
+            ValidationIssueKind::EdgeTypeRule,
+            format!(
+                "edge {} {} {} invalid: {}",
+                edge.source_id,
+                edge.relation,
+                edge.target_id,
+                format_edge_source_type_error(src_type, edge.relation.as_str(), valid_src)
+            ),
+            edge_subjects(edge),
+            Some(edge_key(edge)),
+        );
     }
     if !valid_tgt.is_empty() && !valid_tgt.contains(&tgt_type) {
-        errors.push(format!(
-            "edge {} {} {} invalid: {}",
-            edge.source_id,
-            edge.relation,
-            edge.target_id,
-            format_edge_target_type_error(tgt_type, edge.relation.as_str(), valid_tgt)
-        ));
+        issues.error(
+            ValidationIssueKind::EdgeTypeRule,
+            format!(
+                "edge {} {} {} invalid: {}",
+                edge.source_id,
+                edge.relation,
+                edge.target_id,
+                format_edge_target_type_error(tgt_type, edge.relation.as_str(), valid_tgt)
+            ),
+            edge_subjects(edge),
+            Some(edge_key(edge)),
+        );
     }
 }
 
 fn validate_edges<'a>(
     graph: &'a GraphFile,
     node_type_map: &HashMap<&'a str, &'a str>,
-    errors: &mut Vec<String>,
-    _warnings: &mut Vec<String>,
+    issues: &mut IssueSink,
 ) -> HashSet<&'a str> {
     let node_ids: HashSet<&str> = node_type_map.keys().copied().collect();
     let mut touched = HashSet::new();
     let mut edge_keys = HashSet::new();
 
     for edge in &graph.edges {
+        let subjects = edge_subjects(edge);
+        let key = edge_key(edge);
         if !is_valid_relation(&edge.relation) {
-            errors.push(format!(
-                "edge has invalid relation: {} {} {}",
-                edge.source_id, edge.relation, edge.target_id
-            ));
+            issues.error(
+                ValidationIssueKind::InvalidRelation,
+                format!(
+                    "edge has invalid relation: {} {} {}",
+                    edge.source_id, edge.relation, edge.target_id
+                ),
+                subjects.clone(),
+                Some(key.clone()),
+            );
         }
         if !node_ids.contains(edge.source_id.as_str()) {
-            errors.push(format!(
-                "edge source missing: {} {} {}",
-                edge.source_id, edge.relation, edge.target_id
-            ));
+            issues.error(
+                ValidationIssueKind::MissingEdgeSource,
+                format!(
+                    "edge source missing: {} {} {}",
+                    edge.source_id, edge.relation, edge.target_id
+                ),
+                subjects.clone(),
+                Some(key.clone()),
+            );
         }
         if !node_ids.contains(edge.target_id.as_str()) {
-            errors.push(format!(
-                "edge target missing: {} {} {}",
-                edge.source_id, edge.relation, edge.target_id
-            ));
+            issues.error(
+                ValidationIssueKind::MissingEdgeTarget,
+                format!(
+                    "edge target missing: {} {} {}",
+                    edge.source_id, edge.relation, edge.target_id
+                ),
+                subjects.clone(),
+                Some(key.clone()),
+            );
         }
 
         if let Err(err) = validate_bidirectional_similarity_edge(
@@ -768,21 +992,36 @@ fn validate_edges<'a>(
             &edge.properties.detail,
             edge.properties.bidirectional,
         ) {
-            errors.push(err);
+            issues.error(
+                ValidationIssueKind::InvalidBidirectionalSimilarity,
+                err,
+                subjects.clone(),
+                Some(key.clone()),
+            );
         }
 
         for (label, score) in &edge.properties.score_components {
             if !is_valid_score_component_label(label) {
-                errors.push(format!(
-                    "edge {} {} {} has invalid score component label '{}'",
-                    edge.source_id, edge.relation, edge.target_id, label
-                ));
+                issues.error(
+                    ValidationIssueKind::InvalidScoreComponentLabel,
+                    format!(
+                        "edge {} {} {} has invalid score component label '{}'",
+                        edge.source_id, edge.relation, edge.target_id, label
+                    ),
+                    subjects.clone(),
+                    Some(key.clone()),
+                );
             }
             if !(0.0..=1.0).contains(score) {
-                errors.push(format!(
-                    "edge {} {} {} score component '{}' out of range: {}",
-                    edge.source_id, edge.relation, edge.target_id, label, score
-                ));
+                issues.error(
+                    ValidationIssueKind::ScoreComponentOutOfRange,
+                    format!(
+                        "edge {} {} {} score component '{}' out of range: {}",
+                        edge.source_id, edge.relation, edge.target_id, label, score
+                    ),
+                    subjects.clone(),
+                    Some(key.clone()),
+                );
             }
         }
 
@@ -791,24 +1030,33 @@ fn validate_edges<'a>(
             node_type_map.get(edge.source_id.as_str()),
             node_type_map.get(edge.target_id.as_str()),
         ) {
-            validate_edge_type_rules(edge, src_type, tgt_type, errors);
+            validate_edge_type_rules(edge, src_type, tgt_type, issues);
         }
 
         touched.insert(edge.source_id.as_str());
         touched.insert(edge.target_id.as_str());
-        let key = format!("{}|{}|{}", edge.source_id, edge.relation, edge.target_id);
         if !edge_keys.insert(key.clone()) {
-            errors.push(format!("duplicate edge: {}", key.replace('|', " ")));
+            issues.error(
+                ValidationIssueKind::DuplicateEdge,
+                format!("duplicate edge: {}", key.replace('|', " ")),
+                subjects,
+                Some(key),
+            );
         }
     }
 
     touched
 }
 
-fn validate_orphan_nodes(graph: &GraphFile, touched: &HashSet<&str>, errors: &mut Vec<String>) {
+fn validate_orphan_nodes(graph: &GraphFile, touched: &HashSet<&str>, issues: &mut IssueSink) {
     for node in &graph.nodes {
         if !touched.contains(node.id.as_str()) {
-            errors.push(format!("orphan node: {}", node.id));
+            issues.error(
+                ValidationIssueKind::OrphanNode,
+                format!("orphan node: {}", node.id),
+                vec![node.id.clone()],
+                None,
+            );
         }
     }
 }
@@ -819,13 +1067,12 @@ pub fn validate_graph(
     deep: bool,
     base_dir: Option<&str>,
 ) -> ValidationReport {
-    let mut errors = Vec::new();
-    let mut warnings = Vec::new();
+    let mut issues = IssueSink::default();
 
-    validate_metadata(graph, &mut errors);
-    let node_type_map = validate_nodes(graph, &mut errors, &mut warnings);
-    let touched = validate_edges(graph, &node_type_map, &mut errors, &mut warnings);
-    validate_orphan_nodes(graph, &touched, &mut errors);
+    validate_metadata(graph, &mut issues);
+    let node_type_map = validate_nodes(graph, &mut issues);
+    let touched = validate_edges(graph, &node_type_map, &mut issues);
+    validate_orphan_nodes(graph, &touched, &mut issues);
 
     // deep: verify source files exist on disk
     if deep {
@@ -835,23 +1082,96 @@ pub fn validate_graph(
         for node in &graph.nodes {
             for source in &node.source_files {
                 if !base.join(source).exists() {
-                    errors.push(format!("missing source file: {} -> {}", node.id, source));
+                    issues.error(
+                        ValidationIssueKind::MissingSourceFile,
+                        format!("missing source file: {} -> {}", node.id, source),
+                        vec![node.id.clone()],
+                        None,
+                    );
                 }
             }
         }
     }
 
-    errors.sort();
-    warnings.sort();
-    ValidationReport { errors, warnings }
+    let errors = issues.messages(ValidationSeverity::Error);
+    let warnings = issues.messages(ValidationSeverity::Warning);
+    ValidationReport {
+        errors,
+        warnings,
+        issues: issues.issues,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        canonicalize_node_id_for_type, is_valid_node_type, is_valid_relation,
-        validate_bidirectional_similarity_edge,
+        ValidationIssueKind, ValidationSeverity, canonicalize_node_id_for_type, is_valid_node_type,
+        is_valid_relation, validate_bidirectional_similarity_edge, validate_graph,
     };
+    use crate::graph::{Edge, GraphFile, Node, NodeProperties};
+    use std::path::Path;
+
+    fn node(id: &str, node_type: &str) -> Node {
+        Node {
+            id: id.to_owned(),
+            r#type: node_type.to_owned(),
+            name: id.to_owned(),
+            properties: NodeProperties {
+                description: "described".to_owned(),
+                key_facts: vec!["fact".to_owned()],
+                provenance: "U".to_owned(),
+                ..NodeProperties::default()
+            },
+            source_files: vec!["DOC docs/note.md".to_owned()],
+        }
+    }
+
+    #[test]
+    fn validate_graph_exposes_structured_dangling_edge_issue() {
+        let mut graph = GraphFile::new("validation-issues");
+        graph.nodes.push(node("concept:alpha", "Concept"));
+        graph.edges.push(Edge {
+            source_id: "concept:alpha".to_owned(),
+            relation: "USES".to_owned(),
+            target_id: "concept:missing".to_owned(),
+            properties: Default::default(),
+        });
+
+        let report = validate_graph(&graph, Path::new("."), false, None);
+        let issue = report
+            .issues
+            .iter()
+            .find(|issue| issue.kind == ValidationIssueKind::MissingEdgeTarget)
+            .expect("dangling target issue");
+
+        assert_eq!(issue.severity, ValidationSeverity::Error);
+        assert_eq!(
+            issue.node_ids,
+            vec!["concept:alpha".to_owned(), "concept:missing".to_owned()]
+        );
+        assert_eq!(
+            issue.edge_key.as_deref(),
+            Some("concept:alpha|USES|concept:missing")
+        );
+    }
+
+    #[test]
+    fn validate_graph_classifies_missing_description_warning() {
+        let mut graph = GraphFile::new("validation-issues");
+        let mut alpha = node("concept:alpha", "Concept");
+        alpha.properties.description.clear();
+        graph.nodes.push(alpha);
+
+        let report = validate_graph(&graph, Path::new("."), false, None);
+        let issue = report
+            .issues
+            .iter()
+            .find(|issue| issue.kind == ValidationIssueKind::MissingDescription)
+            .expect("missing description issue");
+
+        assert_eq!(issue.severity, ValidationSeverity::Warning);
+        assert_eq!(issue.node_ids, vec!["concept:alpha".to_owned()]);
+    }
 
     #[test]
     fn canonicalize_node_id_allows_custom_type_marker() {

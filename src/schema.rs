@@ -245,6 +245,35 @@ impl GraphSchema {
 
         violations
     }
+
+    /// Validate every node, edge and uniqueness constraint of a graph.
+    pub fn validate_graph(&self, graph: &crate::graph::GraphFile) -> Vec<SchemaViolation> {
+        let mut violations = Vec::new();
+        for node in &graph.nodes {
+            violations.extend(self.validate_node_add(node));
+        }
+        let node_type_map: std::collections::HashMap<&str, &str> = graph
+            .nodes
+            .iter()
+            .map(|node| (node.id.as_str(), node.r#type.as_str()))
+            .collect();
+        for edge in &graph.edges {
+            if let (Some(source_type), Some(target_type)) = (
+                node_type_map.get(edge.source_id.as_str()),
+                node_type_map.get(edge.target_id.as_str()),
+            ) {
+                violations.extend(self.validate_edge_add(
+                    &edge.source_id,
+                    source_type,
+                    &edge.relation,
+                    &edge.target_id,
+                    target_type,
+                ));
+            }
+        }
+        violations.extend(self.validate_uniqueness(&graph.nodes));
+        violations
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

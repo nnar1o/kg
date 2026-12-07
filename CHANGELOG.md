@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
+
+### Fixed
+- persist node `valid_from`/`valid_to` in the `.kg` format so temporal queries and review see declared node validity after JSON migration
+
 ## [0.3.0] - 2026-08-05
 
 ### Added

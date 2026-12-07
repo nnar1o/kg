@@ -72,7 +72,12 @@ Validate quality:
 kg graph fridge check
 kg graph fridge quality missing-facts
 kg graph fridge quality missing-descriptions
+kg graph fridge quality review --as-of 2026-05-01T00:00:00Z --limit 20
 ```
+
+`quality review` is read-only and reproducible: review, apply one explicit
+fix with a normal command, then review again with the same `--as-of` to
+confirm only the targeted finding disappeared.
 
 ## 4) Useful day-1 commands
 
