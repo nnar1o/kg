@@ -7,6 +7,11 @@ BINARIES="kg kg-mcp kg-tui"
 
 install_dir="${KG_INSTALL_DIR:-$HOME/.local/bin}"
 
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
 detect_target() {
     os="$(uname -s)"
     arch="$(uname -m)"
@@ -27,20 +32,44 @@ detect_target() {
     esac
 }
 
+sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        fail "no sha256sum or shasum found; cannot verify downloads"
+    fi
+}
+
 target="$(detect_target)" || {
-    echo "No prebuilt binaries for $(uname -s)/$(uname -m)." >&2
-    exit 1
+    fail "no prebuilt binaries for $(uname -s)/$(uname -m); supported: Linux x86_64, macOS x86_64, macOS arm64"
 }
 
 echo "Installing kg ($target) to $install_dir..."
 
 mkdir -p "$install_dir"
 
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "$tmp_dir"' EXIT INT TERM
+
+release_url="https://github.com/$OWNER/$REPO/releases/latest/download"
+curl -fsSL "$release_url/checksums.txt" -o "$tmp_dir/checksums.txt" ||
+    fail "could not download checksums.txt; refusing to install unverified binaries"
+
 for bin in $BINARIES; do
     asset="$bin-$target"
-    url="https://github.com/$OWNER/$REPO/releases/latest/download/$asset"
+    url="$release_url/$asset"
     echo "Downloading $bin..."
-    curl -fsSL "$url" -o "$install_dir/$bin"
+    curl -fsSL "$url" -o "$tmp_dir/$asset" || fail "could not download $asset"
+
+    expected="$(awk -v asset="$asset" '$2 == asset {print $1}' "$tmp_dir/checksums.txt")"
+    [ -n "$expected" ] || fail "checksum for $asset not found"
+
+    actual="$(sha256_file "$tmp_dir/$asset")"
+    [ "$actual" = "$expected" ] || fail "checksum mismatch for $asset"
+
+    mv "$tmp_dir/$asset" "$install_dir/$bin"
     chmod +x "$install_dir/$bin"
 done
 

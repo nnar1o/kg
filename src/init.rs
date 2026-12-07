@@ -47,12 +47,13 @@ fn render_mcp(client: Option<&str>) -> String {
         "",
         "Recommended usage in LLM prompts:",
         "- Prefer the single `kg` tool for multi-command scripts.",
-        "- Include feedback lines before new searches when possible.",
+        "- Select the graph explicitly with the top-level `graph` argument or a `use <graph>` line.",
         "",
         "Example script:",
-        "  uid=ab12cd YES; fridge node find \"smart fridge\"; fridge node get concept:refrigerator",
+        "  use fridge; find \"smart fridge\"; get concept:refrigerator",
         "",
-        "If your client supports multiple tools, you can also call node/edge tools directly.",
+        "The MCP surface has exactly three tools: `kg`, `kg_help`, and `kg_schema`.",
+        "Use `kg_help` for command syntax and `kg_schema` for node types and relations.",
         "",
     ]
     .iter()

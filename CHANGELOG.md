@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- offline end-to-end agent acceptance suite (`tests/agent_workflows.rs`) driving real CLI and stdio MCP processes in isolated workspaces
+- deterministic golden retrieval quality gate (`tests/release_gate.rs`) that fails on missing, empty or unexpected fixtures
+- release verification runbook with backup, migration, checksum and rollback steps
+
+### Changed
+- CI now runs tests on Linux, macOS and Windows, strict Clippy, formatting, benchmark compilation and a representative benchmark with evidence upload
+- stale writer locks are recovered after `KG_GRAPH_LOCK_STALE_MS` (default 30 minutes)
+- installer verifies release checksums before installing binaries
+
+### Fixed
+- `kg init --target mcp` now documents the actual three-tool MCP surface and explicit graph scoping
+
 ## [0.3.0] - 2026-08-05
 
 ### Added

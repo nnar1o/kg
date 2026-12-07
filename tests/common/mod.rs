@@ -57,3 +57,5 @@ pub fn exec_ok(args: &[&str], cwd: &Path) -> String {
     );
     String::from_utf8_lossy(&output.stdout).to_string()
 }
+
+pub mod mcp;

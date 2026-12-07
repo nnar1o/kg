@@ -1,0 +1,89 @@
+{
+  "metadata": {
+    "name": "legacy_fridge",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Legacy fixture with retired feedback metadata and generated records",
+    "node_count": 4,
+    "edge_count": 1
+  },
+  "nodes": [
+    {
+      "id": "concept:refrigerator",
+      "type": "concept",
+      "name": "Legacy Refrigerator",
+      "properties": {
+        "description": "Preserved knowledge",
+        "domain_area": "appliance",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": ["keeps food cold"],
+        "alias": ["old fridge"],
+        "feedback_score": 2.5,
+        "feedback_count": 3,
+        "feedback_last_ts_ms": 1234567890
+      },
+      "source_files": ["docs/legacy.md"]
+    },
+    {
+      "id": "process:cooling",
+      "type": "process",
+      "name": "Legacy Cooling",
+      "properties": {
+        "description": "Cools the fridge",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.6,
+        "scan": true,
+        "scan_ignore_unknown": true
+      },
+      "source_files": ["docs/legacy.md"]
+    },
+    {
+      "id": "^:graph_info",
+      "type": "GraphInfo",
+      "name": "Graph Info",
+      "properties": {
+        "key_facts": ["schema_version=1", "graph_uuid=legacy-fixture-uuid"]
+      },
+      "source_files": []
+    },
+    {
+      "id": "x:generated_record",
+      "type": "verylegacy",
+      "name": "Generated Legacy Record",
+      "properties": {
+        "description": "Generated record kept for compatibility",
+        "provenance": "G",
+        "created_at": "2025-01-01T00:00:00Z"
+      },
+      "source_files": []
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "stored_in",
+      "target_id": "process:cooling",
+      "properties": {
+        "detail": "legacy relation",
+        "feedback_score": 1.0,
+        "feedback_count": 1,
+        "feedback_last_ts_ms": 123
+      }
+    }
+  ],
+  "notes": [
+    {
+      "id": "note:legacy",
+      "node_id": "concept:refrigerator",
+      "body": "Legacy note preserved across migration",
+      "tags": ["legacy"],
+      "author": "tester",
+      "created_at": "2025-01-01T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,713 @@
+//! Offline acceptance tests for complete agent workflows.
+//!
+//! Every scenario starts a real `kg` CLI process or a real `kg-mcp` child over
+//! stdio in an isolated temporary workspace. No test calls internal graph
+//! functions to perform the workflow under test, reads the real user home, or
+//! uses a network service or live model.
+
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::{Duration, SystemTime};
+
+use common::mcp::{
+    McpClient, create_graph, run_kg, run_kg_text, run_kg_text_with_graph, run_kg_with_graph, setup,
+    setup_with_env,
+};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const LEGACY_FIXTURE: &str = "legacy-fridge.json";
+const QUALITY_FIXTURE: &str = "quality-graph.json";
+const GOLDEN_FIXTURE: &str = "golden.json";
+
+fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("agent-workflows")
+        .join(name)
+}
+
+fn graph_file(cwd: &Path, name: &str, ext: &str) -> PathBuf {
+    cwd.join(".kg").join("graphs").join(format!("{name}.{ext}"))
+}
+
+fn copy_fixture(cwd: &Path, graph: &str, name: &str) {
+    let graphs = cwd.join(".kg").join("graphs");
+    fs::create_dir_all(&graphs).expect("create graph root");
+    fs::copy(fixture_path(name), graphs.join(format!("{graph}.json"))).expect("copy fixture graph");
+}
+
+fn run_cli(cwd: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kg"));
+    command
+        .current_dir(cwd)
+        .env("HOME", cwd)
+        .env("USERPROFILE", cwd);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command.args(args).output().expect("run kg")
+}
+
+fn run_cli_ok(cwd: &Path, args: &[&str]) -> String {
+    let output = run_cli(cwd, args, &[]);
+    assert!(
+        output.status.success(),
+        "kg {:?} failed:\nstdout:\n{}\nstderr:\n{}",
+        args,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
+fn json_text(response: &Value) -> Value {
+    if let Some(stdout) = McpClient::structured_content(response)
+        .and_then(|content| content["steps"].as_array())
+        .and_then(|steps| steps.last())
+        .and_then(|step| step["stdout"].as_str())
+    {
+        if let Ok(value) = serde_json::from_str(stdout) {
+            return value;
+        }
+    }
+    let text = McpClient::tool_text(response);
+    let start = text.find(['{', '[']);
+    let end = text.rfind(['}', ']']);
+    if let (Some(start), Some(end)) = (start, end) {
+        if start < end {
+            if let Ok(value) = serde_json::from_str(&text[start..=end]) {
+                return value;
+            }
+        }
+    }
+    panic!("tool response is not JSON:\n{text}\nraw: {response}")
+}
+
+fn bytes(path: &Path) -> Vec<u8> {
+    fs::read(path).expect("read file bytes")
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 1: bootstrap, CRUD, query, validation and reopen
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_bootstrap_populate_query_validate_and_reopen() {
+    let (dir, mut client) = setup();
+
+    let tools = client.list_tools();
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .expect("tools array")
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("tool name"))
+        .collect();
+    assert_eq!(names.len(), 3);
+    for expected in ["kg", "kg_help", "kg_schema"] {
+        assert!(names.contains(&expected), "missing tool {expected}");
+    }
+
+    let schema = run_kg_text(&mut client, "help schema");
+    assert!(schema.contains("Concept"));
+    let help = client.call_tool("kg_help", json!({ "domain": "all" }));
+    assert!(!McpClient::tool_is_error(&help));
+    assert!(McpClient::tool_text(&help).contains("find"));
+
+    create_graph(&mut client, "memory");
+    let populate = run_kg_with_graph(
+        &mut client,
+        "memory",
+        r#"add concept:refrigerator --name "Refrigerator" --desc "Keeps food cold" --fact "Runs on 230V" --source "DOC docs/fridge.md" --provenance U --confidence 0.9 --importance 0.8
+add feature:door --name "Main Door" --desc "Provides access" --source "DOC docs/fridge.md" --provenance U --confidence 0.9 --importance 0.6
+connect concept:refrigerator HAS feature:door
+modify concept:refrigerator --fact "Door seal tested""#,
+    );
+    assert!(
+        !McpClient::tool_is_error(&populate),
+        "populate script failed: {}",
+        McpClient::tool_text(&populate)
+    );
+
+    let note = run_kg(
+        &mut client,
+        r#"kg memory note add concept:refrigerator --text "Reviewed by acceptance workflow" --author tester --created-at "2026-01-02T00:00:00Z""#,
+    );
+    assert!(
+        !McpClient::tool_is_error(&note),
+        "note add failed: {}",
+        McpClient::tool_text(&note)
+    );
+
+    let get = run_kg_text(&mut client, "kg memory node get concept:refrigerator");
+    assert!(get.contains("Refrigerator"), "{get}");
+    assert!(get.contains("Keeps food cold"), "{get}");
+    assert!(get.contains("Runs on 230V"), "{get}");
+    assert!(get.contains("Door seal tested"), "{get}");
+    assert!(get.contains("HAS") && get.contains("feature:door"), "{get}");
+
+    let find = run_kg_text_with_graph(&mut client, "memory", "find refrigerator");
+    assert!(find.contains("concept:refrigerator"), "{find}");
+
+    let notes = run_kg_text(
+        &mut client,
+        "kg memory note list --node concept:refrigerator",
+    );
+    assert!(notes.contains("Reviewed by acceptance workflow"), "{notes}");
+
+    let kql = run_kg(&mut client, r#"kg memory kql "node type=Feature" --json"#);
+    assert!(!McpClient::tool_is_error(&kql));
+    let kql_json = json_text(&kql);
+    assert_eq!(kql_json["total"], 1);
+    assert_eq!(kql_json["nodes"][0]["id"], "feature:door");
+
+    let check = run_kg_text(&mut client, "kg memory check --errors-only");
+    assert!(check.contains("= check"), "{check}");
+    assert!(
+        !check.contains("concept:refrigerator"),
+        "unexpected node error: {check}"
+    );
+
+    // Reopen through an export/import round trip and compare semantic content.
+    let cwd = dir.path();
+    let export = cwd.join("memory-export.json");
+    let export_script = format!(
+        "kg memory export-json -o {}",
+        export.to_str().expect("utf8 path")
+    );
+    let response = run_kg(&mut client, &export_script);
+    assert!(
+        !McpClient::tool_is_error(&response),
+        "export failed: {}",
+        McpClient::tool_text(&response)
+    );
+    assert!(export.is_file());
+
+    create_graph(&mut client, "memory_copy");
+    let import_script = format!(
+        "kg memory_copy import-json --input {}",
+        export.to_str().expect("utf8 path")
+    );
+    let response = run_kg(&mut client, &import_script);
+    assert!(
+        !McpClient::tool_is_error(&response),
+        "import failed: {}",
+        McpClient::tool_text(&response)
+    );
+    let copied = run_kg_text(&mut client, "kg memory_copy node get concept:refrigerator");
+    assert!(copied.contains("Keeps food cold"), "{copied}");
+    assert!(copied.contains("Door seal tested"), "{copied}");
+    assert!(
+        copied.contains("HAS") && copied.contains("feature:door"),
+        "{copied}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 2: graph isolation and explicit scope overrides
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_graph_scope_never_leaks_between_graphs() {
+    let (dir, mut client) = setup();
+    for graph in ["alpha", "beta"] {
+        create_graph(&mut client, graph);
+    }
+
+    let add_alpha = run_kg_with_graph(
+        &mut client,
+        "alpha",
+        r#"add concept:alpha_node --name "Alpha Node" --desc "alpha only" --source "DOC alpha.md""#,
+    );
+    assert!(!McpClient::tool_is_error(&add_alpha));
+    let add_beta = run_kg_with_graph(
+        &mut client,
+        "beta",
+        r#"add concept:beta_node --name "Beta Node" --desc "beta only" --source "DOC beta.md""#,
+    );
+    assert!(!McpClient::tool_is_error(&add_beta));
+
+    let alpha = run_kg_with_graph(&mut client, "alpha", "find alpha_node");
+    assert!(McpClient::tool_text(&alpha).contains("concept:alpha_node"));
+    let beta = run_kg_with_graph(&mut client, "beta", "find beta_node");
+    assert!(McpClient::tool_text(&beta).contains("concept:beta_node"));
+
+    let leak = run_kg_with_graph(&mut client, "beta", "find alpha_node");
+    assert!(!McpClient::tool_is_error(&leak));
+    assert!(
+        !McpClient::tool_text(&leak).contains("concept:alpha_node"),
+        "beta saw alpha node: {}",
+        McpClient::tool_text(&leak)
+    );
+
+    // `use` overrides the top-level graph for the rest of that script only.
+    let override_response =
+        run_kg_with_graph(&mut client, "beta", "use alpha; get concept:alpha_node");
+    assert!(!McpClient::tool_is_error(&override_response));
+    assert!(McpClient::tool_text(&override_response).contains("Alpha Node"));
+
+    let after_override = run_kg_with_graph(&mut client, "beta", "find alpha_node");
+    assert!(
+        !McpClient::tool_text(&after_override).contains("concept:alpha_node"),
+        "scope leaked into a later call: {}",
+        McpClient::tool_text(&after_override)
+    );
+
+    // A failed operation must not change either graph.
+    let alpha_path = graph_file(dir.path(), "alpha", "kg");
+    let beta_path = graph_file(dir.path(), "beta", "kg");
+    let alpha_before = bytes(&alpha_path);
+    let beta_before = bytes(&beta_path);
+    let bad = run_kg_with_graph(
+        &mut client,
+        "beta",
+        r#"add concept:bad --name "Bad" --importance 9"#,
+    );
+    assert!(McpClient::tool_is_error(&bad));
+    assert_eq!(bytes(&alpha_path), alpha_before);
+    assert_eq!(bytes(&beta_path), beta_before);
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 3: mixed success/failure in best_effort and strict modes
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_strict_and_best_effort_report_partial_commits() {
+    let (_dir, mut client) = setup();
+    create_graph(&mut client, "modes");
+
+    let best_effort = run_kg_with_graph(
+        &mut client,
+        "modes",
+        r#"add concept:first --name "First" --desc "committed before failure" --source "DOC modes.md"
+add concept:bad --name "Bad Importance" --importance 9"#,
+    );
+    assert!(McpClient::tool_is_error(&best_effort));
+    let structured = McpClient::structured_content(&best_effort).expect("structured steps");
+    let steps = structured["steps"].as_array().expect("steps array");
+    assert!(
+        steps.iter().any(|step| step["ok"] == true),
+        "no committed step: {structured:?}"
+    );
+    assert!(
+        steps.iter().any(|step| step["ok"] == false),
+        "no failed step: {structured:?}"
+    );
+    assert!(
+        McpClient::tool_text(&best_effort).contains("importance"),
+        "failure detail missing: {}",
+        McpClient::tool_text(&best_effort)
+    );
+
+    let first = run_kg_with_graph(&mut client, "modes", "get concept:first");
+    assert!(McpClient::tool_text(&first).contains("First"));
+    let bad = run_kg_with_graph(&mut client, "modes", "get concept:bad");
+    assert!(McpClient::tool_is_error(&bad), "failed step committed");
+
+    let strict_missing = run_kg_with_graph(&mut client, "modes", "strict\nadd concept:strict_bad");
+    assert!(McpClient::tool_is_error(&strict_missing));
+    assert!(
+        McpClient::tool_text(&strict_missing).contains("provenance"),
+        "strict failure should mention the missing provenance: {}",
+        McpClient::tool_text(&strict_missing)
+    );
+    let strict_bad = run_kg_with_graph(&mut client, "modes", "get concept:strict_bad");
+    assert!(McpClient::tool_is_error(&strict_bad));
+
+    let strict_ok = run_kg_with_graph(
+        &mut client,
+        "modes",
+        r#"strict
+add concept:strict_ok --name "Strict OK" --desc "complete" --provenance U --confidence 0.9 --importance 0.7 --source "DOC modes.md""#,
+    );
+    assert!(
+        !McpClient::tool_is_error(&strict_ok),
+        "strict valid add failed: {}",
+        McpClient::tool_text(&strict_ok)
+    );
+    let strict_ok = run_kg_with_graph(&mut client, "modes", "get concept:strict_ok");
+    assert!(McpClient::tool_text(&strict_ok).contains("Strict OK"));
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 4: legacy read/edit/export/reload, fail-closed and recovery
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_legacy_data_survives_explicit_edit_and_reload() {
+    let (dir, mut client) = setup();
+    copy_fixture(dir.path(), "legacy_fridge", LEGACY_FIXTURE);
+
+    let original = run_kg_text(
+        &mut client,
+        "kg legacy_fridge node get concept:refrigerator",
+    );
+    assert!(original.contains("Legacy Refrigerator"), "{original}");
+    assert!(original.contains("Preserved knowledge"), "{original}");
+    assert!(original.contains("keeps food cold"), "{original}");
+    assert!(
+        !original.contains("feedback_score") && !original.contains("feedback_count"),
+        "retired metadata exposed: {original}"
+    );
+
+    let generated = run_kg_text(&mut client, "find Generated Legacy");
+    assert!(generated.contains("Generated Legacy"), "{generated}");
+    let notes = run_kg_text(
+        &mut client,
+        "kg legacy_fridge note list --node concept:refrigerator",
+    );
+    assert!(notes.contains("Legacy note preserved"), "{notes}");
+
+    let edit = run_kg_with_graph(
+        &mut client,
+        "legacy_fridge",
+        r#"modify concept:refrigerator --desc "Edited legacy knowledge""#,
+    );
+    assert!(!McpClient::tool_is_error(&edit));
+
+    let export = dir.path().join("legacy-export.json");
+    let response = run_kg(
+        &mut client,
+        &format!(
+            "kg legacy_fridge export-json -o {}",
+            export.to_str().expect("utf8 path")
+        ),
+    );
+    assert!(!McpClient::tool_is_error(&response));
+
+    create_graph(&mut client, "legacy_reloaded");
+    let response = run_kg(
+        &mut client,
+        &format!(
+            "kg legacy_reloaded import-json --input {}",
+            export.to_str().expect("utf8 path")
+        ),
+    );
+    assert!(
+        !McpClient::tool_is_error(&response),
+        "reload failed: {}",
+        McpClient::tool_text(&response)
+    );
+    let reloaded = run_kg_text(
+        &mut client,
+        "kg legacy_reloaded node get concept:refrigerator",
+    );
+    assert!(reloaded.contains("Edited legacy knowledge"), "{reloaded}");
+    assert!(reloaded.contains("keeps food cold"), "{reloaded}");
+    let notes = run_kg_text(
+        &mut client,
+        "kg legacy_reloaded note list --node concept:refrigerator",
+    );
+    assert!(notes.contains("Legacy note preserved"), "{notes}");
+    let generated = run_kg_text(&mut client, "kg legacy_reloaded find Generated Legacy");
+    assert!(generated.contains("Generated Legacy"), "{generated}");
+}
+
+#[test]
+fn workflow_invalid_schema_fails_closed_and_keeps_bytes() {
+    let dir = TempDir::new().expect("temp dir");
+    let cwd = dir.path();
+    let graph_dir = cwd.join(".kg").join("graphs");
+    fs::create_dir_all(&graph_dir).expect("graph dir");
+    let broken = graph_dir.join("broken.kg");
+    fs::write(&broken, "@ ^:graph_info\nN\n").expect("write broken graph");
+    let before = bytes(&broken);
+
+    let output = run_cli(
+        cwd,
+        &["graph", "broken", "stats"],
+        &[("KG_STRICT_FORMAT", "1")],
+    );
+    assert!(!output.status.success(), "invalid schema was accepted");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed to parse .kg graph"), "{stderr}");
+    assert_eq!(bytes(&broken), before, "failed read rewrote the graph");
+}
+
+#[test]
+fn workflow_recovers_stale_cache_and_crashed_writer_lock() {
+    // Stale cache: a newer graph file forces the index to be rebuilt.
+    let (dir, mut client) = setup();
+    create_graph(&mut client, "cache");
+    let response = run_kg_with_graph(
+        &mut client,
+        "cache",
+        r#"add concept:cached --name "Cached" --desc "cache fixture" --source "DOC cache.md""#,
+    );
+    assert!(!McpClient::tool_is_error(&response));
+    let get = run_kg_with_graph(&mut client, "cache", "get concept:cached");
+    assert!(!McpClient::tool_is_error(&get));
+
+    let cwd = dir.path();
+    let graph = graph_file(cwd, "cache", "kg");
+    let index = cwd.join(".kg").join("cache").join("cache.kgindex");
+    assert!(index.is_file(), "index was not created");
+    fs::write(&index, "corrupt 999\n").expect("corrupt index");
+    let file = fs::File::options()
+        .write(true)
+        .open(&graph)
+        .expect("open graph");
+    file.set_modified(SystemTime::now() + Duration::from_secs(5))
+        .expect("future mtime");
+    drop(file);
+
+    let get = run_kg_with_graph(&mut client, "cache", "get concept:cached");
+    assert!(!McpClient::tool_is_error(&get));
+    let rebuilt = fs::read_to_string(&index).expect("read rebuilt index");
+    assert!(rebuilt.contains("concept:cached "), "{rebuilt}");
+
+    // Crashed writer lock: an old lock file must not block the next write.
+    let (lock_dir, mut lock_client) = setup_with_env(&[
+        ("KG_GRAPH_LOCK_TIMEOUT_MS", "500"),
+        ("KG_GRAPH_LOCK_STALE_MS", "0"),
+    ]);
+    create_graph(&mut lock_client, "locked");
+    let lock_path = lock_dir
+        .path()
+        .join(".kg")
+        .join("cache")
+        .join("locked.kg.write.lock");
+    fs::create_dir_all(lock_path.parent().expect("lock parent")).expect("lock dir");
+    fs::write(&lock_path, "pid=999999 ts=0\n").expect("write stale lock");
+
+    let add = run_kg_with_graph(
+        &mut lock_client,
+        "locked",
+        r#"add concept:after_lock --name "After Lock" --desc "recovered" --source "DOC lock.md""#,
+    );
+    assert!(
+        !McpClient::tool_is_error(&add),
+        "stale lock blocked a write: {}",
+        McpClient::tool_text(&add)
+    );
+    assert!(!lock_path.exists(), "recovered lock file should be removed");
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 5: review, explicit edit, re-review and deterministic metrics
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_review_is_read_only_and_followed_by_explicit_edit() {
+    let (dir, mut client) = setup();
+    copy_fixture(dir.path(), "review", QUALITY_FIXTURE);
+    // Force the first migration so the primary graph bytes can be compared.
+    let warmup = run_kg_with_graph(&mut client, "review", "get concept:refrigerator");
+    assert!(!McpClient::tool_is_error(&warmup));
+    let graph = graph_file(dir.path(), "review", "kg");
+    let before = bytes(&graph);
+
+    let review = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"kg review quality missing-descriptions --json"#,
+    );
+    assert!(!McpClient::tool_is_error(&review));
+    let report = json_text(&review);
+    assert_eq!(report["total"], 2, "unexpected review: {report}");
+    assert_eq!(bytes(&graph), before, "review mutated the graph");
+
+    let facts = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"kg review quality missing-facts --json"#,
+    );
+    let report = json_text(&facts);
+    assert_eq!(report["total"], 2, "unexpected facts review: {report}");
+    assert_eq!(bytes(&graph), before, "review mutated the graph");
+
+    let edit = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"modify concept:freezer --desc "Stores frozen food" --fact "Reaches -18C""#,
+    );
+    assert!(!McpClient::tool_is_error(&edit));
+
+    let review = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"kg review quality missing-descriptions --json"#,
+    );
+    let report = json_text(&review);
+    assert_eq!(report["total"], 1, "unrelated findings changed: {report}");
+    assert_eq!(report["nodes"][0]["id"], "concept:ice_maker", "{report}");
+
+    let facts = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"kg review quality missing-facts --json"#,
+    );
+    let report = json_text(&facts);
+    assert_eq!(report["total"], 1, "unrelated findings changed: {report}");
+    assert_eq!(report["nodes"][0]["id"], "concept:ice_maker", "{report}");
+
+    let freezer = run_kg_with_graph(&mut client, "review", "get concept:freezer --full");
+    let text = McpClient::tool_text(&freezer);
+    assert!(text.contains("Stores frozen food"), "{text}");
+    assert!(text.contains("Reaches -18C"), "{text}");
+}
+
+#[test]
+fn workflow_golden_model_metrics_are_deterministic() {
+    let (dir, mut client) = setup();
+    copy_fixture(dir.path(), "review", QUALITY_FIXTURE);
+    let golden = fixture_path(GOLDEN_FIXTURE);
+    let script = format!(
+        "kg review baseline --mode fuzzy --find-limit 5 --golden {} --json",
+        golden.to_str().expect("utf8 path")
+    );
+
+    let first = run_kg_with_graph(&mut client, "review", &script);
+    assert!(
+        !McpClient::tool_is_error(&first),
+        "baseline failed: {}",
+        McpClient::tool_text(&first)
+    );
+    let first = json_text(&first);
+    let golden_first = first["golden"].clone();
+    assert_eq!(golden_first["cases"], 3, "{first}");
+    assert_eq!(golden_first["hits_any"], 3, "{first}");
+    assert_eq!(golden_first["top1_hits"], 3, "{first}");
+    assert_eq!(golden_first["hit_rate"], 1.0, "{first}");
+    assert_eq!(golden_first["top1_rate"], 1.0, "{first}");
+    assert_eq!(golden_first["mrr"], 1.0, "{first}");
+    assert_eq!(golden_first["ndcg_at_k"], 1.0, "{first}");
+
+    let second = run_kg_with_graph(&mut client, "review", &script);
+    let second = json_text(&second);
+    assert_eq!(
+        golden_first, second["golden"],
+        "metrics are not deterministic"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Scenario 6: installed CLI/MCP quickstart contract
+// ---------------------------------------------------------------------------
+
+#[test]
+fn workflow_cli_and_mcp_contract_matches_documented_quickstart() {
+    let dir = TempDir::new().expect("temp dir");
+    let cwd = dir.path();
+
+    let version = run_cli_ok(cwd, &["--version"]);
+    assert!(version.contains(env!("CARGO_PKG_VERSION")), "{version}");
+
+    let help = run_cli_ok(cwd, &["--help"]);
+    for command in ["init", "create", "list", "graph", "help"] {
+        assert!(
+            help.contains(command),
+            "top-level command missing: {command}"
+        );
+    }
+
+    let graph_help = run_cli_ok(cwd, &["graph", "--help"]);
+    for command in [
+        "node",
+        "edge",
+        "note",
+        "stats",
+        "check",
+        "audit",
+        "quality",
+        "kql",
+        "annotate",
+        "facts",
+        "export-json",
+        "import-json",
+        "baseline",
+    ] {
+        assert!(
+            graph_help.contains(command),
+            "graph command missing: {command}"
+        );
+    }
+
+    let init = run_cli_ok(cwd, &["init"]);
+    assert!(init.contains("create graph"), "{init}");
+    assert!(init.contains("validate"), "{init}");
+    let mcp_init = run_cli_ok(cwd, &["init", "--target", "mcp"]);
+    assert!(mcp_init.contains("kg-mcp"), "{mcp_init}");
+    assert!(
+        mcp_init.contains("kg_help") && mcp_init.contains("kg_schema"),
+        "{mcp_init}"
+    );
+    let doc_init = run_cli_ok(cwd, &["init", "--target", "doc"]);
+    assert!(doc_init.contains("docs/mcp.md"), "{doc_init}");
+
+    // Execute the documented CLI quickstart against the built binary.
+    run_cli_ok(cwd, &["create", "contract"]);
+    run_cli_ok(
+        cwd,
+        &[
+            "graph",
+            "contract",
+            "node",
+            "add",
+            "concept:sample",
+            "--type",
+            "Concept",
+            "--name",
+            "Sample",
+            "--description",
+            "quickstart sample",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.9",
+            "--importance",
+            "0.5",
+            "--created-at",
+            "2026-01-01T00:00:00Z",
+            "--source",
+            "DOC docs/sample.md",
+        ],
+    );
+    assert!(
+        run_cli_ok(cwd, &["graph", "contract", "node", "get", "concept:sample"]).contains("Sample")
+    );
+    assert!(run_cli_ok(cwd, &["graph", "contract", "stats"]).contains("= stats"));
+    run_cli_ok(cwd, &["graph", "contract", "check"]);
+    run_cli_ok(cwd, &["graph", "contract", "quality", "duplicates"]);
+    assert!(
+        run_cli_ok(cwd, &["graph", "contract", "kql", "node type=Concept"])
+            .contains("concept:sample")
+    );
+    run_cli_ok(
+        cwd,
+        &[
+            "graph",
+            "contract",
+            "export-json",
+            "-o",
+            cwd.join("contract.json").to_str().expect("utf8 path"),
+        ],
+    );
+
+    // MCP quickstart: exactly the documented three tools, schema and help.
+    let (_mcp_dir, mut client) = setup();
+    let tools = client.list_tools();
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names.len(), 3);
+    assert!(names.contains(&"kg") && names.contains(&"kg_help") && names.contains(&"kg_schema"));
+    let schema = client.call_tool("kg_schema", json!({}));
+    assert!(!McpClient::tool_is_error(&schema));
+    assert!(McpClient::tool_text(&schema).contains("HAS"));
+    for domain in ["node", "edge", "graph", "schema", "kql", "script", "all"] {
+        let help = client.call_tool("kg_help", json!({ "domain": domain }));
+        assert!(
+            !McpClient::tool_is_error(&help) && !McpClient::tool_text(&help).is_empty(),
+            "kg_help domain {domain} failed"
+        );
+    }
+}

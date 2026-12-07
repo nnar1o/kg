@@ -1,0 +1,5 @@
+[
+  { "query": "lodowka", "expected": ["concept:refrigerator"] },
+  { "query": "defrost", "expected": ["process:defrost"] },
+  { "query": "freezer", "expected": ["concept:freezer"] }
+]
