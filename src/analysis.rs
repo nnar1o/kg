@@ -40,50 +40,88 @@ pub fn edge_counts(graph: &GraphFile) -> HashMap<&str, usize> {
 // Renderers
 // ---------------------------------------------------------------------------
 
-pub fn render_stats(graph: &GraphFile, args: &StatsArgs) -> String {
+/// Typed statistics snapshot; rendering is a separate adapter.
+#[derive(Debug, Clone, Serialize)]
+pub struct StatsSnapshot {
+    pub nodes: usize,
+    pub edges: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_type: Option<BTreeMap<String, usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by_relation: Option<BTreeMap<String, usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sources: Option<usize>,
+}
+
+pub fn compute_stats(graph: &GraphFile, args: &StatsArgs) -> StatsSnapshot {
     let nodes = filtered_nodes(graph, &[], args.include_features);
     let node_ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
-    let mut lines = vec!["= stats".to_owned()];
-    lines.push(format!("nodes: {}", nodes.len()));
-    lines.push(format!("edges: {}", graph.edges.len()));
 
-    if args.by_type {
-        let mut by_type = BTreeMap::<String, usize>::new();
+    let by_type = args.by_type.then(|| {
+        let mut counts = BTreeMap::<String, usize>::new();
         for node in &nodes {
-            *by_type.entry(node.r#type.clone()).or_insert(0) += 1;
+            *counts.entry(node.r#type.clone()).or_insert(0) += 1;
         }
+        counts
+    });
+
+    let by_relation = args.by_relation.then(|| {
+        let mut counts = BTreeMap::<String, usize>::new();
+        for edge in &graph.edges {
+            if node_ids.contains(edge.source_id.as_str())
+                && node_ids.contains(edge.target_id.as_str())
+            {
+                *counts.entry(edge.relation.clone()).or_insert(0) += 1;
+            }
+        }
+        counts
+    });
+
+    let sources = args.show_sources.then(|| {
+        let mut sources = BTreeSet::new();
+        for node in &nodes {
+            for source in &node.source_files {
+                sources.insert(source.clone());
+            }
+        }
+        sources.len()
+    });
+    let node_count = nodes.len();
+
+    StatsSnapshot {
+        nodes: node_count,
+        edges: graph.edges.len(),
+        by_type,
+        by_relation,
+        sources,
+    }
+}
+
+pub fn render_stats_snapshot(snapshot: &StatsSnapshot) -> String {
+    let mut lines = vec!["= stats".to_owned()];
+    lines.push(format!("nodes: {}", snapshot.nodes));
+    lines.push(format!("edges: {}", snapshot.edges));
+    if let Some(by_type) = &snapshot.by_type {
         lines.push("types:".to_owned());
         for (node_type, count) in by_type {
             lines.push(format!("  - {node_type}: {count}"));
         }
     }
-
-    if args.by_relation {
-        let mut by_relation = BTreeMap::<String, usize>::new();
-        for edge in &graph.edges {
-            if node_ids.contains(edge.source_id.as_str())
-                && node_ids.contains(edge.target_id.as_str())
-            {
-                *by_relation.entry(edge.relation.clone()).or_insert(0) += 1;
-            }
-        }
+    if let Some(by_relation) = &snapshot.by_relation {
         lines.push("relations:".to_owned());
         for (relation, count) in by_relation {
             lines.push(format!("  - {relation}: {count}"));
         }
     }
-
-    if args.show_sources {
-        let mut sources = BTreeSet::new();
-        for node in nodes {
-            for source in &node.source_files {
-                sources.insert(source.clone());
-            }
-        }
-        lines.push(format!("sources: {}", sources.len()));
+    if let Some(sources) = snapshot.sources {
+        lines.push(format!("sources: {sources}"));
     }
-
     format!("{}\n", lines.join("\n"))
+}
+
+#[cfg(test)]
+pub fn render_stats(graph: &GraphFile, args: &StatsArgs) -> String {
+    render_stats_snapshot(&compute_stats(graph, args))
 }
 
 pub fn render_missing_descriptions(graph: &GraphFile, args: &MissingDescriptionsArgs) -> String {

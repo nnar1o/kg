@@ -3,10 +3,11 @@ use std::path::Path;
 use anyhow::Result;
 
 use crate::analysis::{
-    compute_quality_snapshot, render_duplicates, render_duplicates_json, render_edge_gaps,
-    render_edge_gaps_json, render_missing_descriptions, render_missing_descriptions_json,
-    render_missing_facts, render_missing_facts_json, render_stats,
+    compute_quality_snapshot, compute_stats, render_duplicates, render_duplicates_json,
+    render_edge_gaps, render_edge_gaps_json, render_missing_descriptions,
+    render_missing_descriptions_json, render_missing_facts, render_missing_facts_json,
 };
+use crate::app::contract::{ResultData, ValidationResult};
 use crate::cli::{
     AuditArgs, BaselineArgs, CheckArgs, KqlArgs, QualityCommand, ReviewArgs, StatsArgs,
 };
@@ -15,16 +16,28 @@ use crate::kql;
 use crate::review::{ReviewReport, review_graph};
 use crate::schema::GraphSchema;
 
-pub(crate) fn execute_stats(graph: &GraphFile, args: &StatsArgs) -> String {
-    render_stats(graph, args)
+pub(crate) fn execute_stats(graph: &GraphFile, args: &StatsArgs) -> ResultData {
+    ResultData::Stats(compute_stats(graph, args))
 }
 
-pub(crate) fn execute_check(graph: &GraphFile, cwd: &Path, args: &CheckArgs) -> String {
-    crate::render_check(graph, cwd, args)
+pub(crate) fn execute_check(graph: &GraphFile, cwd: &Path, args: &CheckArgs) -> ResultData {
+    ResultData::Validation(ValidationResult {
+        header: "check".to_owned(),
+        report: crate::validate::validate_graph(graph, cwd, args.deep, args.base_dir.as_deref()),
+        errors_only: args.errors_only,
+        warnings_only: args.warnings_only,
+        limit: args.limit,
+    })
 }
 
-pub(crate) fn execute_audit(graph: &GraphFile, cwd: &Path, args: &AuditArgs) -> String {
-    crate::render_audit(graph, cwd, args)
+pub(crate) fn execute_audit(graph: &GraphFile, cwd: &Path, args: &AuditArgs) -> ResultData {
+    ResultData::Validation(ValidationResult {
+        header: "audit".to_owned(),
+        report: crate::validate::validate_graph(graph, cwd, args.deep, args.base_dir.as_deref()),
+        errors_only: args.errors_only,
+        warnings_only: args.warnings_only,
+        limit: args.limit,
+    })
 }
 
 pub(crate) fn execute_quality(

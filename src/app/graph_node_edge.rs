@@ -2,10 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, anyhow, bail};
 use csv::ReaderBuilder;
 
 use crate::access_log;
+use crate::app::contract::{
+    AppError, AppResult, BatchCounts, CommitOutcome, FindResult, GetResult, MutationKind,
+    MutationResult, ResultData, TextResult,
+};
 use crate::cli::{
     AddEdgeArgs, AddEdgeBatchArgs, AddNodeArgs, EdgeCommand, ModifyNodeArgs, NodeCommand,
     RemoveEdgeArgs,
@@ -30,7 +33,7 @@ pub(crate) struct GraphCommandContext<'a> {
 pub(crate) fn execute_node(
     command: NodeCommand,
     context: GraphCommandContext<'_>,
-) -> Result<String> {
+) -> AppResult<ResultData> {
     match command {
         NodeCommand::Find {
             queries,
@@ -52,10 +55,10 @@ pub(crate) fn execute_node(
                         .map(|parent| parent.join(".kg.vectors.json"))
                         .unwrap_or_else(|| PathBuf::from(".kg.vectors.json"));
                     if !vector_path.exists() {
-                        anyhow::bail!(
+                        return Err(AppError::not_found(format!(
                             "vector store not found. Run: kg {} vectors import --input <file.jsonl>",
                             context.graph_name
-                        );
+                        )));
                     }
                     let vector_store = vectors::VectorStore::load(&vector_path)?;
                     let node_ids: Vec<_> = context
@@ -76,9 +79,11 @@ pub(crate) fn execute_node(
                     }
                     format!("{}\n", lines.join("\n"))
                 } else {
-                    anyhow::bail!("--vector-query required for --mode vector")
+                    return Err(AppError::invalid_argument(
+                        "--vector-query required for --mode vector",
+                    ));
                 };
-                return Ok(result);
+                return Ok(ResultData::Text(TextResult { text: result }));
             }
 
             // Load a current index once; a stale or missing cache falls back to
@@ -97,7 +102,9 @@ pub(crate) fn execute_node(
             };
             let tune_parsed = if let Some(raw) = tune.as_deref() {
                 Some(crate::output::FindTune::parse(raw).ok_or_else(|| {
-                    anyhow!("invalid --tune value, expected key=value pairs for bm25,fuzzy,vector")
+                    AppError::invalid_argument(
+                        "invalid --tune value, expected key=value pairs for bm25,fuzzy,vector",
+                    )
                 })?)
             } else {
                 None
@@ -120,18 +127,6 @@ pub(crate) fn execute_node(
                     )
                 })
                 .collect();
-            let result = if json {
-                crate::render_find_json(&evaluations, debug_score)
-            } else if full {
-                output::render_find_evaluations(context.graph_file, &evaluations, true, debug_score)
-            } else {
-                output::render_find_adaptive_evaluations(
-                    context.graph_file,
-                    &evaluations,
-                    output_size,
-                    debug_score,
-                )
-            };
             let duration_ms = timer.elapsed_ms();
 
             for evaluation in &evaluations {
@@ -156,7 +151,13 @@ pub(crate) fn execute_node(
                 }
             }
 
-            Ok(result)
+            Ok(ResultData::Find(FindResult::from_evaluations(
+                evaluations,
+                full,
+                output_size,
+                debug_score,
+                json,
+            )))
         }
 
         NodeCommand::Get {
@@ -176,14 +177,8 @@ pub(crate) fn execute_node(
             } else {
                 context.graph_file.node_by_id(&id)
             }
-            .ok_or_else(|| anyhow!("node not found: {id}"))?;
-            let result = if json {
-                crate::render_node_json(node)
-            } else if full {
-                output::render_node(context.graph_file, node, full)
-            } else {
-                output::render_node_adaptive(context.graph_file, node, output_size)
-            };
+            .ok_or_else(|| AppError::not_found(format!("node not found: {id}")))?;
+            let node = node.clone();
 
             let duration_ms = timer.elapsed_ms();
             let entry = access_log::AccessLogEntry::node_get(id.clone(), duration_ms);
@@ -194,7 +189,12 @@ pub(crate) fn execute_node(
                 eprintln!("warning: failed to log kg hit: {}", error);
             }
 
-            Ok(result)
+            Ok(ResultData::Get(Box::new(GetResult {
+                node,
+                full,
+                output_size,
+                json,
+            })))
         }
 
         NodeCommand::Add(AddNodeArgs {
@@ -256,14 +256,19 @@ pub(crate) fn execute_node(
                 .nodes
                 .last()
                 .map(|node| node.id.clone())
-                .ok_or_else(|| anyhow!("node not persisted after add"))?;
-            crate::append_event_after_commit(
+                .ok_or_else(|| AppError::internal("node not persisted after add"))?;
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "node.add",
                 Some(node_id.clone()),
                 context.graph_file,
-            );
-            Ok(format!("+ node {node_id}\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(
+                MutationResult::committed(MutationKind::NodeAdd, vec![node_id.clone()])
+                    .with_commit(CommitOutcome::with_warnings(warnings)),
+            ))
         }
 
         NodeCommand::Modify(ModifyNodeArgs {
@@ -310,14 +315,16 @@ pub(crate) fn execute_node(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "node.modify",
                 Some(id.clone()),
                 context.graph_file,
-            );
+            )
+            .into_iter()
+            .collect();
 
-            // Generate diff output
+            // Build the typed change detail while old and new state are known.
             let mut diff_lines = vec![format!("~ node {id}")];
 
             if let Some(old) = old_node
@@ -373,17 +380,24 @@ pub(crate) fn execute_node(
                 }
             }
 
-            Ok(format!("{}\n", diff_lines.join("\n")))
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::NodeModify,
+                changed_ids: vec![id],
+                removed_edges: 0,
+                details: diff_lines.into_iter().skip(1).collect(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: None,
+            }))
         }
 
         NodeCommand::Rename { from, to } => {
             let from = resolve_existing_node_id(context.graph_file, &from);
             let to = crate::validate::normalize_node_id(&to);
             if context.graph_file.node_by_id(&to).is_some() {
-                bail!("node already exists: {to}");
+                return Err(AppError::conflict(format!("node already exists: {to}")));
             }
             let Some(node) = context.graph_file.node_by_id_mut(&from) else {
-                bail!("node not found: {from}");
+                return Err(AppError::not_found(format!("node not found: {from}")));
             };
             node.id = to.clone();
             for edge in &mut context.graph_file.edges {
@@ -405,13 +419,22 @@ pub(crate) fn execute_node(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "node.rename",
                 Some(format!("{from} -> {to}")),
                 context.graph_file,
-            );
-            Ok(format!("~ node {from} -> {to}\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::NodeRename,
+                changed_ids: vec![from, to],
+                removed_edges: 0,
+                details: Vec::new(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: None,
+            }))
         }
 
         NodeCommand::Remove { id } => {
@@ -423,13 +446,22 @@ pub(crate) fn execute_node(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "node.remove",
                 Some(id.clone()),
                 context.graph_file,
-            );
-            Ok(format!("- node {id} ({removed_edges} edges removed)\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::NodeRemove,
+                changed_ids: vec![id],
+                removed_edges,
+                details: Vec::new(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: None,
+            }))
         }
     }
 }
@@ -437,7 +469,7 @@ pub(crate) fn execute_node(
 pub(crate) fn execute_edge(
     command: EdgeCommand,
     context: GraphCommandContext<'_>,
-) -> Result<String> {
+) -> AppResult<ResultData> {
     match command {
         EdgeCommand::Add(AddEdgeArgs {
             source_id,
@@ -469,13 +501,22 @@ pub(crate) fn execute_edge(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "edge.add",
                 Some(format!("{source_id} {relation} {target_id}")),
                 context.graph_file,
-            );
-            Ok(format!("+ edge {source_id} {relation} {target_id}\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::EdgeAdd,
+                changed_ids: vec![source_id, relation, target_id],
+                removed_edges: 0,
+                details: Vec::new(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: None,
+            }))
         }
         EdgeCommand::AddBatch(AddEdgeBatchArgs { file }) => {
             use std::fs::File;
@@ -531,24 +572,26 @@ pub(crate) fn execute_edge(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "edge.add-batch",
                 Some(format!("file={} added={}", file, added)),
                 context.graph_file,
-            );
-
-            let mut output = format!("+ edges: {added}\n");
-            if skipped > 0 {
-                output.push_str(&format!("~ skipped: {}\n", skipped));
-            }
-            if !errors.is_empty() {
-                output.push_str(&format!("! errors: {}\n", errors.len()));
-                for error in errors.iter().take(3) {
-                    output.push_str(&format!("  {}\n", error));
-                }
-            }
-            Ok(output)
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::EdgeAddBatch,
+                changed_ids: Vec::new(),
+                removed_edges: 0,
+                details: Vec::new(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: Some(BatchCounts {
+                    added,
+                    skipped,
+                    errors,
+                }),
+            }))
         }
         EdgeCommand::Remove(RemoveEdgeArgs {
             source_id,
@@ -564,13 +607,22 @@ pub(crate) fn execute_edge(
                 context.graph_file,
                 context.schema,
             )?;
-            crate::append_event_after_commit(
+            let warnings = crate::append_event_after_commit(
                 context.path,
                 "edge.remove",
                 Some(format!("{source_id} {relation} {target_id}")),
                 context.graph_file,
-            );
-            Ok(format!("- edge {source_id} {relation} {target_id}\n"))
+            )
+            .into_iter()
+            .collect();
+            Ok(ResultData::Mutation(MutationResult {
+                operation: MutationKind::EdgeRemove,
+                changed_ids: vec![source_id, relation, target_id],
+                removed_edges: 0,
+                details: Vec::new(),
+                commit: CommitOutcome::with_warnings(warnings),
+                batch: None,
+            }))
         }
     }
 }
@@ -586,6 +638,7 @@ fn resolve_existing_node_id(graph: &GraphFile, raw_id: &str) -> String {
 mod tests {
     use super::*;
     use crate::cli::FindMode as CliFindMode;
+    use anyhow::Result;
 
     struct FindOnlyStore;
 
@@ -656,7 +709,7 @@ mod tests {
         };
 
         crate::output::evaluation_counter::take();
-        let rendered = execute_node(
+        let data = execute_node(
             command,
             GraphCommandContext {
                 graph_name: "find-eval",
@@ -673,7 +726,12 @@ mod tests {
             2,
             "two queries must be evaluated exactly twice"
         );
-        rendered
+        let result = crate::app::contract::ApplicationResult::new(
+            crate::app::contract::CommandId::Find,
+            crate::app::contract::Scope::graph("find-eval"),
+            data,
+        );
+        crate::app::render::render_result(Some(&graph), &result)
     }
 
     #[test]

@@ -111,6 +111,67 @@ kg(graph: "fridge", script: "node find refrigerator --output-size 1200; node get
 
 The shell tool passes normal CLI flags through unchanged. For read/search flows it mirrors the CLI surface for `node find`, `node get`, and `kql`, including `--output-size`, `--limit`, `--mode`, and `--full`.
 
+#### Typed step results
+
+`structuredContent.steps` is the machine-readable view of the same results as
+the text content. Each step contains `index`, `command`, `status`
+(`ok`/`error`), `graph` when applicable, typed `data`, and `error` for a failed
+step. Mutation steps also carry `commit` (`{"status":"committed"}`, plus
+`warnings` when optional derived data such as the event log could not be
+written). Compatibility fields `cmd`, `kind`, `ok` and `stdout` remain.
+
+```json
+{
+  "steps": [
+    {
+      "index": 0,
+      "command": "find refrigerator",
+      "cmd": "find refrigerator",
+      "kind": "kg",
+      "status": "ok",
+      "ok": true,
+      "graph": "fridge",
+      "data": {
+        "kind": "find",
+        "queries": [
+          { "query": "refrigerator", "total": 2, "shown": 2,
+            "nodes": [{ "id": "concept:refrigerator", "score": 1020 }] }
+        ]
+      },
+      "stdout": "? refrigerator (2)\n..."
+    }
+  ]
+}
+```
+
+Stable error codes are `invalid_argument`, `graph_required`, `not_found`,
+`validation`, `conflict`, `io` and `internal`:
+
+```json
+{ "status": "error", "ok": false,
+  "error": { "code": "not_found", "message": "node not found: concept:missing" } }
+```
+
+CLI and MCP execute the same normalized command and result types. `find`,
+`get`, `stats`, validation and node/edge/note writes expose typed data; other
+commands keep their established text contract as the presentation of a typed
+`text` result. MCP never reconstructs IDs or scores by scraping text.
+
+#### Modes, scope and commits
+
+- `mode` applies to the script: `best_effort` (default) continues after a
+  failed step; `strict` stops at the first failed step. Both keep every
+  previously committed mutation and report the failed step as `error`;
+  neither rolls back the whole script.
+- The SCL `strict` directive is different: it disables field-inference
+  defaults for following SCL lines. It does not change script stop mode.
+- `graph` is the default scope. `use <graph>` changes it for later lines in
+  this script only. An explicit canonical prefix (`kg beta node ...`) applies
+  to that line only; it does not change the scope for later lines.
+- Scope never leaks between MCP requests. A new request with no `graph`,
+  `use` or explicit canonical prefix fails graph-scoped commands with
+  `graph_required` without mutating anything.
+
 ### `kg_help` — Dynamic documentation
 
 Returns detailed manual with examples for a given domain. Use this before unfamiliar operations.
