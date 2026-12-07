@@ -1,3 +1,34 @@
+# Release and rollback runbook
+
+The authoritative verification procedure lives in
+[`docs/release-verification.md`](docs/release-verification.md). Before creating a
+tag:
+
+1. Run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
+   `cargo test --all-targets`, `cargo bench --no-run` and the representative
+   quick benchmark.
+2. Confirm the quality gate and offline acceptance suite pass.
+3. Back up `~/.kg` and record the exact commands and commit SHA in the release
+   report.
+4. Bump the version and move the Unreleased changelog entry in a separate
+   commit; a tag never changes source.
+5. Create and push the tag only after CI is green for that commit.
+
+Artifacts are published only by the tagged `Release` workflow. It stages `kg`,
+`kg-mcp` and `kg-tui`, writes asset-relative SHA-256 checksums, and the installer
+refuses binaries whose checksum is missing or wrong. Supported targets are
+`x86_64-unknown-linux-gnu`, `x86_64-apple-darwin` and
+`aarch64-apple-darwin`; Windows is tested in CI but has no release artifact.
+
+Rollback: stop clients, restore the previous binary and the backed-up `~/.kg`,
+then remove only derived caches (`*.kgindex`, `*.kglog`) if they are suspect.
+Never delete the primary graph to recover a cache problem. The writer lock is
+OS-held and released when the writing process dies, so a lock file left behind
+by a killed writer does not block the next write. Invalid graph input fails
+closed under `KG_STRICT_FORMAT=1`.
+
+---
+
 # kg v0.3.0
 
 Feature release: makes MCP graph scope explicit, tightens canonical/SCL script handling, and preserves feedback workflows.

@@ -50,7 +50,7 @@ fn make_graph(name: &str, nodes: usize, edges_per_node: usize, notes_per_node: u
 
     for i in 0..nodes {
         let t = types[i % types.len()];
-        let id = format!("{}:{i}", t.to_lowercase());
+        let id = format!("{}:node{i}", t.to_lowercase());
         let name = format!("{t} {i}");
 
         let mut props = NodeProperties::default();
@@ -91,13 +91,13 @@ fn make_graph(name: &str, nodes: usize, edges_per_node: usize, notes_per_node: u
 
     for i in 0..nodes {
         let src_type = types[i % types.len()];
-        let src = format!("{}:{i}", src_type.to_lowercase());
+        let src = format!("{}:node{i}", src_type.to_lowercase());
         for e in 0..edges_per_node {
             let rel = relations[(i + e) % relations.len()];
             let offset = 1 + (e * 97) % nodes.max(1);
             let j = (i + offset) % nodes.max(1);
             let tgt_type = types[j % types.len()];
-            let tgt = format!("{}:{j}", tgt_type.to_lowercase());
+            let tgt = format!("{}:node{j}", tgt_type.to_lowercase());
             if src != tgt {
                 graph.edges.push(kg::Edge {
                     source_id: src.clone(),

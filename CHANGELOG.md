@@ -6,6 +6,9 @@
 - add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
 - expose a public embedding API for annotate and validation (`AnnotationCandidate`, `collect_annotations`, `render_annotated_text_with_graph`, `node_ref`, `validate_graph`, `ValidationReport`, `help_text`, `schema_text`)
 - add fixed golden retrieval fixtures with fixture metadata, separate no-match checks and false-positive reporting to `kg baseline`
+- offline end-to-end agent acceptance suite (`tests/agent_workflows.rs`) driving real CLI and stdio MCP processes in isolated workspaces
+- deterministic golden retrieval quality gate (`tests/release_gate.rs`) that fails on missing, empty or unexpected fixtures
+- release verification runbook with backup, migration, checksum and rollback steps
 
 ### Changed
 - render annotate matches as `text{{kg:<graph>|<node-ref>}}` typed markers instead of inline `[kg ... @...]` notes
@@ -18,6 +21,8 @@
 - malformed or unreadable custom schemas fail the write with the schema path instead of being ignored
 - the graph replace or redb transaction is the commit point: backup, search-index and event-log failures after it are reported as warnings, not failed writes
 - `GraphFile::load` no longer rewrites legacy graphs; conversion to the current format happens on the next write, under the writer lock
+- CI now runs tests on Linux, macOS and Windows, strict Clippy, formatting, benchmark compilation and a representative benchmark with evidence upload
+- installer verifies release checksums before installing binaries
 
 ### Fixed
 - persist node `valid_from`/`valid_to` in the `.kg` format so temporal queries and review see declared node validity after JSON migration
@@ -26,8 +31,8 @@
 - a redb sidecar-index failure could be reported as a failed mutation after the graph had already changed
 - stale, corrupt or older-format BM25 and `.kgindex` caches are now detected by format version and content fingerprint and are ignored instead of serving stale results
 - lazy `.json` to `.kg` migration writes a required backup first, runs under the target lock and never overwrites a concurrently created target
+- `kg init --target mcp` now documents the actual three-tool MCP surface and explicit graph scoping
 
-## [0.3.0] - 2026-08-05
 
 ### Added
 - add explicit top-level MCP `graph` scope for graph-scoped scripts

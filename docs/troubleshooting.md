@@ -215,6 +215,31 @@ Then validate input format against:
 - [`docs/import-csv.md`](import-csv.md)
 - [`docs/import-markdown.md`](import-markdown.md)
 
+## Release verification or installation fails
+
+Run the local release checks:
+
+```sh
+cargo test --test agent_workflows
+cargo test --test release_gate
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+```
+
+- If the quality gate fails, check that
+  `tests/fixtures/agent-workflows/golden.json` exists, has at least three
+  positive cases, and that expected IDs were not silently changed.
+- If an installer download fails the checksum check, do not run the binary;
+  download the release `checksums.txt` again and verify manually.
+- If a write reports a lock timeout, another process still holds the OS lock on
+  `.kg/cache/<graph>.<ext>.<hash>.write.lock`. Stop that writer; a lock file
+  left behind by a killed writer does not block anything and is reused as-is.
+- If a `.kg` file is rejected, re-run with `KG_STRICT_FORMAT=1` to force strict
+  parsing; the failed read does not rewrite the source file.
+
+The full release and rollback procedure is in
+[`docs/release-verification.md`](release-verification.md).
+
 ## Still stuck?
 
 Collect these outputs before reporting an issue:

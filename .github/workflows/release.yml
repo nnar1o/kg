@@ -62,7 +62,9 @@ jobs:
 
       - name: Create checksums
         run: |
-          sha256sum dist/* > checksums.txt
+          cd dist
+          sha256sum * > ../checksums.txt
+          cat ../checksums.txt
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -70,6 +72,18 @@ jobs:
           generate_release_notes: false
           body: |
             Release ${{ github.ref_name }}
+
+            Supported targets:
+            - x86_64-unknown-linux-gnu
+            - x86_64-apple-darwin
+            - aarch64-apple-darwin
+
+            Verify a downloaded binary with:
+            `sha256sum -c checksums.txt` (Linux) or `shasum -a 256 -c checksums.txt` (macOS).
+
+            Upgrade after backing up `~/.kg`: see RELEASE.md for backup,
+            migration, rollback and recovery steps. This release was produced
+            only by the tagged release workflow; CI never publishes artifacts.
           files: |
             dist/*
             checksums.txt

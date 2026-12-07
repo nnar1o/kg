@@ -315,12 +315,30 @@ kg graph payments export-html --output payments.html
 
 You can keep the generated HTML as a shareable visual snapshot of the current graph.
 
+## Verify a Build
+
+The repository ships offline acceptance tests that drive real `kg` and
+`kg-mcp` processes in temporary workspaces, plus a deterministic retrieval
+quality gate:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all-targets
+cargo bench --no-run
+```
+
+No test uses a live model, network service, or your real `~/.kg` graphs. See
+[`docs/release-verification.md`](docs/release-verification.md) for the release
+gate, checksum verification, backup/migration and rollback procedure.
+
 ## Documentation
 
 - [`docs/mcp.md`](docs/mcp.md) - MCP setup and tool reference
 - [`docs/ai-prompt-graph-from-docs.md`](docs/ai-prompt-graph-from-docs.md) - longer prompt for document ingestion
 - [`docs/build-graph-from-docs.md`](docs/build-graph-from-docs.md) - graph-building workflow from docs
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) - common issues
+- [`docs/release-verification.md`](docs/release-verification.md) - offline acceptance, quality gate and release runbook
 
 ## Contact
 

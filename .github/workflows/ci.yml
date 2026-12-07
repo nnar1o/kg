@@ -8,7 +8,15 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -28,8 +36,8 @@ jobs:
         with:
           components: clippy
 
-      - name: Run clippy
-        run: cargo clippy --all-targets
+      - name: Run strict clippy
+        run: cargo clippy --all-targets -- -D warnings
 
   fmt:
     runs-on: ubuntu-latest
@@ -52,11 +60,33 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Run benchmarks
-        run: cargo bench --no-run && cargo bench -- --output-format bencher | tee benchmark-results.txt
+      - name: Compile all benchmarks
+        run: cargo bench --no-run
 
-      - name: Upload benchmark results
+      - name: Record benchmark metadata
+        shell: bash
+        run: |
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "ref=$GITHUB_REF"
+            echo "rustc=$(rustc --version)"
+            echo "host=$(uname -a)"
+            echo "graph_nodes=${KG_BENCH_NODES:-20000}"
+            echo "edges_per_node=${KG_BENCH_EDGES_PER_NODE:-5}"
+            echo "notes_per_node=${KG_BENCH_NOTES_PER_NODE:-0}"
+            echo "seed=deterministic-fixed-input (no RNG)"
+            echo "command=cargo bench --bench large_graph -- --quick"
+          } > benchmark-metadata.txt
+          cat benchmark-metadata.txt
+
+      - name: Run representative benchmark
+        run: cargo bench --bench large_graph -- --quick 2>&1 | tee benchmark-results.txt
+
+      - name: Upload benchmark evidence
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-results
-          path: benchmark-results.txt
+          name: benchmark-evidence-${{ github.sha }}
+          path: |
+            benchmark-results.txt
+            benchmark-metadata.txt
+          retention-days: 30
