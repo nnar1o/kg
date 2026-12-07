@@ -11,6 +11,9 @@ use crate::index::Bm25Index;
 const REDB_GRAPH_TABLE: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("graph");
 const REDB_GRAPH_KEY: &str = "current";
 pub trait GraphStore {
+    /// Path a new graph would be written to, before it exists. Callers take
+    /// the writer lock on this path before creating it.
+    fn create_graph_path(&self, graph_name: &str) -> PathBuf;
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf>;
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf>;
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>>;
@@ -91,6 +94,17 @@ impl JsonGraphStore {
         if kg_path.exists() {
             return Ok(());
         }
+        // Lazy migration writes a graph file, so it must hold the same writer
+        // lock as every other mutation of the target.
+        let _lock = crate::graph_lock::acquire_for_graph(kg_path)?;
+        // Another process may have migrated while this one waited for the lock.
+        if kg_path.exists() {
+            return Ok(());
+        }
+        // The source graph is the only copy of the user's data: a migration
+        // cannot start unless a backup of it was written successfully.
+        write_required_migration_backup(json_path)?;
+
         if let Some(parent) = kg_path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create directory: {}", parent.display()))?;
@@ -110,21 +124,9 @@ impl JsonGraphStore {
             )
         })?;
         let report_path = kg_migration_report_path(kg_path);
-        if let Some(parent) = report_path.parent() {
-            fs::create_dir_all(parent).with_context(|| {
-                format!("failed to create cache directory: {}", parent.display())
-            })?;
+        if let Err(error) = write_migration_report(&report_path, json_path, kg_path, &report) {
+            eprintln!("warning: graph migrated but the migration report was not written: {error}");
         }
-        fs::write(
-            &report_path,
-            render_migration_report(json_path, kg_path, &report),
-        )
-        .with_context(|| {
-            format!(
-                "failed to write migration report: {}",
-                report_path.display()
-            )
-        })?;
         Ok(())
     }
 
@@ -166,6 +168,58 @@ fn kg_migration_report_path(kg_path: &Path) -> PathBuf {
         .and_then(|s| s.to_str())
         .unwrap_or("graph");
     crate::cache_paths::cache_root_for_graph(kg_path).join(format!("{stem}.migration.log"))
+}
+
+/// Copy the legacy source graph aside before a migration changes anything.
+/// The backup is required: if it cannot be written the migration is refused
+/// and the original graph stays untouched.
+fn write_required_migration_backup(json_path: &Path) -> Result<()> {
+    let cache_dir = crate::cache_paths::cache_root_for_graph(json_path);
+    fs::create_dir_all(&cache_dir)
+        .with_context(|| format!("failed to create cache directory: {}", cache_dir.display()))?;
+    let stem = json_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("graph");
+    let ext = json_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("json");
+    let backup_path = cache_dir.join(format!("{stem}.{ext}.pre-migration.bak"));
+    if backup_path.exists() {
+        return Ok(());
+    }
+    crate::fault::check(crate::fault::Seam::Backup)?;
+    fs::copy(json_path, &backup_path).with_context(|| {
+        format!(
+            "failed to back up source graph before migration: {} -> {}",
+            json_path.display(),
+            backup_path.display()
+        )
+    })?;
+    Ok(())
+}
+
+fn write_migration_report(
+    report_path: &Path,
+    json_path: &Path,
+    kg_path: &Path,
+    report: &MigrationReport,
+) -> Result<()> {
+    if let Some(parent) = report_path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create cache directory: {}", parent.display()))?;
+    }
+    fs::write(
+        report_path,
+        render_migration_report(json_path, kg_path, report),
+    )
+    .with_context(|| {
+        format!(
+            "failed to write migration report: {}",
+            report_path.display()
+        )
+    })
 }
 
 fn render_migration_report(json_path: &Path, kg_path: &Path, report: &MigrationReport) -> String {
@@ -380,10 +434,14 @@ impl RedbGraphStore {
 }
 
 impl GraphStore for JsonGraphStore {
+    fn create_graph_path(&self, graph_name: &str) -> PathBuf {
+        let ext = if self.force_legacy_json { "json" } else { "kg" };
+        self.graph_root.join(format!("{graph_name}.{ext}"))
+    }
+
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf> {
         std::fs::create_dir_all(&self.graph_root)?;
-        let ext = if self.force_legacy_json { "json" } else { "kg" };
-        let path = self.graph_root.join(format!("{graph_name}.{ext}"));
+        let path = self.create_graph_path(graph_name);
         let legacy_json_path = self.graph_root.join(format!("{graph_name}.json"));
         let native_kg_path = self.graph_root.join(format!("{graph_name}.kg"));
         if legacy_json_path.exists() || native_kg_path.exists() {
@@ -498,7 +556,21 @@ impl GraphStore for JsonGraphStore {
     }
 
     fn load_graph(&self, path: &Path) -> Result<GraphFile> {
-        let graph = GraphFile::load(path)?;
+        let (graph, needs_upgrade) = GraphFile::load_detecting_upgrade(path)?;
+        let graph = if needs_upgrade {
+            match GraphFile::upgrade_legacy_graph(path) {
+                Ok(()) => GraphFile::load_detecting_upgrade(path)?.0,
+                Err(error) => {
+                    eprintln!(
+                        "warning: legacy graph {} could not be upgraded in place: {error}",
+                        path.display()
+                    );
+                    graph
+                }
+            }
+        } else {
+            graph
+        };
         if let Err(error) = crate::kg_sidecar::ensure_kgindex_fresh(path) {
             eprintln!("warning: failed to refresh kgindex sidecar: {error}");
         }
@@ -515,9 +587,13 @@ impl GraphStore for JsonGraphStore {
 }
 
 impl GraphStore for RedbGraphStore {
+    fn create_graph_path(&self, graph_name: &str) -> PathBuf {
+        self.graph_root.join(format!("{graph_name}.db"))
+    }
+
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf> {
         std::fs::create_dir_all(&self.graph_root)?;
-        let path = self.graph_root.join(format!("{graph_name}.db"));
+        let path = self.create_graph_path(graph_name);
         if path.exists() {
             bail!("graph already exists: {}", path.display());
         }
@@ -638,33 +714,107 @@ impl GraphStore for RedbGraphStore {
                 .context("failed to open graph table")?;
             table.insert(REDB_GRAPH_KEY, raw.as_bytes())?;
         }
+        // Failure before the transaction commits leaves the previous graph in
+        // place; after the commit the mutation is durable and only derived
+        // artifacts may still fail.
+        crate::fault::check(crate::fault::Seam::PreCommit)?;
         write_txn.commit().context("failed to commit redb")?;
+        drop(db);
 
-        let index = Bm25Index::build(&snapshot);
-        let index_path = redb_index_path(path);
-        if let Some(parent) = index_path.parent() {
-            std::fs::create_dir_all(parent).with_context(|| {
-                format!("failed to create cache directory: {}", parent.display())
-            })?;
+        // The redb transaction above is the commit point. The BM25 sidecar is
+        // derived data: a failure to publish it must not report the committed
+        // mutation as failed, and the next read must not trust the stale index.
+        let fingerprint = crate::fingerprint::content_fingerprint(raw.as_bytes());
+        if let Err(error) = publish_bm25_index(path, &snapshot, &fingerprint) {
+            eprintln!(
+                "warning: graph {} committed but the search index was not updated: {error}",
+                path.display()
+            );
         }
-        index.save(&index_path)?;
 
         Ok(())
     }
 }
 
+fn publish_bm25_index(graph_path: &Path, graph: &GraphFile, fingerprint: &str) -> Result<()> {
+    crate::fault::check(crate::fault::Seam::IndexWrite)?;
+    let mut index = Bm25Index::build(graph);
+    index.source_fingerprint = fingerprint.to_owned();
+    let index_path = redb_index_path(graph_path);
+    publish_file_atomically(&index_path, |tmp| index.save(tmp))
+}
+
+/// Write a derived file through a same-directory temp path and rename it into
+/// place, so readers never observe a half-written cache.
+fn publish_file_atomically(dest: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create cache directory: {}", parent.display()))?;
+    }
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let file_name = dest
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "cache".to_owned());
+    let tmp = dest.with_file_name(format!(".{file_name}.tmp.{}.{unique}", std::process::id()));
+    let result = write(&tmp).and_then(|()| {
+        std::fs::rename(&tmp, dest).with_context(|| format!("failed to publish {}", dest.display()))
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+fn raw_graph_bytes(graph_path: &Path) -> Result<Vec<u8>> {
+    if graph_path.extension().and_then(|ext| ext.to_str()) == Some("db") {
+        let db = redb::Database::open(graph_path)
+            .with_context(|| format!("failed to open redb: {}", graph_path.display()))?;
+        let read_txn = db
+            .begin_read()
+            .context("failed to start redb read transaction")?;
+        let table = read_txn
+            .open_table(REDB_GRAPH_TABLE)
+            .context("missing graph table")?;
+        let raw = table
+            .get(REDB_GRAPH_KEY)
+            .context("failed to read graph entry")?
+            .ok_or_else(|| anyhow::anyhow!("graph entry missing"))?;
+        return Ok(raw.value().to_vec());
+    }
+    std::fs::read(graph_path)
+        .with_context(|| format!("failed to read graph: {}", graph_path.display()))
+}
+
 pub fn load_graph_index(graph_path: &Path) -> Result<Option<Bm25Index>> {
     let index_path = redb_index_path(graph_path);
-    let legacy_path = graph_path.with_extension("index.db");
-    let path = if index_path.exists() {
-        index_path
-    } else if legacy_path.exists() {
-        legacy_path
-    } else {
+    if !index_path.exists() {
         return Ok(None);
+    }
+    let fingerprint = match raw_graph_bytes(graph_path) {
+        Ok(bytes) => crate::fingerprint::content_fingerprint(&bytes),
+        Err(_) => return Ok(None),
     };
-    let index = Bm25Index::load(&path)?;
-    Ok(Some(index))
+    match Bm25Index::load_verified(&index_path, &fingerprint) {
+        Ok(Some(index)) => Ok(Some(index)),
+        Ok(None) => {
+            eprintln!(
+                "warning: ignoring stale search index {} (graph changed or index format changed)",
+                index_path.display()
+            );
+            Ok(None)
+        }
+        Err(error) => {
+            eprintln!(
+                "warning: ignoring unreadable search index {}: {error}",
+                index_path.display()
+            );
+            Ok(None)
+        }
+    }
 }
 
 fn redb_index_path(graph_path: &Path) -> PathBuf {

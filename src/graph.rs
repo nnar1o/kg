@@ -18,25 +18,125 @@ const GRAPH_SCHEMA_VERSION: u32 = 2;
 const GRAPH_SCHEMA_VERSION_FACT_PREFIX: &str = "schema_version=";
 const KG_TEXT_COMPRESSION_MIN_LEN: usize = 7;
 
-/// Write `data` to `dest` atomically:
-/// 1. Write to `dest.tmp`
-/// 2. If `dest` already exists, copy it to `dest.bak`
-/// 3. Rename `dest.tmp` -> `dest`
+/// Commit `data` to `dest` as the primary write.
+///
+/// 1. write a same-directory unique temp file and `fsync` it
+/// 2. preserve the previous file as a backup (optional artifact)
+/// 3. rename the temp file over `dest` — this is the commit point
+/// 4. `fsync` the containing directory
+///
+/// Failures before the rename leave the previous file untouched and are
+/// reported as errors. Everything after the rename is already committed and
+/// only ever produces warnings.
 fn atomic_write(dest: &Path, data: &str) -> Result<()> {
+    let dir = dest
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(dir)
+        .with_context(|| format!("failed to create directory: {}", dir.display()))?;
+
+    let tmp = unique_temp_path(dest);
+    let committed =
+        write_synced(&tmp, data.as_bytes()).and_then(|()| {
+            match crate::fault::injected(crate::fault::Seam::PreCommit) {
+                Some(error) => Err(error.context("before replacing the graph")),
+                None => {
+                    warn_on_backup_failure(dest);
+                    fs::rename(&tmp, dest)
+                        .with_context(|| format!("failed to rename tmp to {}", dest.display()))
+                }
+            }
+        });
+    if let Err(error) = committed {
+        let _ = fs::remove_file(&tmp);
+        return Err(error);
+    }
+
+    if let Err(error) = sync_directory_after_commit(dir) {
+        eprintln!(
+            "warning: graph {} committed but directory sync failed ({error}); durability is uncertain",
+            dest.display()
+        );
+    }
+    Ok(())
+}
+
+fn sync_directory_after_commit(dir: &Path) -> Result<()> {
+    if let Some(error) = crate::fault::injected(crate::fault::Seam::DirSync) {
+        return Err(error);
+    }
+    sync_directory(dir)
+}
+
+fn write_synced(path: &Path, data: &[u8]) -> Result<()> {
+    let mut file = fs::File::create(path)
+        .with_context(|| format!("failed to create tmp file: {}", path.display()))?;
+    file.write_all(data)
+        .with_context(|| format!("failed to write tmp file: {}", path.display()))?;
+    file.sync_all()
+        .with_context(|| format!("failed to sync tmp file: {}", path.display()))
+}
+
+fn warn_on_backup_failure(dest: &Path) {
+    match preserve_backup(dest) {
+        Ok(()) => {}
+        Err(error) => eprintln!(
+            "warning: graph {} committed but the previous backup could not be written: {error}",
+            dest.display()
+        ),
+    }
+}
+
+fn unique_temp_path(dest: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
     let unique = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let tmp = dest.with_extension(format!("tmp.{}.{}", std::process::id(), unique));
-    fs::write(&tmp, data).with_context(|| format!("failed to write tmp: {}", tmp.display()))?;
-    if dest.exists() {
-        let bak = backup_bak_path(dest)?;
-        if should_refresh_bak(&bak)? {
-            fs::copy(dest, &bak)
-                .with_context(|| format!("failed to create backup: {}", bak.display()))?;
-        }
+    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let name = dest
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "graph".to_owned());
+    let dir = dest.parent().unwrap_or_else(|| Path::new("."));
+    dir.join(format!(
+        ".{name}.tmp.{}.{unique}.{sequence}",
+        std::process::id()
+    ))
+}
+
+fn preserve_backup(dest: &Path) -> Result<()> {
+    if !dest.exists() {
+        return Ok(());
     }
-    fs::rename(&tmp, dest).with_context(|| format!("failed to rename tmp to {}", dest.display()))
+    crate::fault::check(crate::fault::Seam::Backup)?;
+    let bak = backup_bak_path(dest)?;
+    if !should_refresh_bak(&bak)? {
+        return Ok(());
+    }
+    let tmp = unique_temp_path(&bak);
+    fs::copy(dest, &tmp).with_context(|| format!("failed to create backup: {}", tmp.display()))?;
+    fs::rename(&tmp, &bak).with_context(|| format!("failed to rename tmp to {}", bak.display()))
+}
+
+#[cfg(unix)]
+fn sync_directory(dir: &Path) -> Result<()> {
+    let handle = fs::File::open(dir)
+        .with_context(|| format!("failed to open directory: {}", dir.display()))?;
+    handle
+        .sync_all()
+        .with_context(|| format!("failed to sync directory: {}", dir.display()))
+}
+
+#[cfg(not(unix))]
+fn sync_directory(_dir: &Path) -> Result<()> {
+    // Windows cannot fsync a directory handle through std; the file itself is
+    // synced before the rename, so document a weaker guarantee instead of
+    // failing a committed write.
+    Ok(())
 }
 
 const BACKUP_BAK_STALE_SECS: u64 = 5 * 60;
@@ -79,7 +179,7 @@ fn backup_graph_if_stale(path: &Path, data: &str) -> Result<()> {
     let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data.as_bytes())?;
     let encoded = encoder.finish()?;
-    fs::write(&tmp_path, encoded)
+    write_synced(&tmp_path, &encoded)
         .with_context(|| format!("failed to write tmp: {}", tmp_path.display()))?;
     fs::rename(&tmp_path, &backup_path)
         .with_context(|| format!("failed to rename tmp to {}", backup_path.display()))?;
@@ -1857,6 +1957,14 @@ impl GraphFile {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
+        Ok(Self::load_detecting_upgrade(path)?.0)
+    }
+
+    /// Load a graph and report whether it is still in an older on-disk shape
+    /// (missing graph-info node or older schema version). The returned graph is
+    /// always normalized in memory; `needs_upgrade` only says whether the bytes
+    /// on disk are still legacy.
+    pub(crate) fn load_detecting_upgrade(path: &Path) -> Result<(Self, bool)> {
         let raw = fs::read_to_string(path)
             .with_context(|| format!("failed to read graph: {}", path.display()))?;
         let ext = path
@@ -1903,12 +2011,13 @@ impl GraphFile {
         let schema_version_before = graph_schema_version(&graph);
         normalize_graph_ids(&mut graph);
         let created_graph_info = ensure_graph_info_node(&mut graph);
+        let needs_upgrade = created_graph_info || schema_version_before < GRAPH_SCHEMA_VERSION;
         graph.metadata.schema_version = GRAPH_SCHEMA_VERSION;
         graph.refresh_counts();
-        if created_graph_info || schema_version_before < GRAPH_SCHEMA_VERSION {
-            graph.save(path)?;
-        }
-        Ok(graph)
+        // Ordinary current-format reads never rewrite the graph. Only a legacy
+        // shape is upgraded, and the caller does that explicitly through
+        // `upgrade_legacy_graph` while holding the writer lock.
+        Ok((graph, needs_upgrade))
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -1943,7 +2052,33 @@ impl GraphFile {
             serde_json::to_string_pretty(&graph).context("failed to serialize graph")?
         };
         atomic_write(path, &raw)?;
-        backup_graph_if_stale(path, &raw)
+        // The graph is committed from here on; backups are optional artifacts
+        // and may not turn a successful write into a reported failure.
+        if let Some(error) = crate::fault::injected(crate::fault::Seam::PostCommit) {
+            eprintln!(
+                "warning: graph {} committed but a post-commit artifact failed: {error}",
+                path.display()
+            );
+        } else if let Err(error) = backup_graph_if_stale(path, &raw) {
+            eprintln!(
+                "warning: graph {} committed but the rotating backup failed: {error}",
+                path.display()
+            );
+        }
+        Ok(())
+    }
+
+    /// Upgrade a legacy on-disk graph to the current format while holding the
+    /// writer lock. The state is rechecked after the lock is acquired, so a
+    /// concurrent upgrade is not repeated and no other writer's change is
+    /// overwritten.
+    pub(crate) fn upgrade_legacy_graph(path: &Path) -> Result<()> {
+        let _lock = crate::graph_lock::acquire_for_graph(path)?;
+        let (graph, needs_upgrade) = Self::load_detecting_upgrade(path)?;
+        if needs_upgrade {
+            graph.save(path)?;
+        }
+        Ok(())
     }
 
     pub fn refresh_counts(&mut self) {
@@ -2259,23 +2394,19 @@ mod tests {
     }
 
     #[test]
-    fn load_kg_auto_migrates_legacy_id_prefixes() {
+    fn load_kg_normalizes_legacy_ids_without_rewriting_file() {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("legacy-ids.kg");
-        std::fs::write(
-            &path,
-            "@ K:concept:x\nN X\nD Desc\nV 0.5\nP U\nS docs/a.md\n> R datastore:y\n",
-        )
-        .expect("write kg");
+        let raw = "@ K:concept:x\nN X\nD Desc\nV 0.5\nP U\nS docs/a.md\n> R datastore:y\n";
+        std::fs::write(&path, raw).expect("write kg");
 
         let loaded = GraphFile::load(&path).expect("load kg");
         assert_eq!(loaded.metadata.schema_version, GRAPH_SCHEMA_VERSION);
         assert!(loaded.node_by_id("concept:x").is_some());
+        assert_eq!(loaded.edges[0].target_id, "datastore:y");
 
-        let persisted = std::fs::read_to_string(&path).expect("read migrated kg");
-        assert!(persisted.contains("@ K:x"));
-        assert!(persisted.contains("> R D:y"));
-        assert!(persisted.contains(&format!("schema_version={GRAPH_SCHEMA_VERSION}")));
+        let persisted = std::fs::read_to_string(&path).expect("read kg");
+        assert_eq!(persisted, raw, "a read must not rewrite the graph file");
     }
 
     #[test]
@@ -2651,7 +2782,6 @@ mod tests {
         let path = dir.path().join("meta.kg");
         let raw = "@ K:concept:x\nN X\nD Desc\nV 0.5\nP U\nS docs/a.md\n";
         std::fs::write(&path, raw).expect("write kg");
-
         let loaded = GraphFile::load(&path).expect("load kg");
         let info = loaded
             .node_by_id(GRAPH_INFO_NODE_ID)
@@ -2664,9 +2794,7 @@ mod tests {
                 .any(|fact| fact.starts_with(GRAPH_UUID_FACT_PREFIX))
         );
 
-        let persisted = std::fs::read_to_string(&path).expect("read persisted kg");
-        assert!(persisted.contains("graph_info"));
-        assert!(persisted.contains("graph_uuid="));
-        assert!(persisted.contains("schema_version="));
+        let persisted = std::fs::read_to_string(&path).expect("read kg");
+        assert_eq!(persisted, raw, "a read must not rewrite the graph file");
     }
 }

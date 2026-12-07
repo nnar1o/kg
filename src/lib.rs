@@ -12,12 +12,15 @@ mod auto_update;
 mod cache_paths;
 mod cli;
 mod code_symbols;
+mod commit;
 mod config;
 mod document_sections;
 mod event_log;
 mod export_html;
 mod facts;
+mod fault;
 mod find_render;
+mod fingerprint;
 pub mod graph;
 mod graph_clusters;
 mod graph_diff;
@@ -178,14 +181,25 @@ pub(crate) fn bail_on_schema_violations(violations: &[SchemaViolation]) -> Resul
 }
 
 pub fn validate_node_add_with_schema(cwd: &Path, node: &Node) -> Result<()> {
-    let schema = GraphSchema::discover(cwd)
-        .with_context(|| format!("failed to discover schema from {}", cwd.display()))?
-        .map(|(_, schema)| schema);
+    let schema = discover_graph_schema(cwd)?;
     if let Some(schema) = schema.as_ref() {
         let violations = schema.validate_node_add(node);
         bail_on_schema_violations(&violations)?;
     }
     Ok(())
+}
+
+/// Discover `.kg.schema.toml` and fail closed: a schema that exists but cannot
+/// be read or parsed is an error, never silently ignored. A schema that is
+/// simply absent is fine.
+pub(crate) fn discover_graph_schema(cwd: &Path) -> Result<Option<GraphSchema>> {
+    let discovered = GraphSchema::discover(cwd).with_context(|| {
+        format!(
+            "failed to load custom graph schema discovered from {} (looked for .kg.schema.toml)",
+            cwd.display()
+        )
+    })?;
+    Ok(discovered.map(|(_path, schema)| schema))
 }
 
 // ---------------------------------------------------------------------------
@@ -352,9 +366,11 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
         Command::Init(args) => Ok(init::render_init(&args)),
         Command::Create { graph_name } => {
             let store = graph_store(cwd, graph_root, false)?;
+            let path = store.create_graph_path(&graph_name);
+            let _graph_write_lock = graph_lock::acquire_for_graph(&path)?;
             let path = store.create_graph(&graph_name)?;
             let graph_file = store.load_graph(&path)?;
-            append_event_snapshot(&path, "graph.create", Some(graph_name.clone()), &graph_file)?;
+            append_event_after_commit(&path, "graph.create", Some(graph_name.clone()), &graph_file);
             Ok(format!("+ created {}\n", path.display()))
         }
         Command::Diff { left, right, json } => {
@@ -371,7 +387,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
             strategy,
         } => {
             let store = graph_store(cwd, graph_root, false)?;
-            merge_graphs(store.as_ref(), &target, &source, strategy)
+            merge_graphs(cwd, store.as_ref(), &target, &source, strategy)
         }
         Command::List(args) => {
             let store = graph_store(cwd, graph_root, false)?;
@@ -389,13 +405,20 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
         } => {
             let store = graph_store(cwd, graph_root, legacy)?;
             let path = store.resolve_graph_path(&graph)?;
-            let _graph_write_lock = if graph_command_mutates(&command) {
+            let mutates = graph_command_mutates(&command);
+            let _graph_write_lock = if mutates {
                 Some(graph_lock::acquire_for_graph(&path)?)
             } else {
                 None
             };
             let mut graph_file = store.load_graph(&path)?;
-            let schema = GraphSchema::discover(cwd).ok().flatten().map(|(_, s)| s);
+            // Only mutations need the custom schema: an unreadable schema must
+            // fail a write, but it must never make an existing graph unreadable.
+            let schema = if mutates {
+                discover_graph_schema(cwd)?
+            } else {
+                None
+            };
             let user_short_uid = config::ensure_user_short_uid(cwd);
 
             match command {
@@ -429,7 +452,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                         path: &path,
                         graph_file: &mut graph_file,
                         store: store.as_ref(),
-                        _schema: schema.as_ref(),
+                        schema: schema.as_ref(),
                     },
                 ),
 
@@ -492,7 +515,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::Facts(args) => Ok(execute_facts(&graph_file, &args)),
                 GraphCommand::ExportJson(args) => execute_export_json(&graph, &graph_file, args),
                 GraphCommand::ImportJson(args) => {
-                    execute_import_json(&path, &graph, store.as_ref(), args)
+                    execute_import_json(&path, &graph, store.as_ref(), schema.as_ref(), args)
                 }
                 GraphCommand::ExportDot(args) => execute_export_dot(&graph, &graph_file, args),
                 GraphCommand::ExportMermaid(args) => {
@@ -626,18 +649,13 @@ fn execute_score_all(graph: &GraphFile, path: &Path, args: &ScoreAllArgs) -> Res
 fn execute_update(ctx: GraphCommandContext<'_>, _args: UpdateArgs) -> Result<String> {
     let summary = auto_update::auto_update_graph(ctx.graph_file)?;
 
-    if let Some(schema) = ctx.schema {
-        let violations = schema.validate_graph(ctx.graph_file);
-        bail_on_schema_violations(&violations)?;
-    }
-
-    ctx.store.save_graph(&ctx.path, ctx.graph_file)?;
-    append_event_snapshot(
-        &ctx.path,
+    crate::commit::commit_graph(ctx.store, ctx.path, ctx.graph_file, ctx.schema)?;
+    append_event_after_commit(
+        ctx.path,
         "graph.update",
         Some(ctx.graph_name.to_string()),
-        &ctx.graph_file,
-    )?;
+        ctx.graph_file,
+    );
 
     Ok(format!(
         "= update\n- roots_updated: {}\n- nodes_added: {}\n- nodes_updated: {}\n- nodes_removed: {}\n- edges_added: {}\n- edges_removed: {}\n- notes_removed: {}\n",
@@ -789,6 +807,29 @@ pub(crate) fn append_event_snapshot(
     event_log::append_snapshot(path, action, detail, graph)
 }
 
+/// Append the post-commit history entry without ever turning a committed
+/// mutation into a reported failure: the event log is optional derived data.
+pub(crate) fn append_event_after_commit(
+    path: &Path,
+    action: &str,
+    detail: Option<String>,
+    graph: &GraphFile,
+) {
+    if let Some(error) = crate::fault::injected(crate::fault::Seam::EventLog) {
+        eprintln!(
+            "warning: graph {} committed but the event log entry was skipped: {error}",
+            path.display()
+        );
+        return;
+    }
+    if let Err(error) = append_event_snapshot(path, action, detail, graph) {
+        eprintln!(
+            "warning: graph {} committed but the event log entry was not written: {error}",
+            path.display()
+        );
+    }
+}
+
 fn configure_event_log_mode(cli_switch_enabled: bool) {
     if cli_switch_enabled {
         EVENT_LOG_MODE.store(2, Ordering::Relaxed);
@@ -826,6 +867,7 @@ pub(crate) fn import_graph_json(
     graph: &str,
     input: &str,
     store: &dyn GraphStore,
+    schema: Option<&GraphSchema>,
 ) -> Result<String> {
     let raw = std::fs::read_to_string(input)
         .with_context(|| format!("failed to read import file: {input}"))?;
@@ -833,8 +875,8 @@ pub(crate) fn import_graph_json(
         serde_json::from_str(&raw).with_context(|| format!("invalid JSON: {input}"))?;
     imported.metadata.name = graph.to_owned();
     imported.refresh_counts();
-    store.save_graph(path, &imported)?;
-    append_event_snapshot(path, "graph.import", Some(input.to_owned()), &imported)?;
+    crate::commit::commit_graph(store, path, &mut imported, schema)?;
+    append_event_after_commit(path, "graph.import", Some(input.to_owned()), &imported);
     Ok(format!("+ imported {input} -> {graph}\n"))
 }
 
@@ -862,12 +904,8 @@ pub(crate) fn import_graph_csv(
             strategy,
         },
     )?;
-    if let Some(schema) = schema {
-        let all_violations = schema.validate_graph(graph_file);
-        bail_on_schema_violations(&all_violations)?;
-    }
-    store.save_graph(path, graph_file)?;
-    append_event_snapshot(path, "graph.import-csv", None, graph_file)?;
+    crate::commit::commit_graph(store, path, graph_file, schema)?;
+    append_event_after_commit(path, "graph.import-csv", None, graph_file);
     let mut lines = vec![format!("+ imported csv into {graph}")];
     lines.extend(import_csv::merge_summary_lines(&summary));
     Ok(format!("{}\n", lines.join("\n")))
@@ -893,12 +931,8 @@ pub(crate) fn import_graph_markdown(
             strategy,
         },
     )?;
-    if let Some(schema) = schema {
-        let all_violations = schema.validate_graph(graph_file);
-        bail_on_schema_violations(&all_violations)?;
-    }
-    store.save_graph(path, graph_file)?;
-    append_event_snapshot(path, "graph.import-md", Some(args.path.clone()), graph_file)?;
+    crate::commit::commit_graph(store, path, graph_file, schema)?;
+    append_event_after_commit(path, "graph.import-md", Some(args.path.clone()), graph_file);
     let mut lines = vec![format!("+ imported markdown into {graph}")];
     lines.extend(import_csv::merge_summary_lines(&summary));
     Ok(format!("{}\n", lines.join("\n")))

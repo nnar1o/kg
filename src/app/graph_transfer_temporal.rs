@@ -91,9 +91,10 @@ pub(crate) fn execute_import_json(
     path: &Path,
     graph_name: &str,
     store: &dyn GraphStore,
+    schema: Option<&crate::schema::GraphSchema>,
     args: ImportJsonArgs,
 ) -> Result<String> {
-    crate::import_graph_json(path, graph_name, &args.input, store)
+    crate::import_graph_json(path, graph_name, &args.input, store, schema)
 }
 
 pub(crate) fn execute_export_dot(

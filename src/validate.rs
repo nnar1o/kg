@@ -710,7 +710,35 @@ fn edge_key(edge: &Edge) -> String {
     format!("{}|{}|{}", edge.source_id, edge.relation, edge.target_id)
 }
 
-fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&'a str, &'a str> {
+/// Which checks run for a graph snapshot.
+///
+/// `validate_graph` (the `check` and `review` commands) reports quality and
+/// relation-semantics findings that every existing graph is allowed to contain.
+/// Mutations use the same code with those checks off: a candidate must be
+/// structurally valid, but pre-existing quality debt must not make ordinary
+/// writes impossible.
+#[derive(Debug, Clone, Copy)]
+struct ValidateOptions {
+    quality: bool,
+    edge_type_rules: bool,
+}
+
+impl ValidateOptions {
+    const FULL: Self = Self {
+        quality: true,
+        edge_type_rules: true,
+    };
+    const CANDIDATE: Self = Self {
+        quality: false,
+        edge_type_rules: false,
+    };
+}
+
+fn validate_nodes<'a>(
+    graph: &'a GraphFile,
+    options: ValidateOptions,
+    issues: &mut IssueSink,
+) -> HashMap<&'a str, &'a str> {
     let type_to_prefix: HashMap<&str, &str> = TYPE_TO_PREFIX.iter().copied().collect();
     let type_to_code: HashMap<&str, &str> = TYPE_TO_CODE.iter().copied().collect();
 
@@ -728,7 +756,11 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
                 None,
             );
         }
-        if node.name.trim().is_empty() && !generated && node.properties.provenance != "G" {
+        if options.quality
+            && node.name.trim().is_empty()
+            && !generated
+            && node.properties.provenance != "G"
+        {
             issues.error(
                 ValidationIssueKind::MissingNodeName,
                 format!("node {} missing name", node.id),
@@ -736,7 +768,7 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
                 None,
             );
         }
-        if !generated && node.source_files.is_empty() {
+        if options.quality && !generated && node.source_files.is_empty() {
             issues.error(
                 ValidationIssueKind::MissingSourceFiles,
                 format!("node {} missing source_files", node.id),
@@ -793,7 +825,11 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
         }
 
         // quality warnings (skip Feature nodes)
-        if !generated && node.r#type != "Feature" && node.properties.provenance != "G" {
+        if options.quality
+            && !generated
+            && node.r#type != "Feature"
+            && node.properties.provenance != "G"
+        {
             if node.properties.description.trim().is_empty() {
                 issues.warning(
                     ValidationIssueKind::MissingDescription,
@@ -819,26 +855,29 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
                 );
             }
         }
-        if let Some(confidence) = node.properties.confidence {
-            if !(0.0..=1.0).contains(&confidence) {
+        if options.quality
+            && let Some(confidence) = node.properties.confidence
+            && !(0.0..=1.0).contains(&confidence)
+        {
+            issues.warning(
+                ValidationIssueKind::ConfidenceOutOfRange,
+                format!("node {} confidence out of range: {}", node.id, confidence),
+                subject.clone(),
+                None,
+            );
+        }
+        if !generated && is_legacy_importance(node.properties.importance) {
+            if options.quality {
                 issues.warning(
-                    ValidationIssueKind::ConfidenceOutOfRange,
-                    format!("node {} confidence out of range: {}", node.id, confidence),
+                    ValidationIssueKind::LegacyImportance,
+                    format!(
+                        "node {} uses legacy importance scale (1..6): {}",
+                        node.id, node.properties.importance
+                    ),
                     subject.clone(),
                     None,
                 );
             }
-        }
-        if !generated && is_legacy_importance(node.properties.importance) {
-            issues.warning(
-                ValidationIssueKind::LegacyImportance,
-                format!(
-                    "node {} uses legacy importance scale (1..6): {}",
-                    node.id, node.properties.importance
-                ),
-                subject.clone(),
-                None,
-            );
         } else if !generated && !is_valid_importance(node.properties.importance) {
             issues.error(
                 ValidationIssueKind::ImportanceOutOfRange,
@@ -851,7 +890,8 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
             );
         }
 
-        if !generated
+        if options.quality
+            && !generated
             && !node.properties.provenance.trim().is_empty()
             && !VALID_PROVENANCE_CODES.contains(&node.properties.provenance.as_str())
         {
@@ -868,7 +908,7 @@ fn validate_nodes<'a>(graph: &'a GraphFile, issues: &mut IssueSink) -> HashMap<&
             );
         }
 
-        if !generated {
+        if options.quality && !generated {
             for source in &node.source_files {
                 if let Err(err) = validate_source_reference(source) {
                     issues.warning(
@@ -941,6 +981,7 @@ fn validate_edge_type_rules(edge: &Edge, src_type: &str, tgt_type: &str, issues:
 
 fn validate_edges<'a>(
     graph: &'a GraphFile,
+    options: ValidateOptions,
     node_type_map: &HashMap<&'a str, &'a str>,
     issues: &mut IssueSink,
 ) -> HashSet<&'a str> {
@@ -1026,10 +1067,12 @@ fn validate_edges<'a>(
         }
 
         // Enforce relation semantics from decision table rules.
-        if let (Some(src_type), Some(tgt_type)) = (
-            node_type_map.get(edge.source_id.as_str()),
-            node_type_map.get(edge.target_id.as_str()),
-        ) {
+        if options.edge_type_rules
+            && let (Some(src_type), Some(tgt_type)) = (
+                node_type_map.get(edge.source_id.as_str()),
+                node_type_map.get(edge.target_id.as_str()),
+            )
+        {
             validate_edge_type_rules(edge, src_type, tgt_type, issues);
         }
 
@@ -1068,10 +1111,11 @@ pub fn validate_graph(
     base_dir: Option<&str>,
 ) -> ValidationReport {
     let mut issues = IssueSink::default();
+    let options = ValidateOptions::FULL;
 
     validate_metadata(graph, &mut issues);
-    let node_type_map = validate_nodes(graph, &mut issues);
-    let touched = validate_edges(graph, &node_type_map, &mut issues);
+    let node_type_map = validate_nodes(graph, options, &mut issues);
+    let touched = validate_edges(graph, options, &node_type_map, &mut issues);
     validate_orphan_nodes(graph, &touched, &mut issues);
 
     // deep: verify source files exist on disk
@@ -1092,6 +1136,31 @@ pub fn validate_graph(
             }
         }
     }
+
+    let errors = issues.messages(ValidationSeverity::Error);
+    let warnings = issues.messages(ValidationSeverity::Warning);
+    ValidationReport {
+        errors,
+        warnings,
+        issues: issues.issues,
+    }
+}
+
+/// Structural validation of a graph about to be persisted.
+///
+/// Runs the same checks as [`validate_graph`] without the quality findings, the
+/// orphan note and the advisory edge type-rule lint: those describe existing
+/// data, and refusing every write because an imported graph carries one such
+/// finding would make legacy graphs unmaintainable. Structural findings —
+/// invalid types or relations, malformed ids, duplicates and dangling edge
+/// references — still block the write.
+pub(crate) fn validate_candidate(graph: &GraphFile) -> ValidationReport {
+    let mut issues = IssueSink::default();
+    let options = ValidateOptions::CANDIDATE;
+
+    validate_metadata(graph, &mut issues);
+    let node_type_map = validate_nodes(graph, options, &mut issues);
+    validate_edges(graph, options, &node_type_map, &mut issues);
 
     let errors = issues.messages(ValidationSeverity::Error);
     let warnings = issues.messages(ValidationSeverity::Warning);
