@@ -214,7 +214,7 @@ pub(crate) fn execute_node(
             valid_to,
         }) => {
             let id = crate::validate::canonicalize_node_id_for_type(&id, &node_type)
-                .map_err(anyhow::Error::msg)?;
+                .map_err(AppError::validation)?;
             let description = description.unwrap_or_else(|| name.clone());
             let domain_area = domain_area.unwrap_or_else(|| node_type.to_ascii_lowercase());
             let provenance = provenance.unwrap_or_else(|| "U".to_owned());
