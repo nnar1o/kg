@@ -487,7 +487,8 @@ fn review_does_not_change_graph_bytes() {
     build_all_codes_fixture(&mut graph);
     let path = write_review_fixture(dir.path(), "review_readonly", &mut graph);
 
-    let before = std::fs::read(&path).expect("read graph before");
+    let json_before = std::fs::read(&path).expect("read graph before");
+    // First access may migrate the JSON fixture to the native .kg store.
     exec_ok(
         &[
             "kg",
@@ -500,6 +501,8 @@ fn review_does_not_change_graph_bytes() {
         ],
         dir.path(),
     );
+    let kg_path = path.with_extension("kg");
+    let kg_before = std::fs::read(&kg_path).expect("read native graph after migration");
     exec_ok(
         &[
             "kg",
@@ -513,8 +516,10 @@ fn review_does_not_change_graph_bytes() {
         ],
         dir.path(),
     );
-    let after = std::fs::read(&path).expect("read graph after");
-    assert_eq!(before, after, "review modified the graph file");
+    let json_after = std::fs::read(&path).expect("read graph after");
+    let kg_after = std::fs::read(&kg_path).expect("read native graph after");
+    assert_eq!(json_before, json_after, "review modified the JSON graph");
+    assert_eq!(kg_before, kg_after, "review modified the native graph");
 }
 
 #[test]
