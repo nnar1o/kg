@@ -178,10 +178,10 @@ impl McpClient {
             if !text.is_empty() {
                 return Some(text);
             }
-            if let Some(sc) = Self::structured_content(response) {
-                if let Some(err) = sc.get("error").and_then(|v| v.as_str()) {
-                    return Some(err.to_owned());
-                }
+            if let Some(sc) = Self::structured_content(response)
+                && let Some(err) = sc.get("error").and_then(|v| v.as_str())
+            {
+                return Some(err.to_owned());
             }
         }
         None

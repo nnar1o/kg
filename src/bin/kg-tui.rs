@@ -189,44 +189,43 @@ fn main() -> Result<()> {
             frame.render_widget(detail, body[1]);
         })?;
 
-        if event::poll(Duration::from_millis(50))? {
-            if let Event::Key(KeyEvent {
+        if event::poll(Duration::from_millis(50))?
+            && let Event::Key(KeyEvent {
                 code, modifiers, ..
             }) = event::read()?
-            {
-                match (code, modifiers) {
-                    (KeyCode::Char('c'), KeyModifiers::CONTROL) | (KeyCode::Char('q'), _) => break,
-                    (KeyCode::Esc, _) => {
-                        query.clear();
-                        pending_search = true;
-                        last_input = Instant::now();
-                    }
-                    (KeyCode::Backspace, _) => {
-                        query.pop();
-                        pending_search = true;
-                        last_input = Instant::now();
-                    }
-                    (KeyCode::Char(ch), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
-                        query.push(ch);
-                        pending_search = true;
-                        last_input = Instant::now();
-                    }
-                    (KeyCode::Up, _) => {
-                        let next = match list_state.selected() {
-                            Some(idx) if idx > 0 => idx - 1,
-                            _ => 0,
-                        };
-                        list_state.select(Some(next));
-                    }
-                    (KeyCode::Down, _) => {
-                        let next = match list_state.selected() {
-                            Some(idx) => (idx + 1).min(results.len().saturating_sub(1)),
-                            None => 0,
-                        };
-                        list_state.select(Some(next));
-                    }
-                    _ => {}
+        {
+            match (code, modifiers) {
+                (KeyCode::Char('c'), KeyModifiers::CONTROL) | (KeyCode::Char('q'), _) => break,
+                (KeyCode::Esc, _) => {
+                    query.clear();
+                    pending_search = true;
+                    last_input = Instant::now();
                 }
+                (KeyCode::Backspace, _) => {
+                    query.pop();
+                    pending_search = true;
+                    last_input = Instant::now();
+                }
+                (KeyCode::Char(ch), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                    query.push(ch);
+                    pending_search = true;
+                    last_input = Instant::now();
+                }
+                (KeyCode::Up, _) => {
+                    let next = match list_state.selected() {
+                        Some(idx) if idx > 0 => idx - 1,
+                        _ => 0,
+                    };
+                    list_state.select(Some(next));
+                }
+                (KeyCode::Down, _) => {
+                    let next = match list_state.selected() {
+                        Some(idx) => (idx + 1).min(results.len().saturating_sub(1)),
+                        None => 0,
+                    };
+                    list_state.select(Some(next));
+                }
+                _ => {}
             }
         }
     }

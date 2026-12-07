@@ -25,10 +25,10 @@ pub fn normalize_text(raw: &str) -> String {
             current.clear();
         }
     }
-    if !current.is_empty() {
-        if let Some(token) = normalize_token(&current) {
-            out.push(token);
-        }
+    if !current.is_empty()
+        && let Some(token) = normalize_token(&current)
+    {
+        out.push(token);
     }
     out.join(" ")
 }
@@ -51,15 +51,15 @@ pub fn tokenize_spans(raw: &str) -> Vec<TokenSpan> {
             if current.is_empty() {
                 return;
             }
-            if let Some(normalized) = normalize_token(current) {
-                if let Some(start) = start.take() {
-                    out.push(TokenSpan {
-                        raw: raw[start..end].to_owned(),
-                        normalized,
-                        start,
-                        end,
-                    });
-                }
+            if let Some(normalized) = normalize_token(current)
+                && let Some(start) = start.take()
+            {
+                out.push(TokenSpan {
+                    raw: raw[start..end].to_owned(),
+                    normalized,
+                    start,
+                    end,
+                });
             }
             current.clear();
             *start = None;

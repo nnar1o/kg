@@ -118,22 +118,20 @@ impl GraphSchema {
             }
         }
 
-        if self.id_patterns.enforce_prefix_match {
-            if let Some((prefix, _suffix)) = node.id.split_once(':') {
-                if let Some(expected_type) = self.id_patterns.prefix_to_type.get(prefix) {
-                    if expected_type != &node.r#type {
-                        violations.push(SchemaViolation {
-                            kind: ViolationKind::IdPrefixMismatch,
-                            message: format!(
-                                "node {} has prefix '{}' but type '{}' (expected type for this prefix: '{}')",
-                                node.id, prefix, node.r#type, expected_type
-                            ),
-                            entity_id: Some(node.id.clone()),
-                            entity_type: Some("node".to_owned()),
-                        });
-                    }
-                }
-            }
+        if self.id_patterns.enforce_prefix_match
+            && let Some((prefix, _suffix)) = node.id.split_once(':')
+            && let Some(expected_type) = self.id_patterns.prefix_to_type.get(prefix)
+            && expected_type != &node.r#type
+        {
+            violations.push(SchemaViolation {
+                kind: ViolationKind::IdPrefixMismatch,
+                message: format!(
+                    "node {} has prefix '{}' but type '{}' (expected type for this prefix: '{}')",
+                    node.id, prefix, node.r#type, expected_type
+                ),
+                entity_id: Some(node.id.clone()),
+                entity_type: Some("node".to_owned()),
+            });
         }
 
         violations

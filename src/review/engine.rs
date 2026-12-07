@@ -270,34 +270,34 @@ fn collect_validity_findings(
     let from = parse_validity("valid_from", valid_from, &node_ids, &edge_keys, findings);
     let to = parse_validity("valid_to", valid_to, &node_ids, &edge_keys, findings);
 
-    if let (Some(from), Some(to)) = (&from, &to) {
-        if from > to {
-            findings.push(ReviewFinding::new(
-                FindingCode::InvalidValidityRange,
-                node_ids.clone(),
-                edge_keys.clone(),
-                vec![
-                    format!("valid_from={valid_from}"),
-                    format!("valid_to={valid_to}"),
-                    "valid_from > valid_to".to_owned(),
-                ],
-                QUESTION_INVALID_RANGE.to_owned(),
-            ));
-            // Do not also claim expiry for a range that is itself invalid.
-            return;
-        }
+    if let (Some(from), Some(to)) = (&from, &to)
+        && from > to
+    {
+        findings.push(ReviewFinding::new(
+            FindingCode::InvalidValidityRange,
+            node_ids.clone(),
+            edge_keys.clone(),
+            vec![
+                format!("valid_from={valid_from}"),
+                format!("valid_to={valid_to}"),
+                "valid_from > valid_to".to_owned(),
+            ],
+            QUESTION_INVALID_RANGE.to_owned(),
+        ));
+        // Do not also claim expiry for a range that is itself invalid.
+        return;
     }
 
-    if let Some(normalized_to) = to {
-        if normalized_to.as_str() < as_of {
-            findings.push(ReviewFinding::new(
-                FindingCode::ExpiredValidity,
-                node_ids,
-                edge_keys,
-                vec![format!("valid_to={valid_to}"), format!("as_of={as_of}")],
-                format!("Is this record still valid after {valid_to}?"),
-            ));
-        }
+    if let Some(normalized_to) = to
+        && normalized_to.as_str() < as_of
+    {
+        findings.push(ReviewFinding::new(
+            FindingCode::ExpiredValidity,
+            node_ids,
+            edge_keys,
+            vec![format!("valid_to={valid_to}"), format!("as_of={as_of}")],
+            format!("Is this record still valid after {valid_to}?"),
+        ));
     }
 }
 
