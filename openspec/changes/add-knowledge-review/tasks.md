@@ -7,5 +7,5 @@
 ## 2. Interface and workflow (after 1.1)
 
 - [x] 2.1 Add quality review to cli.rs, app/graph_query_quality.rs and typed execution; render compact text/JSON. Canonical MCP script route and help support it. Validate as_of and limit, return total before limiting.
-- [ ] 2.2 Test one fixture per code, clean graph, stable ordering, limit, repeated queries and graph bytes unchanged. Test CLI/MCP parity and review -> explicit edit -> review; verify unrelated findings remain.
+- [x] 2.2 Test one fixture per code, clean graph, stable ordering, limit, repeated queries and graph bytes unchanged. Test CLI/MCP parity and review -> explicit edit -> review; verify unrelated findings remain.
 - [ ] 2.3 Document examples and limitations in docs, MCP help and skill. No automatic fixer or LLM integration. Run cargo test --test graph_quality, --test mcp_integration and common gate; OpenSpec validation and Unreleased note.

@@ -270,10 +270,11 @@ fn review_json(cwd: &Path, graph: &str, extra: &[&str]) -> Value {
         "review",
         "--as-of",
         "2026-05-01T00:00:00Z",
-        "--limit",
-        "200",
         "--json",
     ];
+    if !extra.contains(&"--limit") {
+        args.extend_from_slice(&["--limit", "200"]);
+    }
     args.extend_from_slice(extra);
     let output = exec_ok(&args, cwd);
     serde_json::from_str(&output).expect("review json")
@@ -472,6 +473,11 @@ fn review_is_stable_and_limits_after_sorting() {
         "{report:#}"
     );
     assert_eq!(report["findings"][0]["severity"].as_str(), Some("error"));
+
+    let single = review_json(dir.path(), "review_stable", &["--limit", "1"]);
+    assert_eq!(single["shown"].as_u64(), Some(1));
+    assert_eq!(single["findings"].as_array().expect("findings").len(), 1);
+    assert_eq!(single["findings"][0], report["findings"][0]);
 }
 
 #[test]
@@ -509,6 +515,40 @@ fn review_does_not_change_graph_bytes() {
     );
     let after = std::fs::read(&path).expect("read graph after");
     assert_eq!(before, after, "review modified the graph file");
+}
+
+#[test]
+fn review_does_not_scan_source_files_on_disk() {
+    let dir = temp_workspace();
+    let mut graph = GraphFile::new("review_sources");
+    let mut alpha = review_node("concept:alpha", "Concept", "Alpha");
+    alpha.source_files = vec!["DOC missing/does-not-exist.md".to_owned()];
+    graph.nodes.push(alpha);
+    let mut beta = review_node("concept:beta", "Concept", "Beta");
+    beta.source_files = vec!["DOC missing/does-not-exist.md".to_owned()];
+    graph.nodes.push(beta);
+    graph
+        .edges
+        .push(review_edge("concept:alpha", "HAS", "concept:beta"));
+    write_review_fixture(dir.path(), "review_sources", &mut graph);
+
+    let report = review_json(dir.path(), "review_sources", &[]);
+    assert_eq!(report["total_findings"].as_u64(), Some(0), "{report:#}");
+
+    // A deep audit proves the source path is indeed missing; review must not care.
+    let audit = exec_ok(
+        &[
+            "kg",
+            "graph",
+            "review_sources",
+            "audit",
+            "--deep",
+            "--limit",
+            "50",
+        ],
+        dir.path(),
+    );
+    assert!(audit.contains("missing source file:"));
 }
 
 #[test]
