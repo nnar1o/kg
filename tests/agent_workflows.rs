@@ -409,6 +409,65 @@ fn workflow_legacy_data_survives_explicit_edit_and_reload() {
 }
 
 #[test]
+fn workflow_legacy_redb_graph_reads_edits_and_reloads() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(dir.path().join(".kg.toml"), "backend = \"redb\"\n").expect("write config");
+    let mut client = McpClient::spawn(dir.path());
+
+    create_graph(&mut client, "legacy_redb");
+    let db = dir.path().join(".kg").join("graphs").join("legacy_redb.db");
+    assert!(db.is_file(), "redb graph was not created");
+    let import = run_kg(
+        &mut client,
+        &format!(
+            "kg legacy_redb import-json --input {}",
+            fixture_path(LEGACY_FIXTURE).to_str().expect("utf8 path")
+        ),
+    );
+    assert!(
+        !McpClient::tool_is_error(&import),
+        "redb import failed: {}",
+        McpClient::tool_text(&import)
+    );
+
+    let get = run_kg_text(&mut client, "kg legacy_redb node get concept:refrigerator");
+    assert!(get.contains("Preserved knowledge"), "{get}");
+    assert!(get.contains("keeps food cold"), "{get}");
+
+    let edit = run_kg_with_graph(
+        &mut client,
+        "legacy_redb",
+        r#"modify concept:refrigerator --desc "Edited redb knowledge""#,
+    );
+    assert!(!McpClient::tool_is_error(&edit));
+
+    let export = dir.path().join("legacy-redb-export.json");
+    let response = run_kg(
+        &mut client,
+        &format!(
+            "kg legacy_redb export-json -o {}",
+            export.to_str().expect("utf8 path")
+        ),
+    );
+    assert!(!McpClient::tool_is_error(&response));
+    create_graph(&mut client, "legacy_redb_copy");
+    let response = run_kg(
+        &mut client,
+        &format!(
+            "kg legacy_redb_copy import-json --input {}",
+            export.to_str().expect("utf8 path")
+        ),
+    );
+    assert!(!McpClient::tool_is_error(&response));
+    let reloaded = run_kg_text(
+        &mut client,
+        "kg legacy_redb_copy node get concept:refrigerator",
+    );
+    assert!(reloaded.contains("Edited redb knowledge"), "{reloaded}");
+    assert!(reloaded.contains("keeps food cold"), "{reloaded}");
+}
+
+#[test]
 fn workflow_invalid_schema_fails_closed_and_keeps_bytes() {
     let dir = TempDir::new().expect("temp dir");
     let cwd = dir.path();

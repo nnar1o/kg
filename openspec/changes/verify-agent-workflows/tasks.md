@@ -22,7 +22,7 @@
 
 - `cargo fmt --all -- --check`: pass.
 - `cargo clippy --all-targets -- -D warnings`: pass.
-- `cargo test --all-targets`: pass, 383 tests; `agent_workflows` 9, `release_gate` 3, `mcp_integration` 15.
+- `cargo test --all-targets`: pass, 384 tests; `agent_workflows` 10, `release_gate` 3, `mcp_integration` 15.
 - `cargo bench --no-run`: pass. Representative `large_graph --quick` (20,000 nodes): serialize 51.3 ms, parse 62.8 ms, worst-case get 17.8 us, fuzzy find 1.089 s, BM25 without index 4.319 s, BM25 with index 4.523 s.
 - `cargo build --release --bins`: pass (`kg`, `kg-mcp`, `kg-tui`).
 - `cargo package --allow-dirty`: packaged and verified 168 files; only pre-existing yanked `pin-project-lite` warning.

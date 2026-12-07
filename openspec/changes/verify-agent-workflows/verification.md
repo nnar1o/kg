@@ -12,8 +12,8 @@
 | --- | --- |
 | `cargo fmt --all -- --check` | pass |
 | `cargo clippy --all-targets -- -D warnings` | pass |
-| `cargo test --all-targets` | pass, 383 tests |
-| `cargo test --test agent_workflows` | pass, 9 scenarios |
+| `cargo test --all-targets` | pass, 384 tests |
+| `cargo test --test agent_workflows` | pass, 10 scenarios |
 | `cargo test --test release_gate` | pass, 3 gates |
 | `cargo test --test mcp_integration` | pass, 15 tests |
 | `cargo bench --no-run` | pass |
