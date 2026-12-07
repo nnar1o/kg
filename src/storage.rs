@@ -738,9 +738,20 @@ impl GraphStore for RedbGraphStore {
 
 fn publish_bm25_index(graph_path: &Path, graph: &GraphFile, fingerprint: &str) -> Result<()> {
     crate::fault::check(crate::fault::Seam::IndexWrite)?;
+    let index_path = redb_index_path(graph_path);
+    // Reuse the derived index when its content is unchanged. Changes to edges,
+    // importance, feedback or validity dates do not feed a BM25 document, so
+    // only the graph-bytes fingerprint needs refreshing.
+    if let Some((stored_source, stored_indexed)) = Bm25Index::stored_fingerprints(&index_path) {
+        if stored_source == fingerprint {
+            return Ok(());
+        }
+        if stored_indexed == Bm25Index::indexed_content_fingerprint(graph) {
+            return Bm25Index::update_source_fingerprint(&index_path, fingerprint);
+        }
+    }
     let mut index = Bm25Index::build(graph);
     index.source_fingerprint = fingerprint.to_owned();
-    let index_path = redb_index_path(graph_path);
     publish_file_atomically(&index_path, |tmp| index.save(tmp))
 }
 

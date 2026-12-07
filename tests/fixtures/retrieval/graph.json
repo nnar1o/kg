@@ -1,0 +1,492 @@
+{
+  "metadata": {
+    "name": "retrieval-golden",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Fixed-identity graph for deterministic retrieval evaluation (fixture_version=retrieval-golden/v1).",
+    "node_count": 16,
+    "edge_count": 18
+  },
+  "nodes": [
+    {
+      "id": "concept:refrigerator",
+      "type": "Concept",
+      "name": "Lodowka",
+      "properties": {
+        "description": "Domowa lodowka no frost z inwerterem i komora chlodzenia",
+        "key_facts": [
+          "Model XZ-230V",
+          "Pobor mocy 100 W"
+        ],
+        "alias": [
+          "Chlodziarka",
+          "Fridge"
+        ],
+        "importance": 0.5,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "process:defrost",
+      "type": "Process",
+      "name": "Defrost system",
+      "properties": {
+        "description": "Automatyczne rozmrazanie parownikiem",
+        "key_facts": [
+          "Cykl co 12 godzin"
+        ],
+        "alias": [
+          "No Frost",
+          "Rozmrazanie"
+        ],
+        "importance": 0.4,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "interface:smart_api",
+      "type": "Interface",
+      "name": "Smart Home API (REST)",
+      "properties": {
+        "description": "Zdalne sterowanie urzadzeniem przez API",
+        "key_facts": [
+          "OAuth2 producenta",
+          "Endpoint /v1/status"
+        ],
+        "alias": [
+          "Smart API",
+          "Smart Home"
+        ],
+        "importance": 0.6,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/integration.md"
+      ]
+    },
+    {
+      "id": "process:diagnostics",
+      "type": "Process",
+      "name": "Autodiagnostyka",
+      "properties": {
+        "description": "Procedura diagnostyczna wykonywana przez serwis",
+        "key_facts": [
+          "Kod bledu E12"
+        ],
+        "alias": [
+          "Diagnostics"
+        ],
+        "importance": 0.3,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/service.md"
+      ]
+    },
+    {
+      "id": "rule:energy_class",
+      "type": "Rule",
+      "name": "Klasa energetyczna",
+      "properties": {
+        "description": "Wymog klasy energetycznej A++ dla nowych modeli",
+        "key_facts": [
+          "Etykieta energetyczna UE"
+        ],
+        "alias": [
+          "Energy class"
+        ],
+        "importance": 0.3,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "datastore:temperature_log",
+      "type": "DataStore",
+      "name": "Dziennik temperatur",
+      "properties": {
+        "description": "Log pomiarow temperatury komory",
+        "key_facts": [
+          "Próbkowanie co 5 minut"
+        ],
+        "alias": [
+          "Temperature log"
+        ],
+        "importance": 0.2,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "feature:ice_maker",
+      "type": "Feature",
+      "name": "Kostkarka",
+      "properties": {
+        "description": "Modul kostkarki do lodu",
+        "key_facts": [
+          "Pojemnosc 1.5 kg"
+        ],
+        "alias": [
+          "Ice maker"
+        ],
+        "importance": 0.2,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "feature:water_filter",
+      "type": "Feature",
+      "name": "Filtr wody",
+      "properties": {
+        "description": "Modul filtra wody pitnej",
+        "key_facts": [
+          "Wymiana co 6 miesiecy"
+        ],
+        "alias": [
+          "Water filter"
+        ],
+        "importance": 0.2,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "concept:hub_knowledge",
+      "type": "Concept",
+      "name": "Hub wiedzy",
+      "properties": {
+        "description": "Centralny hub wiedzy o urzadzeniu",
+        "key_facts": [],
+        "alias": [
+          "Hub",
+          "Knowledge hub"
+        ],
+        "importance": 0.2,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "concept:door",
+      "type": "Concept",
+      "name": "Drzwi",
+      "properties": {
+        "description": "Drzwi komory chlodzenia",
+        "key_facts": [
+          "Uszczelka magnetyczna"
+        ],
+        "alias": [
+          "Door"
+        ],
+        "importance": 0.3,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "concept:door_sensor",
+      "type": "Concept",
+      "name": "Czujnik drzwi",
+      "properties": {
+        "description": "Czujnik otwarcia drzwi komory",
+        "key_facts": [
+          "Magnetyczny kontaktron"
+        ],
+        "alias": [
+          "Door sensor"
+        ],
+        "importance": 0.3,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "concept:compressor",
+      "type": "Concept",
+      "name": "Sprezarka",
+      "properties": {
+        "description": "Sprezarka inwerterowa ukladu chlodzenia",
+        "key_facts": [
+          "Cisnienie robocze 8 bar"
+        ],
+        "alias": [
+          "Compressor",
+          "Inverter compressor"
+        ],
+        "importance": 0.4,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "concept:temperature_sensor",
+      "type": "Concept",
+      "name": "Czujnik temperatury",
+      "properties": {
+        "description": "Czujnik NTC pomiaru temperatury komory",
+        "key_facts": [
+          "Zakres -30 do 60 C"
+        ],
+        "alias": [
+          "Temperature sensor"
+        ],
+        "importance": 0.3,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    },
+    {
+      "id": "decision:no_frost_choice",
+      "type": "Decision",
+      "name": "Wybor no frost",
+      "properties": {
+        "description": "Decyzja o zastosowaniu technologii no frost",
+        "key_facts": [
+          "Alternatywa: rozmrazanie reczne"
+        ],
+        "alias": [
+          "No frost decision"
+        ],
+        "importance": 0.4,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/decisions.md"
+      ]
+    },
+    {
+      "id": "concept:service_manual",
+      "type": "Concept",
+      "name": "Instrukcja serwisowa",
+      "properties": {
+        "description": "Dokument serwisowy urzadzenia",
+        "key_facts": [
+          "Procedura kalibracji"
+        ],
+        "alias": [
+          "Service manual"
+        ],
+        "importance": 0.2,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/service.md"
+      ]
+    },
+    {
+      "id": "convention:commit_style",
+      "type": "Convention",
+      "name": "Konwencja commitow",
+      "properties": {
+        "description": "Konwencja opisow commitow repozytorium",
+        "key_facts": [
+          "Format conventional commits"
+        ],
+        "alias": [
+          "Commit convention"
+        ],
+        "importance": 0.1,
+        "provenance": "U",
+        "created_at": "2026-01-01T00:00:00Z",
+        "domain_area": "appliance",
+        "confidence": 0.9
+      },
+      "source_files": [
+        "docs/contributing.md"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "HAS",
+      "target_id": "concept:compressor"
+    },
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "HAS",
+      "target_id": "concept:door"
+    },
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "HAS",
+      "target_id": "concept:temperature_sensor"
+    },
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "AVAILABLE_IN",
+      "target_id": "interface:smart_api"
+    },
+    {
+      "source_id": "concept:door",
+      "relation": "HAS",
+      "target_id": "concept:door_sensor"
+    },
+    {
+      "source_id": "concept:temperature_sensor",
+      "relation": "STORED_IN",
+      "target_id": "datastore:temperature_log"
+    },
+    {
+      "source_id": "process:defrost",
+      "relation": "USES",
+      "target_id": "concept:compressor"
+    },
+    {
+      "source_id": "interface:smart_api",
+      "relation": "USES",
+      "target_id": "process:diagnostics"
+    },
+    {
+      "source_id": "process:defrost",
+      "relation": "DECIDED_BY",
+      "target_id": "decision:no_frost_choice"
+    },
+    {
+      "source_id": "process:diagnostics",
+      "relation": "USES",
+      "target_id": "concept:service_manual"
+    },
+    {
+      "source_id": "process:defrost",
+      "relation": "GOVERNED_BY",
+      "target_id": "rule:energy_class"
+    },
+    {
+      "source_id": "concept:compressor",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "concept:temperature_sensor",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "interface:smart_api",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "process:defrost",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "concept:door_sensor",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "feature:ice_maker",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    },
+    {
+      "source_id": "concept:refrigerator",
+      "relation": "RELATES_TO",
+      "target_id": "concept:hub_knowledge"
+    }
+  ],
+  "notes": [
+    {
+      "id": "note:compressor_calibration",
+      "node_id": "concept:compressor",
+      "body": "Kalibracja czujnika turbo wymaga wizyty serwisu",
+      "tags": [
+        "serwis",
+        "kalibracja"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/service.md"
+      ]
+    },
+    {
+      "id": "note:sensor_reading",
+      "node_id": "concept:temperature_sensor",
+      "body": "Pomiar temperatury komory chlodzenia jest probkowany",
+      "tags": [
+        "pomiar"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/fridge.md"
+      ]
+    }
+  ]
+}

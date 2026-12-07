@@ -1,0 +1,15 @@
+{
+  "fixture_version": "retrieval-golden-features/v1",
+  "graph": "retrieval-golden",
+  "mode": "bm25",
+  "k": 5,
+  "cases": [
+    {
+      "id": "feature_included_on_request",
+      "kind": "feature",
+      "query": "filtr wody",
+      "expected": ["feature:water_filter"]
+    }
+  ],
+  "no_match": []
+}

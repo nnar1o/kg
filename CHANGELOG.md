@@ -5,9 +5,13 @@
 ### Added
 - add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
 - expose a public embedding API for annotate and validation (`AnnotationCandidate`, `collect_annotations`, `render_annotated_text_with_graph`, `node_ref`, `validate_graph`, `ValidationReport`, `help_text`, `schema_text`)
+- add fixed golden retrieval fixtures with fixture metadata, separate no-match checks and false-positive reporting to `kg baseline`
 
 ### Changed
 - render annotate matches as `text{{kg:<graph>|<node-ref>}}` typed markers instead of inline `[kg ... @...]` notes
+- evaluate each `node find` query once and reuse the result for JSON, compact and full output plus access logging
+- align BM25 retrieval to one deterministic implementation for persisted and in-memory indexes, with canonical-id tie-breaking and interned document tokens
+- reuse the persisted BM25 index on save when the indexed content is unchanged; stale, corrupt or older-format caches fall back to a rebuild
 - graph writes now serialize on an OS-held, per-graph lock that is released on process death; `KG_GRAPH_LOCK_TIMEOUT_MS` is unchanged
 - `kg` now requires Rust 1.89 or newer (declared `clippy.toml` MSRV); it uses the standard library's file locking instead of a hand-rolled lock file
 - every mutation validates the final candidate graph (built-in structural checks plus the discovered `.kg.schema.toml`) before persisting through a single commit boundary
@@ -17,6 +21,7 @@
 
 ### Fixed
 - persist node `valid_from`/`valid_to` in the `.kg` format so temporal queries and review see declared node validity after JSON migration
+- compute golden-set nDCG with the ideal count `min(k, unique expected ids)` instead of the number of returned rows, and reject empty expectations and invalid `k`
 - a killed writer could leave a lock file that blocked every later write
 - a redb sidecar-index failure could be reported as a failed mutation after the graph had already changed
 - stale, corrupt or older-format BM25 and `.kgindex` caches are now detected by format version and content fingerprint and are ignored instead of serving stale results
