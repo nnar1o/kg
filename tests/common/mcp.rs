@@ -273,6 +273,26 @@ pub fn run_kg_text_with_graph(client: &mut McpClient, graph: &str, script: &str)
     McpClient::tool_text(&resp)
 }
 
+/// Run the `kg` CLI binary inside `cwd` and return its stdout.
+///
+/// Sets `HOME` to `cwd` so the CLI resolves the same isolated workspace as the
+/// MCP client, and fails the test when the command exits non-zero.
+pub fn run_kg_cli(cwd: &Path, args: &[&str]) -> String {
+    let output = Command::new(std::env!("CARGO_BIN_EXE_kg"))
+        .current_dir(cwd)
+        .env("HOME", cwd)
+        .args(args)
+        .output()
+        .expect("run kg cli");
+    assert!(
+        output.status.success(),
+        "kg {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).to_string()
+}
+
 /// Create a graph through the MCP `kg` tool and assert it succeeded.
 pub fn create_graph(client: &mut McpClient, name: &str) {
     let response = run_kg(client, &format!("kg graph create {name}"));

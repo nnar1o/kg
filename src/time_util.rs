@@ -78,6 +78,21 @@ pub fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
 }
 
+/// Normalize a declared validity value for deterministic comparison.
+///
+/// Accepts the two formats stored in node and edge records: `YYYY-MM-DD` and
+/// RFC3339 UTC `YYYY-MM-DDTHH:MM:SSZ`. Returns `None` when the value cannot be
+/// parsed, so callers can report an invalid validity range.
+pub fn normalize_validity_timestamp(value: &str) -> Option<String> {
+    if crate::validate::is_valid_iso_date(value) {
+        return Some(format!("{value}T00:00:00Z"));
+    }
+    if crate::validate::is_valid_iso_utc_timestamp(value) {
+        return Some(value.to_owned());
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +147,25 @@ mod tests {
     #[test]
     fn is_leap_year_true_for_2024() {
         assert!(is_leap_year(2024));
+    }
+
+    #[test]
+    fn normalize_validity_timestamp_accepts_stored_formats() {
+        assert_eq!(
+            normalize_validity_timestamp("2026-04-01").as_deref(),
+            Some("2026-04-01T00:00:00Z")
+        );
+        assert_eq!(
+            normalize_validity_timestamp("2026-04-01T12:30:00Z").as_deref(),
+            Some("2026-04-01T12:30:00Z")
+        );
+    }
+
+    #[test]
+    fn normalize_validity_timestamp_rejects_unparseable_values() {
+        assert!(normalize_validity_timestamp("").is_none());
+        assert!(normalize_validity_timestamp("2026-13-01").is_none());
+        assert!(normalize_validity_timestamp("next week").is_none());
     }
 
     fn days_since_epoch(year: i64, month: u32, day: u32) -> i64 {

@@ -92,6 +92,22 @@ fn bytes(path: &Path) -> Vec<u8> {
     fs::read(path).expect("read file bytes")
 }
 
+/// The single writer lock file the CLI created under the workspace cache.
+fn write_lock_file(cwd: &Path) -> PathBuf {
+    let cache = cwd.join(".kg").join("cache");
+    let mut found: Vec<PathBuf> = fs::read_dir(&cache)
+        .unwrap_or_else(|err| panic!("read {}: {err}", cache.display()))
+        .map(|entry| entry.expect("cache entry").path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".write.lock"))
+        })
+        .collect();
+    assert_eq!(found.len(), 1, "expected one writer lock in {cache:?}");
+    found.pop().expect("one lock path")
+}
+
 // ---------------------------------------------------------------------------
 // Scenario 1: bootstrap, CRUD, query, validation and reopen
 // ---------------------------------------------------------------------------
@@ -489,7 +505,7 @@ fn workflow_invalid_schema_fails_closed_and_keeps_bytes() {
 }
 
 #[test]
-fn workflow_recovers_stale_cache_and_crashed_writer_lock() {
+fn workflow_recovers_stale_cache_and_leftover_lock_file() {
     // Stale cache: a newer graph file forces the index to be rebuilt.
     let (dir, mut client) = setup();
     create_graph(&mut client, "cache");
@@ -520,20 +536,26 @@ fn workflow_recovers_stale_cache_and_crashed_writer_lock() {
     let rebuilt = fs::read_to_string(&index).expect("read rebuilt index");
     assert!(rebuilt.contains("concept:cached "), "{rebuilt}");
 
-    // Crashed writer lock: an old lock file must not block the next write.
-    let (lock_dir, mut lock_client) = setup_with_env(&[
-        ("KG_GRAPH_LOCK_TIMEOUT_MS", "500"),
-        ("KG_GRAPH_LOCK_STALE_MS", "0"),
-    ]);
+    // Leftover lock file: writers serialize on an OS-held lock that the kernel
+    // releases when the process dies, so a lock file left behind by a killed
+    // writer is inert. It is also deliberately kept on disk (removing it could
+    // split ownership between two inodes), so the next write must succeed
+    // without touching it.
+    let (lock_dir, mut lock_client) = setup_with_env(&[("KG_GRAPH_LOCK_TIMEOUT_MS", "500")]);
     create_graph(&mut lock_client, "locked");
-    let lock_path = lock_dir
-        .path()
-        .join(".kg")
-        .join("cache")
-        .join("locked.kg.write.lock");
-    fs::create_dir_all(lock_path.parent().expect("lock parent")).expect("lock dir");
-    fs::write(&lock_path, "pid=999999 ts=0\n").expect("write stale lock");
+    let add = run_kg_with_graph(
+        &mut lock_client,
+        "locked",
+        r#"add concept:before_lock --name "Before Lock" --desc "first write" --source "DOC lock.md""#,
+    );
+    assert!(
+        !McpClient::tool_is_error(&add),
+        "initial write failed: {}",
+        McpClient::tool_text(&add)
+    );
 
+    let lock_path = write_lock_file(lock_dir.path());
+    fs::write(&lock_path, "pid=999999 ts=0\n").expect("simulate dead writer lock");
     let add = run_kg_with_graph(
         &mut lock_client,
         "locked",
@@ -541,10 +563,19 @@ fn workflow_recovers_stale_cache_and_crashed_writer_lock() {
     );
     assert!(
         !McpClient::tool_is_error(&add),
-        "stale lock blocked a write: {}",
+        "leftover lock file blocked a write: {}",
         McpClient::tool_text(&add)
     );
-    assert!(!lock_path.exists(), "recovered lock file should be removed");
+    assert!(
+        lock_path.is_file(),
+        "writer lock file must stay on disk for the next writer"
+    );
+    let get = run_kg_with_graph(&mut lock_client, "locked", "get concept:after_lock");
+    assert!(
+        !McpClient::tool_is_error(&get),
+        "write after a leftover lock was not persisted: {}",
+        McpClient::tool_text(&get)
+    );
 }
 
 // ---------------------------------------------------------------------------

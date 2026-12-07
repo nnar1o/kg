@@ -1,0 +1,76 @@
+{
+  "fixture_version": "retrieval-golden/v1",
+  "graph": "retrieval-golden",
+  "mode": "bm25",
+  "k": 5,
+  "cases": [
+    {
+      "id": "exact_id",
+      "kind": "exact",
+      "query": "concept:refrigerator",
+      "expected": ["concept:refrigerator"]
+    },
+    {
+      "id": "exact_name",
+      "kind": "exact",
+      "query": "Lodowka",
+      "expected": ["concept:refrigerator"]
+    },
+    {
+      "id": "alias_english",
+      "kind": "alias",
+      "query": "fridge",
+      "expected": ["concept:refrigerator"]
+    },
+    {
+      "id": "alias_polish",
+      "kind": "alias",
+      "query": "chlodziarka",
+      "expected": ["concept:refrigerator"]
+    },
+    {
+      "id": "fact",
+      "kind": "fact",
+      "query": "OAuth2 producenta",
+      "expected": ["interface:smart_api"]
+    },
+    {
+      "id": "note",
+      "kind": "note",
+      "query": "kalibracja turbo serwis",
+      "expected": ["concept:compressor"]
+    },
+    {
+      "id": "multiple_relevant",
+      "kind": "multiple",
+      "query": "no frost",
+      "expected": ["decision:no_frost_choice", "process:defrost"]
+    },
+    {
+      "id": "ambiguous_short",
+      "kind": "ambiguous",
+      "query": "drzwi",
+      "expected": ["concept:door", "concept:door_sensor"]
+    },
+    {
+      "id": "hub_distraction",
+      "kind": "hub",
+      "query": "smart api",
+      "expected": ["interface:smart_api"]
+    }
+  ],
+  "no_match": [
+    {
+      "id": "unrelated_domain",
+      "query": "kryptowaluta blockchain"
+    },
+    {
+      "id": "nonsense_tokens",
+      "query": "zzzqqq xyzzy"
+    },
+    {
+      "id": "feature_excluded_by_default",
+      "query": "filtr wody"
+    }
+  ]
+}

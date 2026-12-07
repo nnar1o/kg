@@ -121,7 +121,37 @@ Parameters: `domain` (string).
 |--------|--------|
 | `node` | find, get, add, modify, remove, batch add — field reference, source formats, provenance |
 | `edge` | add, batch add (dry-run), remove — relation dictionary |
-| `graph` | create, stats, check, audit, quality, gap-summary |
+| `graph` | create, stats, check, audit, quality, gap-summary — including read-only `quality review` |
+
+### Knowledge review
+
+`quality review` aggregates existing validation and quality signals into a
+bounded, evidence-based report. It is read-only: it never edits the graph,
+scans source files, merges duplicates or calls an AI provider.
+
+```text
+kg(graph: "fridge", script: "quality review --as-of 2026-05-01T00:00:00Z --limit 20 --json")
+```
+
+- `--as-of` is required and must be RFC3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`), so
+  repeated reviews are reproducible.
+- `--limit` must be positive and is applied after deterministic sorting;
+  `total_findings` and `counts_by_code` describe the full result.
+- Finding codes: `INVALID_REFERENCE`, `SCHEMA_VIOLATION`,
+  `INVALID_VALIDITY_RANGE`, `EXPIRED_VALIDITY`, `MISSING_DESCRIPTION`,
+  `MISSING_FACTS`, `MISSING_SOURCE`, `DUPLICATE_CANDIDATE`, `EDGE_GAP`.
+- Severity order is `error`, `warning`, `info`; within a severity, findings are
+  ordered by code, subject IDs and evidence.
+- Each finding carries explicit `evidence` and a deterministic `question`.
+  Review reports what the stored data says; it does not claim an expired or
+  incomplete record is false.
+- To correct a finding, apply a normal CRUD, merge or import command, then
+  review again with the same `--as-of` to confirm only the targeted finding
+  disappeared.
+
+Internal metadata nodes and generated records are excluded. Deep source-file
+checks are not run, so a review is safe on a machine without the source tree.
+
 | `schema` | node types, ID format, edge rules, G-prefix conventions |
 | `kql` | KQL query language syntax and examples |
 | `feedback` | YES/NO/NIL/PICK lines, passive feedback, feedback-required flow |

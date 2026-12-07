@@ -1,7 +1,45 @@
 mod common;
 
-use common::mcp::{McpClient, run_kg, run_kg_text, run_kg_with_graph, setup};
-use serde_json::json;
+use std::path::Path;
+
+use common::mcp::{McpClient, run_kg, run_kg_cli, run_kg_text, run_kg_with_graph, setup};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// Add a Concept node through the CLI so the review parity test can build a
+/// temporal graph without a live MCP client.
+fn add_review_node(cwd: &Path, graph: &str, id: &str, name: &str, valid_to: &str) {
+    let mut args = vec![
+        "graph",
+        graph,
+        "node",
+        "add",
+        id,
+        "--type",
+        "Concept",
+        "--name",
+        name,
+        "--description",
+        "review parity node",
+        "--domain-area",
+        "review",
+        "--provenance",
+        "U",
+        "--confidence",
+        "0.9",
+        "--created-at",
+        "2026-01-01T00:00:00Z",
+        "--source",
+        "DOC docs/review.md",
+        "--fact",
+        "review fact",
+    ];
+    if !valid_to.is_empty() {
+        args.push("--valid-to");
+        args.push(valid_to);
+    }
+    run_kg_cli(cwd, &args);
+}
 
 // ---------------------------------------------------------------------------
 
@@ -502,5 +540,75 @@ fn mcp_event_log_preserves_feedback_and_passive_resolution() {
         structured["steps"]
             .as_array()
             .is_some_and(|steps| { steps.iter().any(|step| step["kind"] == "passive_feedback") })
+    );
+}
+
+#[test]
+fn mcp_canonical_quality_review_matches_cli_json() {
+    let dir = TempDir::new().expect("temp dir");
+    let cwd = dir.path();
+    run_kg_cli(cwd, &["create", "review_parity"]);
+    add_review_node(cwd, "review_parity", "concept:alpha", "Alpha", "");
+    add_review_node(
+        cwd,
+        "review_parity",
+        "concept:expired",
+        "Expired",
+        "2026-04-01",
+    );
+    run_kg_cli(
+        cwd,
+        &[
+            "graph",
+            "review_parity",
+            "edge",
+            "add",
+            "concept:alpha",
+            "HAS",
+            "concept:expired",
+        ],
+    );
+
+    let cli_json = run_kg_cli(
+        cwd,
+        &[
+            "graph",
+            "review_parity",
+            "quality",
+            "review",
+            "--as-of",
+            "2026-05-01T00:00:00Z",
+            "--limit",
+            "100",
+            "--json",
+        ],
+    );
+
+    let mut client = McpClient::spawn(cwd);
+    let response = run_kg(
+        &mut client,
+        "kg review_parity quality review --as-of 2026-05-01T00:00:00Z --limit 100 --json",
+    );
+    assert!(
+        !McpClient::tool_is_error(&response),
+        "review step failed: {:?}",
+        response
+    );
+    let structured = response["result"]
+        .get("structuredContent")
+        .or_else(|| response["result"].get("structured_content"))
+        .expect("structured content");
+    let steps = structured["steps"].as_array().expect("steps");
+    let step = steps.first().expect("review step");
+    assert_eq!(step["ok"], true, "{step:#}");
+    let mcp_json = step["stdout"].as_str().expect("step stdout");
+
+    let cli_value: Value = serde_json::from_str(&cli_json).expect("cli json");
+    let mcp_value: Value = serde_json::from_str(mcp_json).expect("mcp json");
+    assert_eq!(cli_value, mcp_value, "CLI and MCP review differ");
+    assert!(cli_value["total_findings"].as_u64().expect("total") > 0);
+    assert_eq!(
+        cli_value["findings"][0]["code"].as_str(),
+        Some("EXPIRED_VALIDITY")
     );
 }

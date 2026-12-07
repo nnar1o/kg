@@ -98,13 +98,8 @@ pub fn ensure_kgindex_fresh(graph_path: &Path) -> Result<()> {
     let should_rebuild = if !index_path.exists() {
         true
     } else {
-        let graph_mtime = fs::metadata(graph_path)
-            .and_then(|m| m.modified())
-            .with_context(|| format!("failed to read graph mtime: {}", graph_path.display()))?;
-        let index_mtime = fs::metadata(&index_path)
-            .and_then(|m| m.modified())
-            .with_context(|| format!("failed to read kgindex mtime: {}", index_path.display()))?;
-        index_mtime < graph_mtime
+        let current = graph_fingerprint(graph_path)?;
+        !read_index_header(&index_path)?.is_some_and(|header| header.matches(&current))
     };
 
     if should_rebuild {
@@ -118,8 +113,14 @@ pub fn lookup_node_line(graph_path: &Path, node_id: &str) -> Option<usize> {
     if !index_path.exists() {
         return None;
     }
+    let current = graph_fingerprint(graph_path).ok()?;
     let raw = fs::read_to_string(index_path).ok()?;
-    for line in raw.lines() {
+    let mut lines = raw.lines();
+    let header = KgIndexHeader::parse(lines.next()?)?;
+    if !header.matches(&current) {
+        return None;
+    }
+    for line in lines {
         let (id, line_no) = line.split_once(' ')?;
         if id == node_id {
             return line_no.trim().parse::<usize>().ok();
@@ -158,9 +159,75 @@ pub fn rebuild_kgindex(graph_path: &Path) -> Result<()> {
             .with_context(|| format!("failed to create cache directory: {}", parent.display()))?;
     }
 
-    fs::write(&index_path, format!("{}\n", lines.join("\n")))
-        .with_context(|| format!("failed to write kgindex file: {}", index_path.display()))?;
-    Ok(())
+    let header = KgIndexHeader {
+        format_version: KGINDEX_FORMAT_VERSION,
+        graph_fingerprint: crate::fingerprint::content_fingerprint(raw.as_bytes()),
+    }
+    .render();
+    let content = format!("{header}\n{}\n", lines.join("\n"));
+    // Publish through a temp file so a crashed rebuild never leaves a partial
+    // offset table that later looks valid.
+    let tmp = index_path.with_file_name(format!(
+        ".{}.tmp.{}",
+        index_path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "kgindex".to_owned()),
+        std::process::id()
+    ));
+    let result = fs::write(&tmp, content)
+        .with_context(|| format!("failed to write kgindex file: {}", tmp.display()))
+        .and_then(|()| {
+            fs::rename(&tmp, &index_path)
+                .with_context(|| format!("failed to publish kgindex: {}", index_path.display()))
+        });
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
+const KGINDEX_FORMAT_VERSION: u32 = 2;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct KgIndexHeader {
+    format_version: u32,
+    graph_fingerprint: String,
+}
+
+impl KgIndexHeader {
+    fn render(&self) -> String {
+        format!(
+            "# kgindex v{} {}",
+            self.format_version, self.graph_fingerprint
+        )
+    }
+
+    fn parse(line: &str) -> Option<Self> {
+        let rest = line.strip_prefix("# kgindex v")?;
+        let (version, fingerprint) = rest.split_once(' ')?;
+        Some(Self {
+            format_version: version.parse().ok()?,
+            graph_fingerprint: fingerprint.trim().to_owned(),
+        })
+    }
+
+    fn matches(&self, current_fingerprint: &str) -> bool {
+        self.format_version == KGINDEX_FORMAT_VERSION
+            && self.graph_fingerprint == current_fingerprint
+    }
+}
+
+fn graph_fingerprint(graph_path: &Path) -> Result<String> {
+    let bytes = fs::read(graph_path)
+        .with_context(|| format!("failed to read graph file: {}", graph_path.display()))?;
+    Ok(crate::fingerprint::content_fingerprint(&bytes))
+}
+
+fn read_index_header(index_path: &Path) -> Result<Option<KgIndexHeader>> {
+    let raw = fs::read_to_string(index_path)
+        .with_context(|| format!("failed to read kgindex: {}", index_path.display()))?;
+    Ok(raw.lines().next().and_then(KgIndexHeader::parse))
 }
 
 fn parse_node_id_from_header(line: &str) -> Option<String> {
@@ -248,5 +315,41 @@ mod tests {
             Some(1)
         );
         assert_eq!(lookup_node_line(&graph_path, "process:cooling"), Some(4));
+    }
+
+    #[test]
+    fn stale_kgindex_is_not_used_and_is_rebuilt_on_refresh() {
+        use super::ensure_kgindex_fresh;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let graph_path = dir.path().join("stale.kg");
+        std::fs::write(&graph_path, "@ K:concept:refrigerator\nN Lodowka\nD Desc\n")
+            .expect("write graph");
+        rebuild_kgindex(&graph_path).expect("build index");
+        assert_eq!(
+            lookup_node_line(&graph_path, "concept:refrigerator"),
+            Some(1)
+        );
+
+        std::fs::write(
+            &graph_path,
+            "@ K:concept:added\nN Added\nD Desc\n@ K:concept:refrigerator\nN Lodowka\nD Desc\n",
+        )
+        .expect("rewrite graph");
+
+        assert_eq!(
+            lookup_node_line(&graph_path, "concept:refrigerator"),
+            None,
+            "offsets from another graph version must not be used"
+        );
+
+        ensure_kgindex_fresh(&graph_path).expect("refresh index");
+        assert_eq!(
+            lookup_node_line(&graph_path, "concept:refrigerator"),
+            Some(4)
+        );
+        let raw = std::fs::read_to_string(kgindex_path(&graph_path).expect("index path"))
+            .expect("read index");
+        assert!(raw.starts_with("# kgindex v2 "), "unexpected header: {raw}");
     }
 }

@@ -1,20 +1,19 @@
 use serde::Serialize;
 
-use crate::graph::{GraphFile, Node};
-use crate::index::Bm25Index;
+use crate::graph::Node;
 use crate::output;
 
 #[derive(Debug, Serialize)]
-pub(crate) struct FindQueryResult {
+pub(crate) struct FindQueryResult<'a> {
     query: String,
     count: usize,
-    nodes: Vec<ScoredFindNode>,
+    nodes: Vec<ScoredFindNode<'a>>,
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct ScoredFindNode {
+pub(crate) struct ScoredFindNode<'a> {
     score: i64,
-    node: Node,
+    node: &'a Node,
     #[serde(skip_serializing_if = "Option::is_none")]
     score_breakdown: Option<ScoredFindBreakdown>,
 }
@@ -32,40 +31,26 @@ pub(crate) struct ScoredFindBreakdown {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct FindResponse {
+pub(crate) struct FindResponse<'a> {
     total: usize,
-    queries: Vec<FindQueryResult>,
+    queries: Vec<FindQueryResult<'a>>,
 }
 
-pub(crate) fn render_find_json_with_index(
-    graph: &GraphFile,
-    queries: &[String],
-    limit: usize,
-    include_metadata: bool,
-    mode: output::FindMode,
+/// Render previously evaluated queries as JSON without searching again.
+pub(crate) fn render_find_json(
+    evaluations: &[output::FindEvaluation],
     debug_score: bool,
-    index: Option<&Bm25Index>,
-    tune: Option<&output::FindTune>,
 ) -> String {
     let mut total = 0usize;
-    let mut results = Vec::new();
-    for query in queries {
-        let (count, scored_nodes) = output::find_scored_nodes_and_total_with_index_tuned(
-            graph,
-            query,
-            limit,
-            true,
-            include_metadata,
-            mode,
-            index,
-            tune,
-        );
-        total += count;
-        let nodes = scored_nodes
-            .into_iter()
+    let mut results = Vec::with_capacity(evaluations.len());
+    for evaluation in evaluations {
+        total += evaluation.total;
+        let nodes = evaluation
+            .rows
+            .iter()
             .map(|entry| ScoredFindNode {
                 score: entry.score,
-                node: entry.node,
+                node: &entry.node,
                 score_breakdown: debug_score.then_some(ScoredFindBreakdown {
                     raw_relevance: entry.breakdown.raw_relevance,
                     normalized_relevance: entry.breakdown.normalized_relevance,
@@ -79,8 +64,8 @@ pub(crate) fn render_find_json_with_index(
             })
             .collect();
         results.push(FindQueryResult {
-            query: query.clone(),
-            count,
+            query: evaluation.query.clone(),
+            count: evaluation.total,
             nodes,
         });
     }
@@ -124,35 +109,39 @@ mod tests {
     }
 
     #[test]
-    fn render_find_json_with_index_empty_result() {
+    fn render_find_json_empty_result() {
         let graph = GraphFile::new("test");
-        let json = render_find_json_with_index(
+        let evaluation = output::evaluate_find(
             &graph,
-            &["nonexistent".to_owned()],
+            "nonexistent",
             10,
             false,
-            crate::output::FindMode::Fuzzy,
             false,
+            crate::output::FindMode::Fuzzy,
             None,
             None,
         );
+        let json = render_find_json(&[evaluation], false);
         assert!(json.contains("\"total\": 0"));
         assert!(json.contains("\"nodes\": []"));
     }
 
     #[test]
-    fn render_find_json_with_index_multi_query() {
+    fn render_find_json_multi_query() {
         let graph = GraphFile::new("test");
-        let json = render_find_json_with_index(
-            &graph,
-            &["a".to_owned(), "b".to_owned()],
-            5,
-            false,
-            crate::output::FindMode::Fuzzy,
-            false,
-            None,
-            None,
-        );
+        let evaluations = ["a", "b"].map(|query| {
+            output::evaluate_find(
+                &graph,
+                query,
+                5,
+                false,
+                false,
+                crate::output::FindMode::Fuzzy,
+                None,
+                None,
+            )
+        });
+        let json = render_find_json(&evaluations, false);
         assert_eq!(json.matches("\"query\"").count(), 2);
     }
 }

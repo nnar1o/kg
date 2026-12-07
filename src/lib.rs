@@ -6,18 +6,21 @@
 
 mod access_log;
 mod analysis;
-mod annotate;
+pub mod annotate;
 mod app;
 mod auto_update;
 mod cache_paths;
 mod cli;
 mod code_symbols;
+mod commit;
 mod config;
 mod document_sections;
 mod event_log;
 mod export_html;
 mod facts;
+mod fault;
 mod find_render;
+mod fingerprint;
 pub mod graph;
 mod graph_clusters;
 mod graph_diff;
@@ -32,6 +35,8 @@ mod kg_sidecar;
 mod kql;
 mod ops;
 pub mod output;
+pub mod retrieval_eval;
+pub mod review;
 mod schema;
 pub mod scl;
 mod scoring;
@@ -48,7 +53,7 @@ pub use graph_lock::acquire_for_graph as acquire_graph_write_lock;
 pub use output::FindMode;
 
 // Re-export extracted functions for cross-module access.
-pub(crate) use find_render::render_find_json_with_index;
+pub(crate) use find_render::render_find_json;
 pub(crate) use find_render::render_node_json;
 // Re-export for tests and cross-module access.
 #[cfg_attr(not(test), allow(unused_imports))]
@@ -59,13 +64,33 @@ pub use config::resolve_default_graph;
 
 // Re-export validation constants for schema tools.
 pub use validate::{
-    EDGE_TYPE_RULES, TYPE_TO_PREFIX, VALID_RELATIONS, VALID_TYPES, canonicalize_node_id_for_type,
-    edge_type_rule, format_edge_source_type_error, format_edge_target_type_error,
-    is_valid_node_type, is_valid_relation, normalize_node_id,
+    EDGE_TYPE_RULES, TYPE_TO_PREFIX, VALID_RELATIONS, VALID_TYPES, ValidationReport,
+    canonicalize_node_id_for_type, edge_type_rule, format_edge_source_type_error,
+    format_edge_target_type_error, is_valid_node_type, is_valid_relation, normalize_node_id,
+    validate_graph,
 };
 
 // Re-export BM25 index for embedding and benchmarks.
+pub use annotate::{collect_annotations, node_ref, render_annotated_text_with_graph};
 pub use index::Bm25Index;
+
+/// Return the upstream SCL help text used by the `kg` MCP contract.
+pub fn help_text(domain: &str) -> String {
+    match domain {
+        "scl" | "script" => "SCL commands:\nfind <query>\nget <id>\nadd <id> --name \"Name\"\nmodify <id> --field value\nremove <id>\nconnect <src> <REL> <dst>\ndisconnect <src> <REL> <dst>\nlist nodes|edges|types|relations|graphs\nstats\nuse <graph>\nstrict".to_owned(),
+        "schema" => schema_text(),
+        "all" => format!("{}\n\n{}", schema_text(), help_text("scl")),
+        _ => format!("Knowledge graph help for `{domain}`. Use `all`, `schema`, or `scl`."),
+    }
+}
+
+/// Return a deterministic schema reference without duplicating upstream
+/// validation constants in the host application.
+pub fn schema_text() -> String {
+    let node_types = VALID_TYPES.join(", ");
+    let relations = VALID_RELATIONS.join(", ");
+    format!("Node types: {node_types}\nRelations: {relations}")
+}
 
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -82,7 +107,7 @@ use cli::{
     ImportMarkdownArgs, MergeStrategy, NodeCommand, NoteAddArgs, NoteCommand, NoteListArgs,
     ScoreAllArgs, SplitArgs, TemporalSource, TimelineArgs, UpdateArgs, VectorCommand,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 // (graph types are re-exported above)
 use storage::{GraphStore, graph_store};
 
@@ -104,7 +129,6 @@ use app::graph_transfer_temporal::{
 };
 
 use schema::{GraphSchema, SchemaViolation};
-use validate::validate_graph;
 
 // Import extracted module functions.
 use graph_clusters::execute_clusters;
@@ -177,9 +201,7 @@ pub(crate) fn bail_on_schema_violations(violations: &[SchemaViolation]) -> Resul
 }
 
 pub fn validate_node_add_with_schema(cwd: &Path, node: &Node) -> Result<()> {
-    let schema = GraphSchema::discover(cwd)
-        .with_context(|| format!("failed to discover schema from {}", cwd.display()))?
-        .map(|(_, schema)| schema);
+    let schema = discover_graph_schema(cwd)?;
     if let Some(schema) = schema.as_ref() {
         let violations = schema.validate_node_add(node);
         bail_on_schema_violations(&violations)?;
@@ -187,32 +209,17 @@ pub fn validate_node_add_with_schema(cwd: &Path, node: &Node) -> Result<()> {
     Ok(())
 }
 
-fn validate_graph_with_schema(graph: &GraphFile, schema: &GraphSchema) -> Vec<SchemaViolation> {
-    let mut all_violations = Vec::new();
-    for node in &graph.nodes {
-        all_violations.extend(schema.validate_node_add(node));
-    }
-    let node_type_map: std::collections::HashMap<&str, &str> = graph
-        .nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.r#type.as_str()))
-        .collect();
-    for edge in &graph.edges {
-        if let (Some(src_type), Some(tgt_type)) = (
-            node_type_map.get(edge.source_id.as_str()),
-            node_type_map.get(edge.target_id.as_str()),
-        ) {
-            all_violations.extend(schema.validate_edge_add(
-                &edge.source_id,
-                src_type,
-                &edge.relation,
-                &edge.target_id,
-                tgt_type,
-            ));
-        }
-    }
-    all_violations.extend(schema.validate_uniqueness(&graph.nodes));
-    all_violations
+/// Discover `.kg.schema.toml` and fail closed: a schema that exists but cannot
+/// be read or parsed is an error, never silently ignored. A schema that is
+/// simply absent is fine.
+pub(crate) fn discover_graph_schema(cwd: &Path) -> Result<Option<GraphSchema>> {
+    let discovered = GraphSchema::discover(cwd).with_context(|| {
+        format!(
+            "failed to load custom graph schema discovered from {} (looked for .kg.schema.toml)",
+            cwd.display()
+        )
+    })?;
+    Ok(discovered.map(|(_path, schema)| schema))
 }
 
 // ---------------------------------------------------------------------------
@@ -379,9 +386,11 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
         Command::Init(args) => Ok(init::render_init(&args)),
         Command::Create { graph_name } => {
             let store = graph_store(cwd, graph_root, false)?;
+            let path = store.create_graph_path(&graph_name);
+            let _graph_write_lock = graph_lock::acquire_for_graph(&path)?;
             let path = store.create_graph(&graph_name)?;
             let graph_file = store.load_graph(&path)?;
-            append_event_snapshot(&path, "graph.create", Some(graph_name.clone()), &graph_file)?;
+            append_event_after_commit(&path, "graph.create", Some(graph_name.clone()), &graph_file);
             Ok(format!("+ created {}\n", path.display()))
         }
         Command::Diff { left, right, json } => {
@@ -398,7 +407,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
             strategy,
         } => {
             let store = graph_store(cwd, graph_root, false)?;
-            merge_graphs(store.as_ref(), &target, &source, strategy)
+            merge_graphs(cwd, store.as_ref(), &target, &source, strategy)
         }
         Command::List(args) => {
             let store = graph_store(cwd, graph_root, false)?;
@@ -416,13 +425,20 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
         } => {
             let store = graph_store(cwd, graph_root, legacy)?;
             let path = store.resolve_graph_path(&graph)?;
-            let _graph_write_lock = if graph_command_mutates(&command) {
+            let mutates = graph_command_mutates(&command);
+            let _graph_write_lock = if mutates {
                 Some(graph_lock::acquire_for_graph(&path)?)
             } else {
                 None
             };
             let mut graph_file = store.load_graph(&path)?;
-            let schema = GraphSchema::discover(cwd).ok().flatten().map(|(_, s)| s);
+            // Only mutations need the custom schema: an unreadable schema must
+            // fail a write, but it must never make an existing graph unreadable.
+            let schema = if mutates {
+                discover_graph_schema(cwd)?
+            } else {
+                None
+            };
             let user_short_uid = config::ensure_user_short_uid(cwd);
 
             match command {
@@ -456,7 +472,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                         path: &path,
                         graph_file: &mut graph_file,
                         store: store.as_ref(),
-                        _schema: schema.as_ref(),
+                        schema: schema.as_ref(),
                     },
                 ),
 
@@ -475,7 +491,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::Check(args) => Ok(execute_check(&graph_file, cwd, &args)),
                 GraphCommand::Audit(args) => Ok(execute_audit(&graph_file, cwd, &args)),
 
-                GraphCommand::Quality { command } => Ok(execute_quality(command, &graph_file)),
+                GraphCommand::Quality { command } => execute_quality(command, &graph_file, cwd),
 
                 // Short aliases (e.g. `kg graph fridge missing-descriptions`)
                 GraphCommand::MissingDescriptions(args) => {
@@ -519,7 +535,7 @@ fn execute(cli: Cli, cwd: &Path, graph_root: &Path) -> Result<String> {
                 GraphCommand::Facts(args) => Ok(execute_facts(&graph_file, &args)),
                 GraphCommand::ExportJson(args) => execute_export_json(&graph, &graph_file, args),
                 GraphCommand::ImportJson(args) => {
-                    execute_import_json(&path, &graph, store.as_ref(), args)
+                    execute_import_json(&path, &graph, store.as_ref(), schema.as_ref(), args)
                 }
                 GraphCommand::ExportDot(args) => execute_export_dot(&graph, &graph_file, args),
                 GraphCommand::ExportMermaid(args) => {
@@ -653,18 +669,13 @@ fn execute_score_all(graph: &GraphFile, path: &Path, args: &ScoreAllArgs) -> Res
 fn execute_update(ctx: GraphCommandContext<'_>, _args: UpdateArgs) -> Result<String> {
     let summary = auto_update::auto_update_graph(ctx.graph_file)?;
 
-    if let Some(schema) = ctx.schema {
-        let violations = validate_graph_with_schema(ctx.graph_file, schema);
-        bail_on_schema_violations(&violations)?;
-    }
-
-    ctx.store.save_graph(&ctx.path, ctx.graph_file)?;
-    append_event_snapshot(
-        &ctx.path,
+    crate::commit::commit_graph(ctx.store, ctx.path, ctx.graph_file, ctx.schema)?;
+    append_event_after_commit(
+        ctx.path,
         "graph.update",
         Some(ctx.graph_name.to_string()),
-        &ctx.graph_file,
-    )?;
+        ctx.graph_file,
+    );
 
     Ok(format!(
         "= update\n- roots_updated: {}\n- nodes_added: {}\n- nodes_updated: {}\n- nodes_removed: {}\n- edges_added: {}\n- edges_removed: {}\n- notes_removed: {}\n",
@@ -816,6 +827,29 @@ pub(crate) fn append_event_snapshot(
     event_log::append_snapshot(path, action, detail, graph)
 }
 
+/// Append the post-commit history entry without ever turning a committed
+/// mutation into a reported failure: the event log is optional derived data.
+pub(crate) fn append_event_after_commit(
+    path: &Path,
+    action: &str,
+    detail: Option<String>,
+    graph: &GraphFile,
+) {
+    if let Some(error) = crate::fault::injected(crate::fault::Seam::EventLog) {
+        eprintln!(
+            "warning: graph {} committed but the event log entry was skipped: {error}",
+            path.display()
+        );
+        return;
+    }
+    if let Err(error) = append_event_snapshot(path, action, detail, graph) {
+        eprintln!(
+            "warning: graph {} committed but the event log entry was not written: {error}",
+            path.display()
+        );
+    }
+}
+
 fn configure_event_log_mode(cli_switch_enabled: bool) {
     if cli_switch_enabled {
         EVENT_LOG_MODE.store(2, Ordering::Relaxed);
@@ -853,6 +887,7 @@ pub(crate) fn import_graph_json(
     graph: &str,
     input: &str,
     store: &dyn GraphStore,
+    schema: Option<&GraphSchema>,
 ) -> Result<String> {
     let raw = std::fs::read_to_string(input)
         .with_context(|| format!("failed to read import file: {input}"))?;
@@ -860,8 +895,8 @@ pub(crate) fn import_graph_json(
         serde_json::from_str(&raw).with_context(|| format!("invalid JSON: {input}"))?;
     imported.metadata.name = graph.to_owned();
     imported.refresh_counts();
-    store.save_graph(path, &imported)?;
-    append_event_snapshot(path, "graph.import", Some(input.to_owned()), &imported)?;
+    crate::commit::commit_graph(store, path, &mut imported, schema)?;
+    append_event_after_commit(path, "graph.import", Some(input.to_owned()), &imported);
     Ok(format!("+ imported {input} -> {graph}\n"))
 }
 
@@ -889,12 +924,8 @@ pub(crate) fn import_graph_csv(
             strategy,
         },
     )?;
-    if let Some(schema) = schema {
-        let all_violations = validate_graph_with_schema(graph_file, schema);
-        bail_on_schema_violations(&all_violations)?;
-    }
-    store.save_graph(path, graph_file)?;
-    append_event_snapshot(path, "graph.import-csv", None, graph_file)?;
+    crate::commit::commit_graph(store, path, graph_file, schema)?;
+    append_event_after_commit(path, "graph.import-csv", None, graph_file);
     let mut lines = vec![format!("+ imported csv into {graph}")];
     lines.extend(import_csv::merge_summary_lines(&summary));
     Ok(format!("{}\n", lines.join("\n")))
@@ -920,12 +951,8 @@ pub(crate) fn import_graph_markdown(
             strategy,
         },
     )?;
-    if let Some(schema) = schema {
-        let all_violations = validate_graph_with_schema(graph_file, schema);
-        bail_on_schema_violations(&all_violations)?;
-    }
-    store.save_graph(path, graph_file)?;
-    append_event_snapshot(path, "graph.import-md", Some(args.path.clone()), graph_file)?;
+    crate::commit::commit_graph(store, path, graph_file, schema)?;
+    append_event_after_commit(path, "graph.import-md", Some(args.path.clone()), graph_file);
     let mut lines = vec![format!("+ imported markdown into {graph}")];
     lines.extend(import_csv::merge_summary_lines(&summary));
     Ok(format!("{}\n", lines.join("\n")))
@@ -2068,17 +2095,6 @@ struct BaselineCostMetrics {
 }
 
 #[derive(Debug, Serialize)]
-struct GoldenSetMetrics {
-    cases: usize,
-    hits_any: usize,
-    top1_hits: usize,
-    hit_rate: f64,
-    top1_rate: f64,
-    mrr: f64,
-    ndcg_at_k: f64,
-}
-
-#[derive(Debug, Serialize)]
 struct BaselineQualityScore {
     description_coverage: f64,
     facts_coverage: f64,
@@ -2094,13 +2110,7 @@ struct BaselineReport {
     quality_score: BaselineQualityScore,
     feedback: BaselineFeedbackMetrics,
     cost: BaselineCostMetrics,
-    golden: Option<GoldenSetMetrics>,
-}
-
-#[derive(Debug, Deserialize)]
-struct GoldenSetCase {
-    query: String,
-    expected: Vec<String>,
+    golden: Option<retrieval_eval::GoldenSetReport>,
 }
 
 fn parse_feedback_entries(cwd: &Path, graph_name: &str) -> Result<Vec<FeedbackLogEntry>> {
@@ -2212,7 +2222,10 @@ fn compute_quality_score(snapshot: &crate::analysis::QualitySnapshot) -> Baselin
     }
 }
 
-fn eval_golden_set(graph: &GraphFile, args: &BaselineArgs) -> Result<Option<GoldenSetMetrics>> {
+fn eval_golden_set(
+    graph: &GraphFile,
+    args: &BaselineArgs,
+) -> Result<Option<retrieval_eval::GoldenSetReport>> {
     if matches!(args.mode, CliFindMode::Vector) {
         anyhow::bail!("baseline does not support --mode vector");
     }
@@ -2223,81 +2236,75 @@ fn eval_golden_set(graph: &GraphFile, args: &BaselineArgs) -> Result<Option<Gold
 
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read golden set: {path}"))?;
-    let cases: Vec<GoldenSetCase> =
-        serde_json::from_str(&raw).with_context(|| format!("invalid golden set JSON: {path}"))?;
+    let fixture = retrieval_eval::GoldenFixture::parse(&raw)?;
 
-    if cases.is_empty() {
-        return Ok(Some(GoldenSetMetrics {
-            cases: 0,
-            hits_any: 0,
-            top1_hits: 0,
-            hit_rate: 0.0,
-            top1_rate: 0.0,
-            mrr: 0.0,
-            ndcg_at_k: 0.0,
-        }));
+    let k = args.find_limit;
+    if k == 0 {
+        anyhow::bail!("--find-limit must be at least 1 for golden evaluation");
+    }
+    let mode_label = find_mode_label(args.mode);
+    if let Some(graph_name) = fixture.graph.as_deref() {
+        if graph_name != graph.metadata.name {
+            anyhow::bail!(
+                "golden set targets graph `{graph_name}` but the loaded graph is `{}`",
+                graph.metadata.name
+            );
+        }
+    }
+    if let Some(fixture_mode) = fixture.mode.as_deref() {
+        if fixture_mode != mode_label {
+            anyhow::bail!(
+                "golden set records mode `{fixture_mode}` but evaluation runs `{mode_label}`"
+            );
+        }
+    }
+    if let Some(fixture_k) = fixture.k {
+        if fixture_k != k {
+            anyhow::bail!("golden set records k={fixture_k} but --find-limit is {k}");
+        }
     }
 
     let mode = map_find_mode(args.mode);
-    let mut hits_any = 0usize;
-    let mut top1_hits = 0usize;
-    let mut mrr_sum = 0.0;
-    let mut ndcg_sum = 0.0;
+    let mut case_metrics = Vec::with_capacity(fixture.cases.len());
+    let mut duplicate_returns = 0usize;
+    for case in &fixture.cases {
+        let returned: Vec<String> =
+            output::find_nodes(graph, &case.query, k, args.include_features, false, mode)
+                .into_iter()
+                .map(|node| node.id)
+                .collect();
+        let metrics = retrieval_eval::evaluate_case(&returned, &case.expected, k)
+            .with_context(|| format!("golden case {}", case.id))?;
+        duplicate_returns += metrics.duplicate_returns;
+        case_metrics.push(metrics);
+    }
 
-    for case in &cases {
-        let results = output::find_nodes(
-            graph,
-            &case.query,
-            args.find_limit,
-            args.include_features,
-            false,
-            mode,
-        );
-
-        let mut first_rank: Option<usize> = None;
-        for (idx, node) in results.iter().enumerate() {
-            if case.expected.iter().any(|id| id == &node.id) {
-                first_rank = Some(idx + 1);
-                break;
-            }
-        }
-
-        if let Some(rank) = first_rank {
-            hits_any += 1;
-            if rank == 1 {
-                top1_hits += 1;
-            }
-            mrr_sum += 1.0 / rank as f64;
-        }
-
-        let mut dcg = 0.0;
-        for (idx, node) in results.iter().enumerate() {
-            if case.expected.iter().any(|id| id == &node.id) {
-                let denom = (idx as f64 + 2.0).log2();
-                dcg += 1.0 / denom;
-            }
-        }
-        let ideal_hits = case.expected.len().min(results.len());
-        let mut idcg = 0.0;
-        for rank in 0..ideal_hits {
-            let denom = (rank as f64 + 2.0).log2();
-            idcg += 1.0 / denom;
-        }
-        if idcg > 0.0 {
-            ndcg_sum += dcg / idcg;
+    let mut false_positives = 0usize;
+    for case in &fixture.no_match {
+        let hits = output::find_nodes(graph, &case.query, k, args.include_features, false, mode);
+        if !hits.is_empty() {
+            false_positives += 1;
         }
     }
 
-    let total = cases.len() as f64;
-    Ok(Some(GoldenSetMetrics {
-        cases: cases.len(),
-        hits_any,
-        top1_hits,
-        hit_rate: hits_any as f64 / total,
-        top1_rate: top1_hits as f64 / total,
-        mrr: mrr_sum / total,
-        ndcg_at_k: ndcg_sum / total,
-    }))
+    Ok(Some(retrieval_eval::aggregate(
+        &fixture.fixture_version,
+        mode_label,
+        k,
+        &case_metrics,
+        fixture.no_match.len(),
+        false_positives,
+        duplicate_returns,
+    )))
+}
+
+fn find_mode_label(mode: CliFindMode) -> &'static str {
+    match mode {
+        CliFindMode::Fuzzy => "fuzzy",
+        CliFindMode::Bm25 => "bm25",
+        CliFindMode::Hybrid => "hybrid",
+        CliFindMode::Vector => "vector",
+    }
 }
 
 pub(crate) fn render_baseline_report(
@@ -2417,11 +2424,28 @@ pub(crate) fn render_baseline_report(
 
     if let Some(golden) = report.golden {
         lines.push(String::from("golden_set:"));
+        lines.push(format!("- fixture_version: {}", golden.fixture_version));
+        lines.push(format!("- mode: {}", golden.mode));
+        lines.push(format!("- k: {}", golden.k));
+        lines.push(format!("- evaluated: {}", golden.evaluated));
         lines.push(format!("- cases: {}", golden.cases));
-        lines.push(format!("- hit_rate: {:.1}%", golden.hit_rate * 100.0));
-        lines.push(format!("- top1_rate: {:.1}%", golden.top1_rate * 100.0));
-        lines.push(format!("- mrr: {:.3}", golden.mrr));
-        lines.push(format!("- ndcg@k: {:.3}", golden.ndcg_at_k));
+        if golden.evaluated {
+            lines.push(format!("- hit_rate: {:.1}%", golden.hit_rate * 100.0));
+            lines.push(format!("- top1_rate: {:.1}%", golden.top1_rate * 100.0));
+            lines.push(format!("- mrr: {:.3}", golden.mrr));
+            lines.push(format!("- ndcg@k: {:.3}", golden.ndcg_at_k));
+        } else {
+            lines.push(String::from(
+                "- note: no positive cases, evaluation skipped",
+            ));
+        }
+        lines.push(format!("- no_match_cases: {}", golden.no_match_cases));
+        lines.push(format!("- false_positives: {}", golden.false_positives));
+        lines.push(format!(
+            "- false_positive_rate: {:.1}%",
+            golden.false_positive_rate * 100.0
+        ));
+        lines.push(format!("- duplicate_returns: {}", golden.duplicate_returns));
     }
 
     Ok(format!("{}\n", lines.join("\n")))

@@ -61,3 +61,38 @@ from the actual CI run URL before a release is declared ready.
 - No release or tag was created. Release publishing remains tag-only and
   outside CI tests.
 - No historical platform logs are claimed as verified.
+
+## Integration with master
+
+This branch was based on `6d9af23`. Before merge, `master` (at `ecf6de1`)
+advanced with the archived `harden-graph-persistence`,
+`improve-deterministic-retrieval` and `add-knowledge-review` changes. The merge
+adopted master's newer contracts where they superseded this branch:
+
+- **Writer lock.** Master replaced the hand-rolled create-new lock file with an
+  OS-held advisory lock that the kernel releases on process death, so a stale
+  lock can no longer exist. `KG_GRAPH_LOCK_STALE_MS` and `remove_stale_lock`
+  were dropped with their unit test, and `src/graph_lock.rs` is master's
+  version unchanged.
+- **Lock scenario.** `workflow_recovers_stale_cache_and_crashed_writer_lock`
+  became `workflow_recovers_stale_cache_and_leftover_lock_file`. It still
+  rebuilds a stale cache, then proves the new guarantee: a lock file left by a
+  killed writer is inert, the next write succeeds and persists, and the lock
+  file is deliberately kept on disk for reuse. A killed-process assertion is
+  not added because the harness has no deterministic way to hold the lock from
+  a second process; master's `graph_lock` unit tests cover concurrent writers.
+- **MCP tests.** The branch's extraction into `tests/common/mcp.rs` was kept
+  together with master's review-parity test; `run_kg_cli` moved into the shared
+  harness and `add_review_node` stays local to `tests/mcp_integration.rs`.
+- **Legacy fixture.** The fixture nodes now carry ids the write-time validator
+  accepts (`^:graph_info` with type `^`, `verylegacy:generated_record`), which
+  is also what older `kg` versions wrote for graph info. Retired feedback
+  metadata, scan flags, the graph-info node and the generated record are still
+  covered by read, explicit edit, export and reload. Migrated legacy ids that
+  do not satisfy the current schema (for example `x:legacy` of type
+  `verylegacy`) stay readable but a later mutation fails closed, as
+  `safe-persistence` requires; master's migration tests cover that read path.
+- **Benchmark ids.** `benches/cli_e2e.rs` generated `type:<n>` node ids, which
+  the new write-time validation rejects and which made `cargo test
+  --all-targets` fail on master too. Ids are now `type:node<n>`, matching the
+  other helper in the same file.

@@ -146,6 +146,39 @@ Use these as reference patterns for high-quality, traceable graph data. All oper
 - Attach multiple `sources[]` with explicit, auditable context.
 - Use edge `detail` to explain causal or operational meaning, not just restate relation.
 
+### Review Then Fix (Knowledge Quality Loop)
+
+Use the built-in review to find stale, incomplete or inconsistent knowledge,
+then apply one explicit change at a time. Review never edits the graph, scans
+source files or calls an AI provider.
+
+```json
+{
+  "tool": "kg",
+  "arguments": {
+    "graph": "fridge",
+    "script": "quality review --as-of 2026-05-01T00:00:00Z --limit 20 --json"
+  }
+}
+```
+
+The report contains `total_findings`, `counts_by_code` and ordered `findings`
+with `code`, `severity`, `node_ids`, `edge_keys`, `evidence` and `question`.
+Codes: `INVALID_REFERENCE`, `SCHEMA_VIOLATION`, `INVALID_VALIDITY_RANGE`,
+`EXPIRED_VALIDITY`, `MISSING_DESCRIPTION`, `MISSING_FACTS`, `MISSING_SOURCE`,
+`DUPLICATE_CANDIDATE`, `EDGE_GAP`.
+
+Workflow:
+
+1. Review with an explicit `--as-of` timestamp and inspect the evidence.
+2. Ask the user or decide from evidence; do not guess semantic contradictions.
+3. Apply one supported fix (`node modify`, `edge add`, merge/import).
+4. Review again with the same `--as-of`; only the corrected finding should
+   disappear. Unrelated findings and graph knowledge must remain intact.
+
+`EXPIRED_VALIDITY` means `valid_to` is earlier than `as_of`; it does not mean
+the fact was false. `DUPLICATE_CANDIDATE` requires confirmation before a merge.
+
 # 3. Tools (3)
 
 All kg operations are exposed through 3 MCP tools. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument on `kg`.

@@ -16,8 +16,8 @@ children over stdio in isolated temporary workspaces. It covers:
 3. mixed success/failure scripts in `best_effort` and `strict` modes,
    including committed partial work and structured step errors;
 4. legacy schema-1 JSON with retired feedback metadata, generated records,
-   fail-closed invalid `.kg` input, stale cache rebuild and crashed-writer lock
-   recovery;
+   fail-closed invalid `.kg` input, stale cache rebuild and a leftover writer
+   lock file that no longer blocks the next write;
 5. read-only quality review, explicit edit, re-review with unrelated findings
    intact, and deterministic golden retrieval metrics;
 6. the documented CLI/MCP quickstart contract and the three-tool MCP surface.
@@ -141,9 +141,10 @@ whose checksum is missing or does not match.
 - A stale `.kgindex` is rebuilt automatically when the graph is newer. A
   corrupt index can be deleted safely; it is derived data.
 - A writer that crashes may leave
-  `.kg/cache/<name>.<ext>.write.lock`. Locks older than
-  `KG_GRAPH_LOCK_STALE_MS` (default 30 minutes) are removed on the next write.
-  Shorten the grace period only in tests or controlled recovery.
+  `.kg/cache/<name>.<ext>.<hash>.write.lock` on disk. The kernel releases the
+  OS-held lock when the writer dies, so the leftover file is inert and the next
+  write reuses it; `KG_GRAPH_LOCK_TIMEOUT_MS` only bounds waiting on a live
+  holder. Never delete the lock file while a writer is running.
 - To roll back an upgrade: stop clients, restore the backup directory or the
   previous binary, and remove only derived caches (`*.kgindex`, `*.kglog`) if
   they are suspect. Never delete the primary `.kg`/`.json` graph to recover a

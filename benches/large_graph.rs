@@ -98,12 +98,39 @@ fn make_graph(name: &str, nodes: usize, edges_per_node: usize, notes_per_node: u
     graph
 }
 
+/// Sizes to measure. `KG_BENCH_SIZES=1000,10000` (default `KG_BENCH_NODES` or
+/// 20000) keeps one reproducible command per run.
+fn bench_sizes() -> Vec<usize> {
+    if let Ok(raw) = std::env::var("KG_BENCH_SIZES") {
+        let sizes: Vec<usize> = raw
+            .split(',')
+            .filter_map(|value| value.trim().parse::<usize>().ok())
+            .filter(|size| *size > 0)
+            .collect();
+        if !sizes.is_empty() {
+            return sizes;
+        }
+    }
+    vec![env_usize("KG_BENCH_NODES", 20_000)]
+}
+
 fn bench_large_graph(c: &mut Criterion) {
-    let nodes = env_usize("KG_BENCH_NODES", 20_000);
     let edges_per_node = env_usize("KG_BENCH_EDGES_PER_NODE", 5);
     let notes_per_node = env_usize("KG_BENCH_NOTES_PER_NODE", 0);
     let limit = env_usize("KG_BENCH_LIMIT", 50);
 
+    for nodes in bench_sizes() {
+        bench_size(c, nodes, edges_per_node, notes_per_node, limit);
+    }
+}
+
+fn bench_size(
+    c: &mut Criterion,
+    nodes: usize,
+    edges_per_node: usize,
+    notes_per_node: usize,
+    limit: usize,
+) {
     let graph = make_graph("bench", nodes, edges_per_node, notes_per_node);
     let queries = vec![
         "cache".to_string(),
@@ -198,6 +225,59 @@ fn bench_large_graph(c: &mut Criterion) {
                     Some(black_box(&index)),
                 );
                 black_box(count);
+            })
+        },
+    );
+
+    // Cold path: a stale or missing cache costs one in-memory build per request.
+    group.bench_with_input(
+        BenchmarkId::new("find_bm25_cache_miss", nodes),
+        &graph,
+        |b, g| {
+            b.iter(|| {
+                let rebuilt = Bm25Index::build(black_box(g));
+                let count = kg::output::count_find_results_with_index(
+                    black_box(g),
+                    black_box(&queries),
+                    limit,
+                    true,
+                    false,
+                    kg::output::FindMode::Bm25,
+                    Some(&rebuilt),
+                );
+                black_box(count);
+            })
+        },
+    );
+
+    // Output size and adaptive rendering for the same evaluated result.
+    let evaluations: Vec<kg::output::FindEvaluation> = queries
+        .iter()
+        .map(|query| {
+            kg::output::evaluate_find(
+                &graph,
+                query,
+                limit,
+                true,
+                false,
+                kg::output::FindMode::Bm25,
+                Some(&index),
+                None,
+            )
+        })
+        .collect();
+    group.bench_with_input(
+        BenchmarkId::new("render_find_adaptive", nodes),
+        &evaluations,
+        |b, evaluations| {
+            b.iter(|| {
+                let rendered = kg::output::render_find_adaptive_evaluations(
+                    black_box(&graph),
+                    black_box(evaluations),
+                    None,
+                    false,
+                );
+                black_box(rendered.len());
             })
         },
     );

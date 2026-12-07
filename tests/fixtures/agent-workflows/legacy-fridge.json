@@ -44,7 +44,7 @@
     },
     {
       "id": "^:graph_info",
-      "type": "GraphInfo",
+      "type": "^",
       "name": "Graph Info",
       "properties": {
         "key_facts": ["schema_version=1", "graph_uuid=legacy-fixture-uuid"]
@@ -52,7 +52,7 @@
       "source_files": []
     },
     {
-      "id": "x:generated_record",
+      "id": "verylegacy:generated_record",
       "type": "verylegacy",
       "name": "Generated Legacy Record",
       "properties": {

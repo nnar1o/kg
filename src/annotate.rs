@@ -40,12 +40,15 @@ impl Default for AnnotateConfig {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct AnnotationCandidate {
-    pub(crate) start: usize,
-    pub(crate) end: usize,
-    pub(crate) score: i64,
-    pub(crate) node_id: String,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationCandidate {
+    pub start: usize,
+    pub end: usize,
+    pub score: i64,
+    /// Stable graph node identity (for deduplication).
+    pub node_id: String,
+    /// Compact typed reference used in rendered annotations.
+    pub node_ref: String,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -162,7 +165,8 @@ impl<'a> AnnotateContext<'a> {
                             start: span_start,
                             end: span_end,
                             score,
-                            node_id: node_ref(node),
+                            node_id: node.id.clone(),
+                            node_ref: node_ref(node),
                         };
                         best = match best {
                             Some(current) if !is_better_annotation(&candidate, &current) => {
@@ -264,7 +268,7 @@ impl<'a> AnnotateContext<'a> {
     }
 }
 
-pub(crate) fn collect_annotations(
+pub fn collect_annotations(
     graph: &GraphFile,
     text: &str,
     index: Option<&Bm25Index>,
@@ -272,7 +276,17 @@ pub(crate) fn collect_annotations(
     AnnotateContext::new(graph, index).collect_annotations(text)
 }
 
-pub(crate) fn render_annotated_text(text: &str, annotations: &[AnnotationCandidate]) -> String {
+pub fn render_annotated_text(text: &str, annotations: &[AnnotationCandidate]) -> String {
+    render_annotated_text_with_graph(text, annotations, "__graph__")
+}
+
+/// Render upstream-selected candidates with an embedding-provided graph id.
+/// Matching and candidate selection remain owned by upstream `kg`.
+pub fn render_annotated_text_with_graph(
+    text: &str,
+    annotations: &[AnnotationCandidate],
+    graph_id: &str,
+) -> String {
     if annotations.is_empty() {
         return text.to_owned();
     }
@@ -293,11 +307,11 @@ pub(crate) fn render_annotated_text(text: &str, annotations: &[AnnotationCandida
         out.push_str(&text[cursor..annotation.start]);
         let matched = &text[annotation.start..annotation.end];
         out.push_str(matched);
-        out.push_str(" [kg ");
-        out.push_str(matched);
-        out.push_str(" @");
-        out.push_str(&annotation.node_id);
-        out.push(']');
+        out.push_str("{{kg:");
+        out.push_str(graph_id);
+        out.push('|');
+        out.push_str(&annotation.node_ref);
+        out.push_str("}}");
         cursor = annotation.end;
     }
     out.push_str(&text[cursor..]);
@@ -409,7 +423,7 @@ fn annotation_field_values(node: &Node) -> Vec<(AnnotateField, String)> {
     values
 }
 
-fn node_ref(node: &Node) -> String {
+pub fn node_ref(node: &Node) -> String {
     let code = node_type_code(&node.r#type);
     if let Some((_, suffix)) = node.id.split_once(':') {
         format!("{code}:{suffix}")

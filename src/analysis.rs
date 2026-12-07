@@ -100,11 +100,11 @@ pub fn render_missing_descriptions(graph: &GraphFile, args: &MissingDescriptions
     format!("{}\n", lines.join("\n"))
 }
 
-#[derive(Debug, Serialize)]
-struct NodeSummary {
-    node_type: String,
-    id: String,
-    name: String,
+#[derive(Debug, Clone, Serialize)]
+pub struct NodeSummary {
+    pub node_type: String,
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,8 +212,24 @@ pub fn render_missing_facts_json(graph: &GraphFile, args: &MissingFactsArgs) -> 
         .unwrap_or_else(|_| "{}".to_owned())
 }
 
-pub fn render_duplicates(graph: &GraphFile, args: &DuplicatesArgs) -> String {
-    let nodes = filtered_nodes(graph, &args.node_types, args.include_features);
+#[derive(Debug, Clone, Serialize)]
+pub struct DuplicateCandidate {
+    pub node_type: String,
+    pub left_id: String,
+    pub right_id: String,
+    pub left_name: String,
+    pub right_name: String,
+    pub similarity: f64,
+}
+
+/// Detect likely duplicate nodes in stable priority order.
+pub fn duplicate_candidates(
+    graph: &GraphFile,
+    node_types: &[String],
+    include_features: bool,
+    threshold: f64,
+) -> Vec<DuplicateCandidate> {
+    let nodes = filtered_nodes(graph, node_types, include_features);
     let mut by_type = BTreeMap::<String, Vec<&Node>>::new();
     for node in nodes {
         by_type.entry(node.r#type.clone()).or_default().push(node);
@@ -228,67 +244,7 @@ pub fn render_duplicates(graph: &GraphFile, args: &DuplicatesArgs) -> String {
                 let similarity = normalized_levenshtein(&left_name, &right_name);
                 if left_name.contains(&right_name)
                     || right_name.contains(&left_name)
-                    || similarity >= args.threshold
-                {
-                    candidates.push((
-                        node_type.clone(),
-                        left.id.clone(),
-                        left.name.clone(),
-                        right.id.clone(),
-                        right.name.clone(),
-                        similarity,
-                    ));
-                }
-            }
-        }
-    }
-    candidates.sort_by(|a, b| b.5.total_cmp(&a.5).then_with(|| a.1.cmp(&b.1)));
-
-    let mut lines = vec![format!("= duplicates ({})", candidates.len())];
-    for (node_type, left_id, left_name, right_id, right_name, similarity) in
-        candidates.into_iter().take(args.limit)
-    {
-        lines.push(format!(
-            "- {} | {} <-> {} | {:.2} | {} <> {}",
-            node_type, left_id, right_id, similarity, left_name, right_name
-        ));
-    }
-    format!("{}\n", lines.join("\n"))
-}
-
-#[derive(Debug, Serialize)]
-struct DuplicateCandidate {
-    node_type: String,
-    left_id: String,
-    right_id: String,
-    left_name: String,
-    right_name: String,
-    similarity: f64,
-}
-
-#[derive(Debug, Serialize)]
-struct DuplicatesResponse {
-    total: usize,
-    candidates: Vec<DuplicateCandidate>,
-}
-
-pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> String {
-    let nodes = filtered_nodes(graph, &args.node_types, args.include_features);
-    let mut by_type = BTreeMap::<String, Vec<&Node>>::new();
-    for node in nodes {
-        by_type.entry(node.r#type.clone()).or_default().push(node);
-    }
-
-    let mut candidates = Vec::new();
-    for (node_type, nodes) in by_type {
-        for (idx, left) in nodes.iter().enumerate() {
-            let left_name = left.name.to_lowercase();
-            for right in nodes.iter().skip(idx + 1) {
-                let right_name = right.name.to_lowercase();
-                let similarity = normalized_levenshtein(&left_name, &right_name);
-                if left_name.contains(&right_name)
-                    || right_name.contains(&left_name)
-                    || similarity >= args.threshold
+                    || similarity >= threshold
                 {
                     candidates.push(DuplicateCandidate {
                         node_type: node_type.clone(),
@@ -302,12 +258,53 @@ pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> Strin
             }
         }
     }
-    candidates.sort_by(|a, b| {
-        b.similarity
-            .total_cmp(&a.similarity)
-            .then_with(|| a.left_id.cmp(&b.left_id))
-    });
 
+    candidates.sort_by(|left, right| {
+        right
+            .similarity
+            .total_cmp(&left.similarity)
+            .then_with(|| left.left_id.cmp(&right.left_id))
+            .then_with(|| left.right_id.cmp(&right.right_id))
+    });
+    candidates
+}
+
+pub fn render_duplicates(graph: &GraphFile, args: &DuplicatesArgs) -> String {
+    let candidates = duplicate_candidates(
+        graph,
+        &args.node_types,
+        args.include_features,
+        args.threshold,
+    );
+
+    let mut lines = vec![format!("= duplicates ({})", candidates.len())];
+    for candidate in candidates.into_iter().take(args.limit) {
+        lines.push(format!(
+            "- {} | {} <-> {} | {:.2} | {} <> {}",
+            candidate.node_type,
+            candidate.left_id,
+            candidate.right_id,
+            candidate.similarity,
+            candidate.left_name,
+            candidate.right_name
+        ));
+    }
+    format!("{}\n", lines.join("\n"))
+}
+
+#[derive(Debug, Serialize)]
+struct DuplicatesResponse {
+    total: usize,
+    candidates: Vec<DuplicateCandidate>,
+}
+
+pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> String {
+    let candidates = duplicate_candidates(
+        graph,
+        &args.node_types,
+        args.include_features,
+        args.threshold,
+    );
     let total = candidates.len();
     let candidates = candidates.into_iter().take(args.limit).collect();
 
@@ -315,69 +312,22 @@ pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> Strin
         .unwrap_or_else(|_| "{}".to_owned())
 }
 
-pub fn render_edge_gaps(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
-    let mut lines = vec!["= edge-gaps".to_owned()];
-    let nodes = filtered_nodes(graph, &args.node_types, true);
-    let relation_filter = args.relation.as_deref();
+#[derive(Debug, Clone, Serialize)]
+pub struct EdgeGaps {
+    pub datastore_missing_stored_in: Vec<NodeSummary>,
+    pub process_missing_incoming: Vec<NodeSummary>,
+}
 
+/// Find missing expected edges in stable node-id order.
+pub fn edge_gaps(graph: &GraphFile, node_types: &[String], relation: Option<&str>) -> EdgeGaps {
+    let nodes = filtered_nodes(graph, node_types, true);
     let mut datastore_gaps = Vec::new();
     let mut process_gaps = Vec::new();
 
     for node in nodes {
         if node.r#type == "DataStore" {
             let has_stored_in = graph.edges.iter().any(|edge| {
-                edge.target_id == node.id && edge.relation == relation_filter.unwrap_or("STORED_IN")
-            });
-            if !has_stored_in {
-                datastore_gaps.push((node.id.clone(), node.name.clone()));
-            }
-        }
-        if node.r#type == "Process" {
-            let has_incoming = graph.edges.iter().any(|edge| {
-                edge.target_id == node.id
-                    && relation_filter.map(|r| r == edge.relation).unwrap_or(true)
-            });
-            if !has_incoming {
-                process_gaps.push((node.id.clone(), node.name.clone()));
-            }
-        }
-    }
-
-    datastore_gaps.sort();
-    process_gaps.sort();
-
-    lines.push(format!(
-        "datastore-missing-stored-in: {}",
-        datastore_gaps.len()
-    ));
-    for (id, name) in datastore_gaps.into_iter().take(args.limit) {
-        lines.push(format!("- DataStore | {} | {}", id, name));
-    }
-    lines.push(format!("process-missing-incoming: {}", process_gaps.len()));
-    for (id, name) in process_gaps.into_iter().take(args.limit) {
-        lines.push(format!("- Process | {} | {}", id, name));
-    }
-
-    format!("{}\n", lines.join("\n"))
-}
-
-#[derive(Debug, Serialize)]
-struct EdgeGapsResponse {
-    datastore_missing_stored_in: Vec<NodeSummary>,
-    process_missing_incoming: Vec<NodeSummary>,
-}
-
-pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
-    let nodes = filtered_nodes(graph, &args.node_types, true);
-    let relation_filter = args.relation.as_deref();
-
-    let mut datastore_gaps = Vec::new();
-    let mut process_gaps = Vec::new();
-
-    for node in nodes {
-        if node.r#type == "DataStore" {
-            let has_stored_in = graph.edges.iter().any(|edge| {
-                edge.target_id == node.id && edge.relation == relation_filter.unwrap_or("STORED_IN")
+                edge.target_id == node.id && edge.relation == relation.unwrap_or("STORED_IN")
             });
             if !has_stored_in {
                 datastore_gaps.push(NodeSummary {
@@ -389,8 +339,7 @@ pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
         }
         if node.r#type == "Process" {
             let has_incoming = graph.edges.iter().any(|edge| {
-                edge.target_id == node.id
-                    && relation_filter.map(|r| r == edge.relation).unwrap_or(true)
+                edge.target_id == node.id && relation.map(|r| r == edge.relation).unwrap_or(true)
             });
             if !has_incoming {
                 process_gaps.push(NodeSummary {
@@ -402,11 +351,59 @@ pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
         }
     }
 
-    datastore_gaps.sort_by(|a, b| a.id.cmp(&b.id));
-    process_gaps.sort_by(|a, b| a.id.cmp(&b.id));
+    datastore_gaps.sort_by(|left, right| left.id.cmp(&right.id));
+    process_gaps.sort_by(|left, right| left.id.cmp(&right.id));
 
-    let datastore_missing_stored_in = datastore_gaps.into_iter().take(args.limit).collect();
-    let process_missing_incoming = process_gaps.into_iter().take(args.limit).collect();
+    EdgeGaps {
+        datastore_missing_stored_in: datastore_gaps,
+        process_missing_incoming: process_gaps,
+    }
+}
+
+pub fn render_edge_gaps(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
+    let gaps = edge_gaps(graph, &args.node_types, args.relation.as_deref());
+    let mut lines = vec!["= edge-gaps".to_owned()];
+    lines.push(format!(
+        "datastore-missing-stored-in: {}",
+        gaps.datastore_missing_stored_in.len()
+    ));
+    for node in gaps.datastore_missing_stored_in.iter().take(args.limit) {
+        lines.push(format!(
+            "- {} | {} | {}",
+            node.node_type, node.id, node.name
+        ));
+    }
+    lines.push(format!(
+        "process-missing-incoming: {}",
+        gaps.process_missing_incoming.len()
+    ));
+    for node in gaps.process_missing_incoming.iter().take(args.limit) {
+        lines.push(format!(
+            "- {} | {} | {}",
+            node.node_type, node.id, node.name
+        ));
+    }
+    format!("{}\n", lines.join("\n"))
+}
+
+#[derive(Debug, Serialize)]
+struct EdgeGapsResponse {
+    datastore_missing_stored_in: Vec<NodeSummary>,
+    process_missing_incoming: Vec<NodeSummary>,
+}
+
+pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
+    let gaps = edge_gaps(graph, &args.node_types, args.relation.as_deref());
+    let datastore_missing_stored_in = gaps
+        .datastore_missing_stored_in
+        .into_iter()
+        .take(args.limit)
+        .collect();
+    let process_missing_incoming = gaps
+        .process_missing_incoming
+        .into_iter()
+        .take(args.limit)
+        .collect();
 
     serde_json::to_string_pretty(&EdgeGapsResponse {
         datastore_missing_stored_in,

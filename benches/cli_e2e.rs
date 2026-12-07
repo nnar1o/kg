@@ -1,5 +1,6 @@
 #![allow(clippy::field_reassign_with_default)]
 
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -49,7 +50,7 @@ fn make_graph(name: &str, nodes: usize, edges_per_node: usize, notes_per_node: u
 
     for i in 0..nodes {
         let t = types[i % types.len()];
-        let id = format!("{}:{i}", t.to_lowercase());
+        let id = format!("{}:node{i}", t.to_lowercase());
         let name = format!("{t} {i}");
 
         let mut props = NodeProperties::default();
@@ -90,13 +91,13 @@ fn make_graph(name: &str, nodes: usize, edges_per_node: usize, notes_per_node: u
 
     for i in 0..nodes {
         let src_type = types[i % types.len()];
-        let src = format!("{}:{i}", src_type.to_lowercase());
+        let src = format!("{}:node{i}", src_type.to_lowercase());
         for e in 0..edges_per_node {
             let rel = relations[(i + e) % relations.len()];
             let offset = 1 + (e * 97) % nodes.max(1);
             let j = (i + offset) % nodes.max(1);
             let tgt_type = types[j % types.len()];
-            let tgt = format!("{}:{j}", tgt_type.to_lowercase());
+            let tgt = format!("{}:node{j}", tgt_type.to_lowercase());
             if src != tgt {
                 graph.edges.push(kg::Edge {
                     source_id: src.clone(),
@@ -143,6 +144,72 @@ fn run_kg(cwd: &Path, args: &[OsString]) -> Vec<u8> {
     out.stdout
 }
 
+/// A graph whose nodes and ids satisfy the write-time node contract, so the
+/// mutation and index-reuse paths can be benchmarked.
+fn make_valid_graph(name: &str, nodes: usize, edges_per_node: usize) -> GraphFile {
+    let mut graph = GraphFile::new(name);
+
+    let types = [
+        "Concept",
+        "Process",
+        "DataStore",
+        "Interface",
+        "Rule",
+        "Feature",
+        "Decision",
+    ];
+    let relations = ["HAS", "DEPENDS_ON", "USES", "READS_FROM", "AVAILABLE_IN"];
+
+    for i in 0..nodes {
+        let node_type = types[i % types.len()];
+        let mut props = NodeProperties::default();
+        props.description = format!(
+            "{node_type} {i} provides query and cache behavior; uses storage index; part of system alpha beta"
+        );
+        props.domain_area = if i % 2 == 0 { "core" } else { "infra" }.to_string();
+        props.provenance = "U".to_string();
+        props.confidence = Some(0.9);
+        props.created_at = "2026-01-01T00:00:00Z".to_string();
+        props.key_facts = vec![
+            format!("fact: node {i} touches cache"),
+            format!("fact: node {i} uses index"),
+            format!("fact: node {i} reads storage"),
+        ];
+        props.alias = vec![format!("alias-{i}"), format!("alias-{node_type}-{i}")];
+
+        graph.nodes.push(Node {
+            id: format!("{}:node{i}", node_type.to_lowercase()),
+            r#type: node_type.to_string(),
+            name: format!("{node_type} {i}"),
+            properties: props,
+            source_files: vec!["docs/bench.md".to_string()],
+        });
+    }
+
+    for i in 0..nodes {
+        let src = format!("{}:node{i}", types[i % types.len()].to_lowercase());
+        for e in 0..edges_per_node {
+            let relation = relations[(i + e) % relations.len()];
+            let target_index = (i + 1 + (e * 97) % nodes.max(1)) % nodes.max(1);
+            let target = format!(
+                "{}:node{target_index}",
+                types[target_index % types.len()].to_lowercase()
+            );
+            if src != target {
+                graph.edges.push(kg::Edge {
+                    source_id: src.clone(),
+                    relation: relation.to_string(),
+                    target_id: target,
+                    properties: kg::EdgeProperties::default(),
+                });
+            }
+        }
+    }
+
+    graph.refresh_counts();
+    graph
+}
+
 fn bench_cli_e2e(c: &mut Criterion) {
     let nodes = env_usize("KG_BENCH_NODES", 20_000);
     let edges_per_node = env_usize("KG_BENCH_EDGES_PER_NODE", 5);
@@ -160,9 +227,12 @@ fn bench_cli_e2e(c: &mut Criterion) {
     write_json(&graph_no_index, &graph);
     write_json(&graph_with_index, &graph);
 
-    // Create a persisted BM25 index for the 'with_index' variant.
+    // Create a persisted BM25 index for the 'with_index' variant at the cache
+    // location the CLI actually reads (`<cache root>/<stem>.<ext>.index.db`).
     let index = Bm25Index::build(&graph);
-    let index_path = graph_with_index.with_extension("index.db");
+    let cache_dir = json_dir.path().join(".kg").join("cache");
+    std::fs::create_dir_all(&cache_dir).expect("cache dir");
+    let index_path = cache_dir.join("graph_with_index.json.index.db");
     index.save(&index_path).expect("save index");
 
     // ---------------------------------------------------------------------
@@ -311,6 +381,83 @@ fn bench_cli_e2e(c: &mut Criterion) {
                     OsString::from("--limit"),
                     OsString::from("5"),
                     OsString::from("--json"),
+                ],
+            );
+            black_box(out.len());
+        })
+    });
+
+    group.finish();
+
+    bench_index_reuse(c);
+}
+
+/// Measure the save path for an unchanged index versus a changed one.
+fn bench_index_reuse(c: &mut Criterion) {
+    let nodes = env_usize("KG_BENCH_MUTATION_NODES", 1_000);
+    let edges_per_node = env_usize("KG_BENCH_EDGES_PER_NODE", 5);
+    let graph = make_valid_graph("mutation-bench", nodes, edges_per_node);
+
+    let dir = TempDir::new().expect("tempdir");
+    std::fs::write(dir.path().join(".kg.toml"), "backend = \"redb\"\n").expect("write .kg.toml");
+    let import_json = dir.path().join("import.json");
+    write_json(&import_json, &graph);
+    black_box(run_kg(
+        dir.path(),
+        &[OsString::from("create"), OsString::from("m")],
+    ));
+    black_box(run_kg(
+        dir.path(),
+        &[
+            OsString::from("m"),
+            OsString::from("import-json"),
+            OsString::from("--input"),
+            import_json.into_os_string(),
+        ],
+    ));
+
+    // Node 0 is a Concept, so its id uses the canonical type prefix.
+    let target = "concept:node0".to_owned();
+
+    let mut group = c.benchmark_group("cli_e2e_index_reuse");
+    group.measurement_time(Duration::from_secs(10));
+    group.warm_up_time(Duration::from_secs(2));
+
+    group.bench_function(BenchmarkId::new("modify_importance_reuse", nodes), |b| {
+        let cwd = dir.path();
+        let target = target.clone();
+        b.iter(|| {
+            let out = run_kg(
+                cwd,
+                &[
+                    OsString::from("m"),
+                    OsString::from("node"),
+                    OsString::from("modify"),
+                    OsString::from(&target),
+                    OsString::from("--importance"),
+                    OsString::from("0.6"),
+                ],
+            );
+            black_box(out.len());
+        })
+    });
+
+    group.bench_function(BenchmarkId::new("modify_description_rebuild", nodes), |b| {
+        let cwd = dir.path();
+        let target = target.clone();
+        let counter = Cell::new(0usize);
+        b.iter(|| {
+            let generation = counter.get() + 1;
+            counter.set(generation);
+            let out = run_kg(
+                cwd,
+                &[
+                    OsString::from("m"),
+                    OsString::from("node"),
+                    OsString::from("modify"),
+                    OsString::from(&target),
+                    OsString::from("--description"),
+                    OsString::from(format!("description generation {generation}")),
                 ],
             );
             black_box(out.len());

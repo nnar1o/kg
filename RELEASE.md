@@ -22,9 +22,10 @@ refuses binaries whose checksum is missing or wrong. Supported targets are
 
 Rollback: stop clients, restore the previous binary and the backed-up `~/.kg`,
 then remove only derived caches (`*.kgindex`, `*.kglog`) if they are suspect.
-Never delete the primary graph to recover a cache problem. A stale writer lock
-older than `KG_GRAPH_LOCK_STALE_MS` (default 30 minutes) is recovered
-automatically. Invalid graph input fails closed under `KG_STRICT_FORMAT=1`.
+Never delete the primary graph to recover a cache problem. The writer lock is
+OS-held and released when the writing process dies, so a lock file left behind
+by a killed writer does not block the next write. Invalid graph input fails
+closed under `KG_STRICT_FORMAT=1`.
 
 ---
 
