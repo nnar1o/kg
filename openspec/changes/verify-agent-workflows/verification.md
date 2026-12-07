@@ -4,6 +4,7 @@
 - Branch: `change/verify-agent-workflows`
 - Base commit: `6d9af23`
 - Implementation commit: `42b8c04`
+- Follow-up verification commits: `ae53762`, `57e326a`
 - OpenSpec CLI: 2.2.0
 
 ## Results
