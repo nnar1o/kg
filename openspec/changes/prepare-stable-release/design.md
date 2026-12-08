@@ -1,0 +1,15 @@
+## Scope
+
+Use Cargo.toml/Cargo.lock, server.json, README, RELEASE.md, CHANGELOG.md, install.sh, .github/workflows/release.yml and publish-mcp.yml, docs/release-verification.md and active specs. No runtime feature changes; failures become focused regressions/fixes in this sprint, not weaker gates. Existing supported downloadable artifacts Linux x86_64, macOS x86_64/aarch64; Windows remains test-only. Review npm/PyPI/FUSE are not planned artifacts. No external provider requirement.
+
+## Version and compatibility
+
+Propose 0.4.0 as next pre-1.0 breaking minor version (not 1.0 stability promise); update Cargo.toml, lockfile package entry via Cargo, server.json, release metadata/docs where actual version appears. Verify no remaining current-version mismatch; historical entries remain. Do not publish a version already existing in Git tags, release assets or registry metadata: check and report conflict before selecting another version. Document removed scanner/feedback, preserved legacy fields, read-only migration policy, typed MCP schema/version, status semantics, MSRV, platform and limits. Keep three tool names. Update existing examples and migration checklist, do not promise downgrade compatibility for new formats; restore verified backup with previous binary.
+
+## Release verification
+
+Run exact commit CI Linux/macOS/Windows, fmt, strict clippy, MSRV, cargo test --locked, bench compile and recorded sprint 10/11 quality/perf evidence, openspec validate --all --strict. Verify all changes 7–11 archived only after completed evidence. Test staged release build and installer in temp HOME/PATH with locally staged artifacts; no live downloads in offline tests. Check checksums asset-relative and correct for each OS target, failed/missing checksum rejects installation, interrupted install preserves previous binaries, correct OS/arch selection. Audit release and MCP publishing workflow conditions: tagged release only, correct assets/metadata, no accidental publication on PR/branch. Ensure no credentials in output. Validate actual build targets on their supported runner; do not claim unrun macOS cross-compile success. Perform migration drill on copies of representative old JSON/.kg/redb including generated metadata and simulate rollback by restoring backup and reading with previous version when available; verify no loss, no hidden rewrite. Record unsupported downgrade scenarios explicitly.
+
+## Readiness
+
+Create docs/release-candidate.md with commit, proposed version, date, all commands/results, exact CI run/job URLs, artifact hashes where built, quality/perf evidence, compatibility changes, backup/rollback checks, known issues and verdict READY_FOR_TAG or NOT_READY. READY only if all required gates pass on exact candidate commit and no unresolved P0/P1 correctness issues. If a docs-only evidence commit follows tested code, record both SHAs and verify CI on resulting candidate; do not label ready until actual final commit is green. No tag creation, release, upload to registry or real user install in this sprint. User chooses whether to publish.

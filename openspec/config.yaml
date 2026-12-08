@@ -5,7 +5,8 @@ context: |
   Explicit graph mutations and explicit imports are supported. Repository scanning, automatic code/document indexing, retrieval feedback, adaptive ranking, FUSE, and Python/TypeScript SDKs are out of scope.
   Preserve existing user-authored knowledge and readable legacy data. Never silently delete or rewrite user data.
   No embedded LLM/provider calls. AI clients own semantic judgment and knowledge acquisition.
-  The ordered implementation plan is openspec/README.md.
+  The ordered implementation plan is openspec/README.md. Only active changes may be implemented; archived changes are historical.
+  A completed sprint requires actual test and CI evidence for its candidate commit, not just checked boxes. No publication without explicit authorization.
 rules:
   proposal:
     - State scope, non-goals, compatibility impact, and predecessor changes.
@@ -15,5 +16,6 @@ rules:
     - Use numbered, independently verifiable checkboxes; identify dependencies and shared-file integration points.
     - Implement regression tests before changing production behavior. Do not mark a task done until its tests pass.
     - Do not implement later sprints early or silently weaken validation.
+    - Record commit, actual test results, platform CI jobs and OpenSpec validation before archive; update the active roadmap when archiving.
   specs:
     - Use normative SHALL requirements and executable WHEN/THEN scenarios.

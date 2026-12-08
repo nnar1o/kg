@@ -1,33 +1,39 @@
 # KG implementation roadmap — active OpenSpec changes
 
-Planning baseline: master at 72a33e5 (2026-12-06).
-These changes are proposed, not implemented. This is the first OpenSpec roadmap for this repository. Historical markdown plans are evidence, not active implementation instructions.
+Planning baseline: master at e0c0ae2 (2026-12-08). Sprints 1–6 were archived on 2026-12-07; audit found outstanding defects and a failed required Windows CI job ([run 47913867217](https://github.com/nnar1o/kg/actions/runs/47913867217)). Archived status is not release readiness. Do not reopen archived changes; use new deltas against openspec/specs.
 
 ## Product scope
 
-KG is a deterministic local knowledge graph. Keep explicit CRUD, facts, notes, relations, schema validation, KQL, SCL, deterministic lexical retrieval, manual imports/exports, temporal history, the three-tool MCP interface, Rust API, existing storage backends, TUI and imported vectors. AI clients decide what knowledge to acquire and how to interpret it. No repository crawler, automatic symbol/document indexing, feedback learning, FUSE or Python/TypeScript SDK. No autonomous LLM or network embedding provider is proposed.
+KG is a deterministic local knowledge graph. Keep explicit CRUD, facts, notes, relations, schema validation, KQL, SCL, deterministic lexical retrieval, manual imports/exports, temporal history, three-tool MCP, Rust API, existing storage, TUI and imported vectors. AI clients decide what to acquire and interpret. No repository crawler, automatic symbol/document indexing, feedback learning, FUSE, Python/TypeScript SDK or embedded LLM/provider calls.
 
-## Sequential sprints
+## Active sequential sprints
 
 | Sprint | Change | Priority | Dependency | Exit |
 | --- | --- | --- | --- | --- |
-| 1 | [simplify-core-scope](changes/simplify-core-scope/proposal.md) | P0 | none | unwanted features removed, legacy data safe, accurate docs |
-| 2 | [harden-graph-persistence](changes/harden-graph-persistence/proposal.md) | P0 | 1 | crash-safe locking, fail-closed validation, consistent derived data |
-| 3 | [unify-application-api](changes/unify-application-api/proposal.md) | P1 | 2 | typed execution shared by CLI and MCP, predictable results/errors |
-| 4 | [improve-deterministic-retrieval](changes/improve-deterministic-retrieval/proposal.md) | P1 | 3 | single-pass retrieval, valid quality metrics, reproducible benchmarks |
-| 5 | [add-knowledge-review](changes/add-knowledge-review/proposal.md) | P1 | 4 | read-only deterministic quality review and actionable questions |
-| 6 | [verify-agent-workflows](changes/verify-agent-workflows/proposal.md) | P1 | 5 | end-to-end agent contract tests and release gates |
+| 7 | [fix-data-integrity](changes/fix-data-integrity/proposal.md) | P0 | archived baseline | lossless graphs, alias and snapshot safety, validated migration, storage outcomes |
+| 8 | [complete-verification-gates](changes/complete-verification-gates/proposal.md) | P0 | 7 | green platform CI, actual review acceptance, accurate docs |
+| 9 | [complete-typed-api](changes/complete-typed-api/proposal.md) | P1 | 8 | native typed query/transfer results and commit warnings |
+| 10 | [optimize-retrieval-performance](changes/optimize-retrieval-performance/proposal.md) | P1 | 9 | measured speedup with identical ranking and snapshot safety |
+| 11 | [evaluate-agent-memory-quality](changes/evaluate-agent-memory-quality/proposal.md) | P1 | 10 | realistic frozen corpus, retrieval quality and context-size gate |
+| 12 | [prepare-stable-release](changes/prepare-stable-release/proposal.md) | P2 | 11 | verified release candidate, no automatic publication |
 
-Each change is one sprint. Stories within a sprint may be delegated in parallel only where the listed ownership is disjoint; the integration owner resolves shared files after prerequisites. Changes remain sequential. Do not mark historical plans complete or implement optional features to satisfy them.
+All changes above are proposed, not implemented. Sprint 7 starts with the known Windows compilation fix so a red platform gate is not carried through the sequence. Each change is one sprint; parallelize only independent leaf stories with explicit shared-file ownership. Integrate and verify before starting the next sprint.
 
-## Workflow and release discipline
+## Historical sprints (archived)
 
-1. Read the selected change's proposal, design, spec delta and tasks; inspect the current affected production code and tests.
-2. Run the existing test suite before edits; record pre-existing failures. Write a failing regression test for each behavior change and verify it after implementation.
-3. Keep the three MCP tool names and supported command behavior unless a change explicitly removes or revises it. Keep changes scoped, avoid generic wrappers and unnecessary dependencies.
-4. Use temporary directories/fixtures; no real project graphs, AI providers, or user home writes in tests.
-5. For every sprint run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --all-targets` (bench targets may execute; use `cargo test` plus `cargo bench --no-run` if benchmark execution is impractical and record the reason). No new warnings, ignored failures or unverified checkboxes. Run the focused commands in tasks.md.
-6. Validate the OpenSpec change using `openspec validate <change-id> --strict`. When the change is implemented and verified, sync/archive it using the installed OpenSpec CLI; do not archive unimplemented changes.
-7. Document compatibility changes under Unreleased in CHANGELOG.md, update user-facing docs/skill, and record exact commands/results and commit SHA in the sprint completion report.
+- 1. [simplify-core-scope](changes/archive/2026-12-07-simplify-core-scope/proposal.md) — archived 2026-12-07
+- 2. [harden-graph-persistence](changes/archive/2026-12-07-harden-graph-persistence/proposal.md) — archived 2026-12-07
+- 3. [unify-application-api](changes/archive/2026-12-07-unify-application-api/proposal.md) — archived 2026-12-07
+- 4. [improve-deterministic-retrieval](changes/archive/2026-12-07-improve-deterministic-retrieval/proposal.md) — archived 2026-12-07
+- 5. [add-knowledge-review](changes/archive/2026-12-07-add-knowledge-review/proposal.md) — archived 2026-12-07
+- 6. [verify-agent-workflows](changes/archive/2026-12-07-verify-agent-workflows/proposal.md) — archived 2026-12-07
 
-No implementation has been performed by this planning commit. The repo had no existing OpenSpec capability specs; the changes introduce new normative capability deltas (ADDED), which are synced only after implementation. The existing Cargo package and runtime code remain unchanged; master remains the default branch.
+## Mandatory workflow and completion gate
+
+1. Read the selected proposal/design/tasks/deltas and inspect current affected code. Do not implement later changes early. Run baseline before edits; record pre-existing failures; add failing regression tests first.
+2. Preserve three MCP tool names and supported command behavior unless explicitly revised. No silent loss of knowledge, hidden rewrites, weakened tests, generic wrappers or unnecessary dependencies. Use isolated temporary workspaces and deterministic fixtures, no real user data.
+3. Run focused tests plus `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `cargo bench --locked --no-run`. Run measured benchmarks when required by change. Record versions, actual output/test counts and commit. Required CI Linux/macOS/Windows, lint/fmt and bench jobs must pass for implementation candidate; record platform-specific unsupported scenarios and rationale, not blanket skips. A failed gate is incomplete, not archived success.
+4. Run `openspec validate <change-id> --strict` and `openspec validate --all --strict` before closing. Record CLI version, exact output; if not installed, obtain it according to project tooling or mark validation unverified. Sync deltas and archive only verified implementation; update active roadmap in the same completion change, preserve historical records. Check final master CI; if it fails, do not declare verified.
+5. Update README, skill/help, current docs and Unreleased changelog for user-visible changes; record acceptance evidence and remaining limits in change directory. No version bump before sprint 12, no tag or registry publication without separate authorization.
+
+Audit findings are grounded in current source and the actual CI log. Concurrency risks require deterministic reproductions. Performance and quality thresholds in changes 10/11 are proposed engineering acceptance targets, not existing measured guarantees. Planning changes do not modify runtime or certify release readiness.
