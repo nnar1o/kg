@@ -35,6 +35,9 @@ Classic RAG is good for retrieving text chunks from documents.
 
 ## Installation
 
+Requires Rust 1.89 or newer (the declared minimum supported version; see
+`rust-version` in `Cargo.toml`).
+
 ### From crates.io
 
 ```sh

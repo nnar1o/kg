@@ -166,14 +166,14 @@ cargo test --all-targets:
 cargo test --test agent_workflows:
 cargo test --test release_gate:
 cargo bench --no-run:
+cargo +1.89 check --locked --all-targets (MSRV):
 representative bench + metadata:
 openspec validate (version):
 CI run URL and per-platform status:
 known limitations / unverified items:
 ```
 
-Known limits for this change: the knowledge-review command from the preceding
-sprint is not present in this branch; the review workflow therefore uses the
-existing deterministic quality reports (`quality missing-descriptions` and
-`quality missing-facts`). The goldens use the current baseline metric code.
+Known limits for this change: the acceptance review workflow uses the real
+`quality review --as-of <RFC3339 UTC> --limit <N> --json` command (CLI and
+MCP) with a fixed snapshot date. The goldens use the current baseline metric code.
 Do not claim historical platform logs were verified.

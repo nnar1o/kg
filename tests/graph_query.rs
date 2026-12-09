@@ -1077,6 +1077,7 @@ fn get_still_works_when_kglog_path_is_unwritable() {
     assert!(output.contains("# concept:refrigerator | Lodowka"));
 }
 
+#[cfg(unix)]
 #[test]
 fn legacy_source_paths_are_inert_for_search_and_get() {
     let dir = temp_workspace();

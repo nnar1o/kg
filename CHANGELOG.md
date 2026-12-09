@@ -66,6 +66,7 @@
 - lazy `.json` to `.kg` migration writes a required backup first, runs under the target lock and never overwrites a concurrently created target
 - `kg init --target mcp` now documents the actual three-tool MCP surface and explicit graph scoping
 
+## [0.3.0] - 2026-08-05
 
 ### Added
 - add explicit top-level MCP `graph` scope for graph-scoped scripts
