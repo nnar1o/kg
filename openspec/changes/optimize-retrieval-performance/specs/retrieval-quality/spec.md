@@ -27,3 +27,11 @@ A read-only search session SHALL reuse one immutable snapshot's lookup context a
 #### Scenario: Reload after external edit
 - **WHEN** a new snapshot replaces the old one after an external writer changes the graph
 - **THEN** subsequent evaluations SHALL use the new snapshot and its matching index and SHALL NOT combine old and new graph data
+
+### Requirement: Bounded diagnostic work
+
+A search session SHALL retain compact page results and generate selected-hit evidence without scoring the query again or scanning the whole graph. The project SHALL measure summary, full and selected-hit explanation overhead separately from query latency.
+
+#### Scenario: Inspect returned hit
+- **WHEN** a client inspects a hit from an already evaluated page on the same snapshot
+- **THEN** explanation SHALL NOT increment the search evaluation counter

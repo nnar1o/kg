@@ -22,7 +22,7 @@ Expected IDs and category coverage SHALL be fixed before tuning, with documented
 
 ### Requirement: Explicit search regression corpus
 
-The project SHALL maintain an independently frozen explicit-search corpus covering term groups, phrases, numbers, exclusions, exact IDs, metadata filters, ordering and explanations in addition to ranked relevance metrics.
+The project SHALL maintain an independently frozen explicit-search corpus covering at least the shared search-contract.md oracle, technical and Unicode tokens, term groups, phrases, numbers, exclusions, exact IDs, metadata filters, paging, ordering and explanations in addition to ranked relevance metrics.
 
 #### Scenario: Numeric and filtered false positives
 - **WHEN** the explicit corpus evaluates all lexical algorithms with fixed expected eligible IDs

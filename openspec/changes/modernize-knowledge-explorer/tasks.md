@@ -1,19 +1,23 @@
-## 1. Interfaces and characterization (first)
-- [ ] 12.1 Characterize current kg-tui bugs (q, scores dropped, Fuzzy/Feature defaults, redb, stale seq, terminal cleanup) with failing regression tests. Agree State/Action/WorkerMessage/ViewModel, shared search session and module ownership; make thin binary, unit-testable reducer.
-## 2. Terminal/input (12A; parallel leaf)
-- [ ] 12.2 Implement terminal guard with staged cleanup on normal/error/unwind, dirty redraw, resize, key kind handling, Unicode cursor editing, bracketed paste and focus-specific q/Esc/Ctrl+C/Ctrl+Q. Test each setup failure and panic using injectable adapter; TestBackend small-screen and Unicode fixtures.
-## 3. Worker/snapshot (12B; parallel leaf)
-- [ ] 12.3 Replace direct GraphFile::load with shared read-only backend-aware session for named/path .kg, legacy JSON and redb. Test startup/reload errors, canonical identity, no primary write or access log on interactive previews.
-- [ ] 12.4 Implement latest-wins bounded mailbox, invalidate generation on input change before debounce, Enter immediate, result acceptance by exact generation and snapshot. Test deterministic interleavings, clear/filter change, disconnected worker, no stale selection and prompt quit.
-- [ ] 12.5 Implement F5 and background change detection/reload using same fingerprint/session; retain labeled stale snapshot on failure, atomically switch to new data, bound memory and reuse index/context. Test same-count external mutation and unchanged fingerprint.
-## 4. Search UI (12C; after request contract)
-- [ ] 12.6 Implement Hybrid defaults and compatible flags, F2/F6 algorithm/match switches, filter modal with shared options and validation, pre-limit counts/sort, Browse and multi-query groups (F7/F8), preserve selected ID when valid. Test ANY/ALL/PHRASE/EXACT-ID, exclusions, metadata filters and zero results using production search API.
-## 5. Result and evidence view (12D; parallel with detail leaf)
-- [ ] 12.7 Render responsive result table and status header with score, importance, type, coverage, shown/total, timing and stale/error/pending state. Test 120x40/80x24/40x12/20x8; no percent probability, no scores in Browse.
-- [ ] 12.8 Implement Score tab using actual typed breakdown and evidence (effective weights, actual BM25/fuzzy, authority cap, direct vs neighbor, no invented vectors); render bounded safe excerpts and optional highlights, explain on/off parity and no re-score on selection. Test expected score formula and non-applicable state.
-## 6. Detail and relation navigation (12E; parallel leaf)
-- [ ] 12.9 Implement seven tabs, full scrollable facts/notes/sources/metadata/relations, counts and viewport, cached lookups. Test >5 entries, long Unicode note, missing fields, no filesystem source access and no full graph scan on redraw.
-- [ ] 12.10 Implement relation Enter traversal, direction/target details, bounded back/forward history, cycles and dangling edges, preserve original query selection, reconcile removed node on reload. Test navigated node not in search results has no fabricated score.
-## 7. Integration and documentation (after 12A–E)
-- [ ] 12.11 Run real shared-session vs CLI parity across .kg/JSON/redb and all lexical algorithms/options; exercise production reducer/worker/render in integration tests with deterministic executor and TestBackend. Test binary --help and invalid args, build on all required OS, record real terminal smoke or explicit unverified limitation.
-- [ ] 12.12 Write docs/tui.md, README quickstart and Unreleased note, verify exact shortcuts and flags with actual binary; run cargo test --bin kg-tui (or actual module test target), all new TUI integration tests, retrieval_quality, persistence_hardening, application_contract and common gate. Record test counts, CI and OpenSpec validation; no archive until required checks pass.
+## 1. Interface (first)
+- [ ] 12.1 Characterize current q/score/default/backend/stale/cleanup bugs; freeze state/message/page-key/effect contract and module skeleton in design.md. Single integration owner commits state.rs/mod.rs/bin boundary before leaf work.
+## 2. Terminal and input (parallel leaf)
+- [ ] 12.2 Implement terminal guard and dirty event loop, staged cleanup on partial init/error/unwind. Injectable failure tests, small-screen safe exit.
+- [ ] 12.3 Implement focus/key mapping, grapheme editing, horizontal scroll, paste and help; test q, Esc, Ctrl+C/Q, modifiers, modal precedence, detail tab keys and Unicode.
+## 3. Snapshot and worker (parallel leaf)
+- [ ] 12.4 Open backend-aware read-only session; .kg/JSON/redb and alias tests, no writes/logs, release DB handle; actual external writer after open.
+- [ ] 12.5 Implement cheap metadata hints plus periodic full check/F5, reload priority and generation handshake, unchanged reuse and stale failure; test same-size/coarse-time change, forced refresh and writer busy.
+- [ ] 12.6 Implement bounded worker mailbox/search/explain messages and stop/restart; deterministic interleave tests (stale before debounce, reload priority, removed group, worker failure), no blocking terminal teardown.
+## 4. Search state and UI (parallel leaves; state owner integrates)
+- [ ] 12.7 Implement per-group draft/revision/page key, debounce/Enter, independent page reuse and lazy invalidation, group add/remove/switch. Counter tests A/B/C edit B only, switch cached group zero, options/snapshot invalidate all lazily.
+- [ ] 12.8 Implement flags/defaults, algorithm/match switches, Browse/empty groups, shared search and offset pagination; test page boundaries/hidden counts, all strict modes and same API results.
+- [ ] 12.9 Implement filter modal draft/validation/apply/cancel/reset and exact field focus order; test missing metadata, invalid apply, no score change and pre-limit filter. History modal/50-entry history and query recall in Search; no disk writes.
+## 5. Result/diagnostic view (parallel with detail)
+- [ ] 12.10 Render responsive status/results columns and selected summary with real score, origin, counts, importance/coverage and actual algorithm/config weights; TestBackend 4 sizes, Browse N/A, pending/stale/error.
+- [ ] 12.11 Implement lazy selected-hit evidence request, render bounded evidence and omission status, invalidate on page/group/selection/snapshot/tab changes; test exact key and no new scoring, no all-page detailed allocation.
+## 6. Detail/navigation (parallel leaf)
+- [ ] 12.12 Implement tabs, scroll/viewport and cached detail layout, all facts/notes/metadata/sources/relations. Test >5 entries, long Unicode, missing values, inert paths and no graph-wide redraw scans.
+- [ ] 12.13 Implement relation selection/follow/back/forward, bounded history, dangling/cycles and reload pruning; preserve query/group/page; no score fabricated for unscored node.
+## 7. Integration and evidence
+- [ ] 12.14 Run production reducer/worker/view integration, real session/CLI parity across backends, key/focus/render tests, operation counters and UI latency measurement per design.md. Fix defects, report actual p50/p95 and target status.
+- [ ] 12.15 Implement mandatory Linux real-binary PTY smoke with temp graph, query/score/detail/reload/quit, bounded deadlines/cleanup and termios checks; add CI job after build. Verify --help/invalid args, automated tests on Linux/macOS/Windows. Record other platform PTY limits.
+- [ ] 12.16 Document docs/tui.md/README/Unreleased, actual shortcuts/flags and freshness/score/page limits; run cargo test --bin kg-tui, real PTY, focused retrieval/persistence/application tests and common gate. Record exact CI/test/benchmark/OpenSpec evidence; archive only verified.

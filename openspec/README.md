@@ -1,6 +1,6 @@
 # KG implementation roadmap — active OpenSpec changes
 
-Planning baseline: master at e0c0ae2 (2026-12-08); TUI and search extension based on 46557cd (2026-12-09). Sprints 1–6 were archived on 2026-12-07; audit found outstanding defects and a failed required Windows CI job ([run 47913867217](https://github.com/nnar1o/kg/actions/runs/47913867217)). Archived status is not release readiness. Do not reopen archived changes; use new deltas against openspec/specs.
+Planning baseline: master at e0c0ae2 (2026-12-08); TUI and search extension based on 46557cd (2026-12-09), refined after review of a295c98. Sprints 1–6 were archived on 2026-12-07; audit found outstanding defects and a failed required Windows CI job ([run 47913867217](https://github.com/nnar1o/kg/actions/runs/47913867217)). Archived status is not release readiness. Do not reopen archived changes; use new deltas against openspec/specs.
 
 ## Product scope
 
@@ -10,9 +10,9 @@ KG is a deterministic local knowledge graph. Keep explicit CRUD, facts, notes, r
 
 | Sprint | Change | Priority | Dependency | Exit |
 | --- | --- | --- | --- | --- |
-| 7 | [fix-data-integrity](changes/fix-data-integrity/proposal.md) | P0 | archived baseline | lossless graphs, alias and snapshot safety, validated migration, storage outcomes |
+| 7 | [fix-data-integrity](changes/fix-data-integrity/proposal.md) | P0 | archived baseline | lossless graphs, snapshot/build-aware index, validated migration, storage outcomes |
 | 8 | [complete-verification-gates](changes/complete-verification-gates/proposal.md) | P0 | 7 | green platform CI, actual review acceptance, accurate docs |
-| 9 | [complete-typed-api](changes/complete-typed-api/proposal.md) | P1 | 8 | typed results, commit warnings, shared search options and explanations |
+| 9 | [complete-typed-api](changes/complete-typed-api/proposal.md) | P1 | 8 | typed results, commit warnings, exact shared search contract, paging and explanations |
 | 10 | [optimize-retrieval-performance](changes/optimize-retrieval-performance/proposal.md) | P1 | 9 | measured speedup and reusable read-only snapshot search session |
 | 11 | [evaluate-agent-memory-quality](changes/evaluate-agent-memory-quality/proposal.md) | P1 | 10 | frozen ranked and explicit search corpora, quality and context-size gate |
 | 12 | [modernize-knowledge-explorer](changes/modernize-knowledge-explorer/proposal.md) | P1 | 11 | read-only TUI, scored search, filters, node and relation navigation |
@@ -38,3 +38,8 @@ All changes above are proposed, not implemented. Sprint 7 starts with the known 
 5. Update README, skill/help, current docs and Unreleased changelog for user-visible changes; record acceptance evidence and remaining limits in change directory. No version bump before sprint 13, no tag or registry publication without separate authorization.
 
 Audit findings are grounded in current source and the actual CI log. Concurrency risks require deterministic reproductions. Performance and quality thresholds in changes 10/11 are proposed engineering acceptance targets, not existing measured guarantees. Planning changes do not modify runtime or certify release readiness.
+
+
+## Shared search/TUI implementation boundary
+
+Read [search-contract.md](changes/complete-typed-api/search-contract.md) (after sprint 9, use its archived copy) before search/TUI work. Sprint 7 verifies index build identity; sprint 9 freezes API and oracle; sprint 10 measures reusable session and evidence; sprint 11 verifies frozen corpus; sprint 12 implements bounded page reuse, lazy diagnostics and mandatory Linux real terminal acceptance; sprint 13 verifies actual release binary. No new sprint. Split shared-file changes through one integration owner. Keep ordinary ranked behavior compatible; strict technical tokens and rule-only origins are explicit opt-in behavior.

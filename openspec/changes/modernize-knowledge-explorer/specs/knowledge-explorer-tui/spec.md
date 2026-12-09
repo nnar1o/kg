@@ -10,7 +10,7 @@ The TUI SHALL load the same named or explicit-path graph through the shared back
 
 ### Requirement: Responsive and generation-safe search
 
-The TUI SHALL debounce interactive edits, retain at most one pending request, immediately invalidate superseded generations and accept results only for the current request and snapshot.
+The TUI SHALL debounce edits per query group, retain one bounded pending work slot with reload priority, invalidate superseded group revisions immediately and accept results only for the matching page key and current snapshot.
 
 #### Scenario: Stale result before debounce
 - **WHEN** a previous search completes after the user edits or clears the query but before the new debounced request is dispatched
@@ -22,7 +22,7 @@ The TUI SHALL debounce interactive edits, retain at most one pending request, im
 
 ### Requirement: Shared interactive search options
 
-The TUI SHALL support Hybrid, BM25 and Fuzzy, shared explicit match modes, exclusions, filters and sort, and independent query groups with total and shown counts. Its default search semantics SHALL match the CLI except for the documented result limit and presentation.
+The TUI SHALL support Hybrid, BM25 and Fuzzy, shared match modes, filters, sort and offset paging, and independent query groups with bounded per-group page reuse and matched/total/returned counts. Its default search semantics SHALL match the CLI except for the documented result limit and presentation.
 
 #### Scenario: Multi-keyword and filter
 - **WHEN** a user selects ALL, enters two words and applies a type or metadata filter
@@ -34,7 +34,7 @@ The TUI SHALL support Hybrid, BM25 and Fuzzy, shared explicit match modes, exclu
 
 ### Requirement: Truthful score inspection
 
-The TUI SHALL display the actual final score, importance, coverage and available breakdown/evidence for a scored result and SHALL NOT compute another ranking for rendering.
+The TUI SHALL display actual score/origin, importance, coverage, measured components and configured weights separately. Detailed evidence SHALL be requested only for the selected hit and SHALL NOT compute another ranking.
 
 #### Scenario: Inspect a Hybrid hit
 - **WHEN** the user selects a scored Hybrid result and opens Score
@@ -63,3 +63,31 @@ The TUI SHALL restore terminal state on normal exit, partial initialization fail
 #### Scenario: Failed drawing
 - **WHEN** drawing fails after the terminal entered raw alternate-screen mode
 - **THEN** the terminal guard SHALL restore all successfully changed terminal settings before the application exits
+
+### Requirement: Independent query page reuse
+
+The TUI SHALL retain one bounded valid page per query group and SHALL NOT reevaluate unrelated groups on editing one group. Shared option or snapshot changes SHALL invalidate all groups and evaluate only the active group until another is selected.
+
+#### Scenario: Edit group B
+- **WHEN** groups A, B and C have valid pages and the user edits B
+- **THEN** only B SHALL be searched and switching to unchanged A or C SHALL reuse its page
+
+#### Scenario: Page and explanation invalidation
+- **WHEN** the user moves to another page or group while evidence for the old selection is pending
+- **THEN** the old evidence SHALL NOT be displayed for the new selection
+
+### Requirement: Bounded freshness checks
+
+The TUI SHALL use cheap background change hints, bounded periodic full verification and unconditional full verification on manual reload, never hashing the whole graph on the UI thread.
+
+#### Scenario: Same-size external edit
+- **WHEN** metadata hints remain unchanged but graph content changes
+- **THEN** periodic full verification or F5 SHALL detect the new snapshot and invalidate old pages
+
+### Requirement: Verified interactive terminal behavior
+
+The project SHALL run deterministic state/render tests and a real Linux PTY smoke of the kg-tui binary with isolated fixtures and bounded deadlines.
+
+#### Scenario: Real terminal search and exit
+- **WHEN** the acceptance harness types a query including q, inspects score, reloads and quits
+- **THEN** actual expected result/score SHALL be displayed and the process SHALL exit with terminal state restored

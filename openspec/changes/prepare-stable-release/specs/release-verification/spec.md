@@ -15,3 +15,11 @@ Preparing a release candidate SHALL NOT create a tag, publish release artifacts 
 #### Scenario: Candidate is ready
 - **WHEN** all release candidate checks pass
 - **THEN** the project SHALL report READY_FOR_TAG and SHALL NOT publish automatically
+
+### Requirement: Real terminal release acceptance
+
+Release readiness SHALL require passing real Linux PTY acceptance against the staged kg-tui binary, including search, score inspection, reload and terminal restoration, in addition to platform automated tests.
+
+#### Scenario: Missing real TUI evidence
+- **WHEN** only TestBackend rendering passed but the required real terminal smoke has not passed on the candidate
+- **THEN** the candidate SHALL be NOT_READY
