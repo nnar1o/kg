@@ -1,0 +1,65 @@
+{
+ "metadata": {
+  "name": "sc-unicode",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-unicode",
+  "node_count": 3,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:a",
+   "type": "Concept",
+   "name": "ŻÓŁĆ",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:b",
+   "type": "Concept",
+   "name": "zolc",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:c",
+   "type": "Concept",
+   "name": "ŻÓŁĆ",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

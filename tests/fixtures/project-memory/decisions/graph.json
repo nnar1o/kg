@@ -1,0 +1,1765 @@
+{
+  "metadata": {
+    "name": "project-memory-decisions",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Synthetic decisions corpus for retrieval evaluation (fixture_version=project-memory/decisions/v1).",
+    "node_count": 56,
+    "edge_count": 40
+  },
+  "nodes": [
+    {
+      "id": "decision:monolith_architecture",
+      "type": "Decision",
+      "name": "Monolith Architecture",
+      "properties": {
+        "description": "Single deployable application for the whole platform",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Operated 2020 to mid 2021"
+        ],
+        "alias": [
+          "Monolit"
+        ],
+        "valid_from": "2020-01-01T00:00:00Z",
+        "valid_to": "2021-06-30T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:microservices_architecture",
+      "type": "Decision",
+      "name": "Microservices Architecture",
+      "properties": {
+        "description": "Independent services deployed separately",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2021-07-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Adopted after monolith scaling limits"
+        ],
+        "alias": [
+          "Mikroserwisy"
+        ],
+        "valid_from": "2021-07-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:mysql_orders_db",
+      "type": "Decision",
+      "name": "MySQL Legacy Orders Database",
+      "properties": {
+        "description": "Legacy relational store for orders",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2019-02-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Ran until end of 2020"
+        ],
+        "alias": [
+          "Stara baza"
+        ],
+        "valid_from": "2019-02-01T00:00:00Z",
+        "valid_to": "2020-12-31T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:postgres_orders_db",
+      "type": "Decision",
+      "name": "PostgreSQL Orders Database",
+      "properties": {
+        "description": "Current system of record for orders",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2021-01-15T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "JSONB used for flexible basket payloads"
+        ],
+        "alias": [
+          "Baza zamowien"
+        ],
+        "valid_from": "2021-01-15T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:file_sessions",
+      "type": "Decision",
+      "name": "File Based Sessions",
+      "properties": {
+        "description": "Login sessions stored as files on disk",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2019-05-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Broke under horizontal scaling"
+        ],
+        "alias": [
+          "Sesje na plikach"
+        ],
+        "valid_from": "2019-05-01T00:00:00Z",
+        "valid_to": "2020-06-30T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:redis_sessions",
+      "type": "Decision",
+      "name": "Redis Sessions",
+      "properties": {
+        "description": "Sessions kept in the shared cache tier",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "TTL thirty minutes sliding",
+        "importance": 0.7,
+        "key_facts": [
+          "TTL thirty minutes sliding"
+        ],
+        "alias": [
+          "Sesje w Redis"
+        ],
+        "valid_from": "TTL thirty minutes sliding",
+        "valid_to": "2020-07-01T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:sqs_event_queue",
+      "type": "Decision",
+      "name": "SQS Event Queue",
+      "properties": {
+        "description": "Domain events delivered through SQS queues",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-03-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Ordered delivery not guaranteed"
+        ],
+        "alias": [
+          "Zdarzenia SQS"
+        ],
+        "valid_from": "2020-03-01T00:00:00Z",
+        "valid_to": "2022-06-30T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:kafka_event_streaming",
+      "type": "Decision",
+      "name": "Kafka Event Streaming",
+      "properties": {
+        "description": "Event streaming backbone with retained topics",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2022-07-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Replay window fourteen days retention"
+        ],
+        "alias": [
+          "Kafka zdarzenia"
+        ],
+        "valid_from": "2022-07-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:rest_partner_api",
+      "type": "Decision",
+      "name": "REST Partner API",
+      "properties": {
+        "description": "Initial partner integration over REST endpoints",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "REST Partner API",
+        "importance": 0.4,
+        "key_facts": [
+          "Versioned by URL major number"
+        ],
+        "alias": [
+          "Rest partnerzy"
+        ],
+        "valid_from": "REST Partner API",
+        "valid_to": "Initial partner integration over REST endpoints"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:graphql_partner_api",
+      "type": "Decision",
+      "name": "GraphQL Partner API",
+      "properties": {
+        "description": "Partner queries through a GraphQL gateway",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2023-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Schema versioned quarterly"
+        ],
+        "alias": [
+          "GraphQL partnerzy"
+        ],
+        "valid_from": "2023-01-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:react_native_mobile",
+      "type": "Decision",
+      "name": "React Native Mobile App",
+      "properties": {
+        "description": "First cross platform mobile application",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-09-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Hot reload slowed release trains"
+        ],
+        "alias": [
+          "Mobilna RN"
+        ],
+        "valid_from": "2020-09-01T00:00:00Z",
+        "valid_to": "2023-03-31T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:kotlin_multiplatform_mobile",
+      "type": "Decision",
+      "name": "Kotlin Multiplatform Mobile",
+      "properties": {
+        "description": "Shared Kotlin code for both mobile stores",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2023-04-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Native UI per platform retained"
+        ],
+        "alias": [
+          "Mobilna KMP"
+        ],
+        "valid_from": "2023-04-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:rule_based_pricing",
+      "type": "Decision",
+      "name": "Rule Based Pricing",
+      "properties": {
+        "description": "Hand written business rules for promotions",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-04-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Rule conflicts grew with campaigns"
+        ],
+        "alias": [
+          "Cennik regulowy"
+        ],
+        "valid_from": "2020-04-01T00:00:00Z",
+        "valid_to": "2023-09-30T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:ml_pricing_engine",
+      "type": "Decision",
+      "name": "ML Pricing Engine",
+      "properties": {
+        "description": "Learned model proposes promotion prices",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2023-10-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Human approval above threshold, guardrail override"
+        ],
+        "alias": [
+          "Silnik cenowy ML"
+        ],
+        "valid_from": "2023-10-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:multi_step_checkout",
+      "type": "Decision",
+      "name": "Multi Step Checkout",
+      "properties": {
+        "description": "Four page checkout wizard",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-06-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Abandonment concentrated on step three"
+        ],
+        "alias": [
+          "Kasa krokowa"
+        ],
+        "valid_from": "2020-06-01T00:00:00Z",
+        "valid_to": "2022-08-31T00:00:00Z"
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "decision:single_page_checkout",
+      "type": "Decision",
+      "name": "Single Page Checkout",
+      "properties": {
+        "description": "One page checkout with inline validation",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2022-09-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Conversion uplift measured at rollout"
+        ],
+        "alias": [
+          "Kasa jednopage"
+        ],
+        "valid_from": "2022-09-01T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:checkout_service",
+      "type": "Interface",
+      "name": "Checkout Service",
+      "properties": {
+        "description": "Runs the checkout flow for grocery orders",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Inline address validation at payment step",
+          "Step telemetry identifies abandonment"
+        ],
+        "alias": [
+          "Koszyk usluga"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:catalog_service",
+      "type": "Interface",
+      "name": "Catalog Service",
+      "properties": {
+        "description": "Product catalogue and prices",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Price read from the pricing engine cache",
+          "Substitution flags per category"
+        ],
+        "alias": [
+          "Katalog"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:cart_service",
+      "type": "Interface",
+      "name": "Cart Service",
+      "properties": {
+        "description": "Shopping basket management",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Basket survives login merge",
+          "Expiry after fourteen days idle"
+        ],
+        "alias": [
+          "Koszyk"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:delivery_service",
+      "type": "Interface",
+      "name": "Delivery Service",
+      "properties": {
+        "description": "Assigns delivery slots to orders",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Slot capacity from the dark store roster"
+        ],
+        "alias": [
+          "Dostawy usluga"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:driver_dispatch",
+      "type": "Interface",
+      "name": "Driver Dispatch",
+      "properties": {
+        "description": "Assigns drivers to picking routes",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Route optimisation every fifteen minutes"
+        ],
+        "alias": [
+          "Dyspozytor"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:notification_hub",
+      "type": "Interface",
+      "name": "Notification Hub",
+      "properties": {
+        "description": "Push email and SMS to customers",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Template localisation per locale"
+        ],
+        "alias": [
+          "Powiadomienia hub"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:search_service",
+      "type": "Interface",
+      "name": "Search Service",
+      "properties": {
+        "description": "Product search for the storefront",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Typo tolerant ranking",
+          "Synonyms for Polish product names"
+        ],
+        "alias": [
+          "Wyszukiwarka"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:recommendation_engine",
+      "type": "Interface",
+      "name": "Recommendation Engine",
+      "properties": {
+        "description": "Suggests additions to the basket",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Model retrained nightly",
+          "Guardrail max three suggestions"
+        ],
+        "alias": [
+          "Rekomendacje"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:inventory_service",
+      "type": "Interface",
+      "name": "Inventory Service",
+      "properties": {
+        "description": "Stock levels per dark store",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Reserved stock held for thirty minutes"
+        ],
+        "alias": [
+          "Magazyn usluga"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "service:payment_orchestrator",
+      "type": "Interface",
+      "name": "Payment Orchestrator",
+      "properties": {
+        "description": "Coordinates payment providers at checkout",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Provider routing by basket value"
+        ],
+        "alias": [
+          "Platnosci orkiestrator"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "interface:partner_api",
+      "type": "Interface",
+      "name": "Partner API",
+      "properties": {
+        "description": "External partner integration surface",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "GraphQL gateway in front",
+          "Rate limits per partner"
+        ],
+        "alias": [
+          "API partnerow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "interface:customer_app_api",
+      "type": "Interface",
+      "name": "Customer App API",
+      "properties": {
+        "description": "Backend for mobile applications",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "KMP client with cached auth tokens"
+        ],
+        "alias": [
+          "API aplikacji"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "datastore:orders_store",
+      "type": "DataStore",
+      "name": "Orders Store",
+      "properties": {
+        "description": "PostgreSQL orders persistence",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Partitioned by month",
+          "Read replicas in two zones"
+        ],
+        "alias": [
+          "Baza sklepu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "datastore:catalog_store",
+      "type": "DataStore",
+      "name": "Catalog Store",
+      "properties": {
+        "description": "Product and price documents",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Rebuilt from feeds hourly"
+        ],
+        "alias": [
+          "Baza katalogu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "datastore:cache_tier",
+      "type": "DataStore",
+      "name": "Cache Tier",
+      "properties": {
+        "description": "Redis cache for sessions and hot keys",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Session keys share the tier",
+          "Memory bound alerts at eighty percent"
+        ],
+        "alias": [
+          "Warstwa cache"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "datastore:message_broker",
+      "type": "DataStore",
+      "name": "Message Broker",
+      "properties": {
+        "description": "Kafka topics for domain events",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Retention fourteen days",
+          "Dead letter topics per service"
+        ],
+        "alias": [
+          "Broker wiadomosci"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "datastore:analytics_warehouse",
+      "type": "DataStore",
+      "name": "Analytics Warehouse",
+      "properties": {
+        "description": "Reporting copies of orders and clicks",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Nightly batch load",
+          "Personal data pseudonymised"
+        ],
+        "alias": [
+          "Hurtownia danych"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:grocery_basket",
+      "type": "Concept",
+      "name": "Grocery Basket",
+      "properties": {
+        "description": "The customer basket being checked out",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Weight limits per carrier",
+          "Chilled goods flagged separately"
+        ],
+        "alias": [
+          "Koszyk zakupowy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:delivery_slot",
+      "type": "Concept",
+      "name": "Delivery Slot",
+      "properties": {
+        "description": "Bookable delivery time window",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Slots released seven days ahead",
+          "Capacity rule enforced at booking"
+        ],
+        "alias": [
+          "Slot dostawy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:picking_route",
+      "type": "Concept",
+      "name": "Picking Route",
+      "properties": {
+        "description": "Warehouse walk path for an order",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Batched by neighbouring orders"
+        ],
+        "alias": [
+          "Trasa kompletacji"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:substitution_policy",
+      "type": "Concept",
+      "name": "Substitution Policy",
+      "properties": {
+        "description": "What happens when an item is unavailable",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Customer pre approves substitutes",
+          "Refund difference automatic"
+        ],
+        "alias": [
+          "Zasady zamiennikow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:cold_chain",
+      "type": "Concept",
+      "name": "Cold Chain",
+      "properties": {
+        "description": "Temperature control for groceries",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Sensors every fifteen minutes",
+          "Breach quarantines the tote"
+        ],
+        "alias": [
+          "Lancuch chlodniczy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:loyalty_program",
+      "type": "Concept",
+      "name": "Loyalty Program",
+      "properties": {
+        "description": "Points for repeat customers",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Points expire yearly",
+          "Double points on promotions"
+        ],
+        "alias": [
+          "Program lojalnosciowy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:promo_code",
+      "type": "Concept",
+      "name": "Promo Code",
+      "properties": {
+        "description": "Discount voucher applied at checkout",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Single use per customer",
+          "Engine evaluates stacking"
+        ],
+        "alias": [
+          "Kod rabatowy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:minimum_basket",
+      "type": "Concept",
+      "name": "Minimum Basket",
+      "properties": {
+        "description": "Smallest order value accepted",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Value fixed by city zone"
+        ],
+        "alias": [
+          "Minimalny koszyk"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:dark_store",
+      "type": "Concept",
+      "name": "Dark Store",
+      "properties": {
+        "description": "Picking only warehouse without walk in customers",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Roster drives slot capacity"
+        ],
+        "alias": [
+          "Magazyn ciemny"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:office_plants",
+      "type": "Concept",
+      "name": "Office Plants",
+      "properties": {
+        "description": "Watering rota for office plants",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "Plants watered on Mondays"
+        ],
+        "alias": [
+          "Rosliny biurowe"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "concept:parking_permits",
+      "type": "Concept",
+      "name": "Parking Permits",
+      "properties": {
+        "description": "Staff parking allocation",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "Permits renewed yearly"
+        ],
+        "alias": [
+          "Przepustki"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "process:order_picking",
+      "type": "Process",
+      "name": "Order Picking",
+      "properties": {
+        "description": "Picking a basket in the dark store",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Scan verified per item",
+          "Substitutions noted in handset"
+        ],
+        "alias": [
+          "Kompletacja"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "process:order_fulfilment",
+      "type": "Process",
+      "name": "Order Fulfilment",
+      "properties": {
+        "description": "From payment to handover",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Driver handover scan closes the loop"
+        ],
+        "alias": [
+          "Realizacja zamowien"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "process:driver_handover",
+      "type": "Process",
+      "name": "Driver Handover",
+      "properties": {
+        "description": "Totes passed to the driver",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Seal numbers recorded",
+          "Cold totes loaded last"
+        ],
+        "alias": [
+          "Przekazanie kierowcy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "process:returns_handling",
+      "type": "Process",
+      "name": "Returns Handling",
+      "properties": {
+        "description": "Customer returns of groceries",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Perishables collected same day"
+        ],
+        "alias": [
+          "Obsluga zwrotow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "rule:delivery_slot_capacity",
+      "type": "Rule",
+      "name": "Delivery Slot Capacity",
+      "properties": {
+        "description": "Maximum orders per slot",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Capacity from roster size",
+          "Overrides need ops approval"
+        ],
+        "alias": [
+          "Limit slotow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "rule:minimum_basket_value",
+      "type": "Rule",
+      "name": "Minimum Basket Value",
+      "properties": {
+        "description": "Order threshold rule",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Fee waived above threshold",
+          "Zone dependent value"
+        ],
+        "alias": [
+          "Prog koszyka"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "rule:substitution_allowed_items",
+      "type": "Rule",
+      "name": "Substitution Allowed Items",
+      "properties": {
+        "description": "Categories eligible for substitution",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Alcohol never substituted",
+          "Pharmacy items excluded"
+        ],
+        "alias": [
+          "Zamiana dozwolona"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "rule:alcohol_age_verification",
+      "type": "Rule",
+      "name": "Alcohol Age Verification",
+      "properties": {
+        "description": "Age check for alcohol delivery",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Verified at handover",
+          "Refusal documented in driver app"
+        ],
+        "alias": [
+          "Weryfikacja wieku"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "convention:api_error_format",
+      "type": "Convention",
+      "name": "API Error Format",
+      "properties": {
+        "description": "Uniform error payloads",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Problem JSON bodies",
+          "Stable error codes catalogued"
+        ],
+        "alias": [
+          "Format bledow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "convention:event_schema_naming",
+      "type": "Convention",
+      "name": "Event Schema Naming",
+      "properties": {
+        "description": "Topic and schema naming rules",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Domain dotted names",
+          "Schema registry checks compatibility"
+        ],
+        "alias": [
+          "Nazwy schematow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "feature:one_click_reorder",
+      "type": "Feature",
+      "name": "One Click Reorder",
+      "properties": {
+        "description": "Repeat last basket button",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Adds previous basket items"
+        ],
+        "alias": [
+          "Ponowienie zamowienia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "bug:slot_double_booking",
+      "type": "Bug",
+      "name": "Delivery Slot Double Booking",
+      "properties": {
+        "description": "Same slot capacity exceeded twice",
+        "domain_area": "decisions",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Seasonal peak race in slot allocation",
+          "Fixed with optimistic locking"
+        ],
+        "alias": [
+          "Podwojna rezerwacja"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "decision:microservices_architecture",
+      "relation": "REPLACES",
+      "target_id": "decision:monolith_architecture"
+    },
+    {
+      "source_id": "decision:postgres_orders_db",
+      "relation": "REPLACES",
+      "target_id": "decision:mysql_orders_db"
+    },
+    {
+      "source_id": "decision:redis_sessions",
+      "relation": "REPLACES",
+      "target_id": "decision:file_sessions"
+    },
+    {
+      "source_id": "decision:kafka_event_streaming",
+      "relation": "REPLACES",
+      "target_id": "decision:sqs_event_queue"
+    },
+    {
+      "source_id": "decision:graphql_partner_api",
+      "relation": "REPLACES",
+      "target_id": "decision:rest_partner_api"
+    },
+    {
+      "source_id": "decision:kotlin_multiplatform_mobile",
+      "relation": "REPLACES",
+      "target_id": "decision:react_native_mobile"
+    },
+    {
+      "source_id": "decision:ml_pricing_engine",
+      "relation": "REPLACES",
+      "target_id": "decision:rule_based_pricing"
+    },
+    {
+      "source_id": "decision:single_page_checkout",
+      "relation": "REPLACES",
+      "target_id": "decision:multi_step_checkout"
+    },
+    {
+      "source_id": "service:checkout_service",
+      "relation": "GOVERNED_BY",
+      "target_id": "decision:single_page_checkout"
+    },
+    {
+      "source_id": "service:checkout_service",
+      "relation": "USES",
+      "target_id": "service:payment_orchestrator"
+    },
+    {
+      "source_id": "service:checkout_service",
+      "relation": "USES",
+      "target_id": "concept:promo_code"
+    },
+    {
+      "source_id": "service:cart_service",
+      "relation": "STORED_IN",
+      "target_id": "datastore:cache_tier"
+    },
+    {
+      "source_id": "service:catalog_service",
+      "relation": "READS_FROM",
+      "target_id": "datastore:catalog_store"
+    },
+    {
+      "source_id": "service:catalog_service",
+      "relation": "USES",
+      "target_id": "decision:ml_pricing_engine"
+    },
+    {
+      "source_id": "service:delivery_service",
+      "relation": "ENFORCES",
+      "target_id": "rule:delivery_slot_capacity"
+    },
+    {
+      "source_id": "service:delivery_service",
+      "relation": "USES",
+      "target_id": "concept:delivery_slot"
+    },
+    {
+      "source_id": "service:driver_dispatch",
+      "relation": "ASSIGNS",
+      "target_id": "concept:picking_route"
+    },
+    {
+      "source_id": "service:notification_hub",
+      "relation": "SUBSCRIBES_TO",
+      "target_id": "datastore:message_broker"
+    },
+    {
+      "source_id": "service:search_service",
+      "relation": "INDEXES",
+      "target_id": "datastore:catalog_store"
+    },
+    {
+      "source_id": "service:recommendation_engine",
+      "relation": "SUGGESTS_TO",
+      "target_id": "concept:grocery_basket"
+    },
+    {
+      "source_id": "service:inventory_service",
+      "relation": "RESERVES_FOR",
+      "target_id": "concept:dark_store"
+    },
+    {
+      "source_id": "service:payment_orchestrator",
+      "relation": "STORED_IN",
+      "target_id": "datastore:orders_store"
+    },
+    {
+      "source_id": "interface:partner_api",
+      "relation": "EXPOSES",
+      "target_id": "decision:graphql_partner_api"
+    },
+    {
+      "source_id": "interface:customer_app_api",
+      "relation": "USES",
+      "target_id": "decision:kotlin_multiplatform_mobile"
+    },
+    {
+      "source_id": "datastore:orders_store",
+      "relation": "STORED_IN",
+      "target_id": "decision:postgres_orders_db"
+    },
+    {
+      "source_id": "datastore:cache_tier",
+      "relation": "HOSTS",
+      "target_id": "decision:redis_sessions"
+    },
+    {
+      "source_id": "datastore:message_broker",
+      "relation": "IMPLEMENTS",
+      "target_id": "decision:kafka_event_streaming"
+    },
+    {
+      "source_id": "concept:delivery_slot",
+      "relation": "LIMITED_BY",
+      "target_id": "rule:delivery_slot_capacity"
+    },
+    {
+      "source_id": "concept:grocery_basket",
+      "relation": "LIMITED_BY",
+      "target_id": "rule:minimum_basket_value"
+    },
+    {
+      "source_id": "concept:substitution_policy",
+      "relation": "LIMITED_BY",
+      "target_id": "rule:substitution_allowed_items"
+    },
+    {
+      "source_id": "concept:promo_code",
+      "relation": "EVALUATED_BY",
+      "target_id": "decision:ml_pricing_engine"
+    },
+    {
+      "source_id": "process:order_picking",
+      "relation": "USES",
+      "target_id": "concept:picking_route"
+    },
+    {
+      "source_id": "process:order_fulfilment",
+      "relation": "INCLUDES",
+      "target_id": "process:driver_handover"
+    },
+    {
+      "source_id": "process:returns_handling",
+      "relation": "USES",
+      "target_id": "concept:substitution_policy"
+    },
+    {
+      "source_id": "bug:slot_double_booking",
+      "relation": "AFFECTS",
+      "target_id": "service:delivery_service"
+    },
+    {
+      "source_id": "concept:cold_chain",
+      "relation": "MONITORED_IN",
+      "target_id": "process:driver_handover"
+    },
+    {
+      "source_id": "service:checkout_service",
+      "relation": "FOLLOWS",
+      "target_id": "convention:api_error_format"
+    },
+    {
+      "source_id": "datastore:message_broker",
+      "relation": "FOLLOWS",
+      "target_id": "convention:event_schema_naming"
+    },
+    {
+      "source_id": "concept:loyalty_program",
+      "relation": "APPLIES_AT",
+      "target_id": "service:checkout_service"
+    },
+    {
+      "source_id": "rule:alcohol_age_verification",
+      "relation": "APPLIES_TO",
+      "target_id": "process:driver_handover"
+    }
+  ],
+  "notes": [
+    {
+      "id": "note:monolith_exit_criteria",
+      "node_id": "decision:monolith_architecture",
+      "body": "Exit criteria were two failed scaling rehearsals before the peak season",
+      "tags": [
+        "monolith",
+        "scaling"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:mysql_migration_window",
+      "node_id": "decision:mysql_orders_db",
+      "body": "Migration ran over one weekend with dual writes from the legacy writer",
+      "tags": [
+        "mysql",
+        "migration"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:file_session_lockups",
+      "node_id": "decision:file_sessions",
+      "body": "File sessions caused lockups when two instances served the same user",
+      "tags": [
+        "sessions",
+        "lockup"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:sqs_ordering_incident",
+      "node_id": "decision:sqs_event_queue",
+      "body": "Out of order events shipped items before payment confirmation",
+      "tags": [
+        "sqs",
+        "ordering"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:rest_versioning_pain",
+      "node_id": "decision:rest_partner_api",
+      "body": "Partners pinned old REST versions years after deprecation notices",
+      "tags": [
+        "rest",
+        "versioning"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:rn_release_trains",
+      "node_id": "decision:react_native_mobile",
+      "body": "Release trains slipped because native modules broke the shared build",
+      "tags": [
+        "react native",
+        "build"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:pricing_rule_conflicts",
+      "node_id": "decision:rule_based_pricing",
+      "body": "Campaign rules conflicted on stacking order during the spring promotion",
+      "tags": [
+        "pricing",
+        "conflicts"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:checkout_step3_drop",
+      "node_id": "decision:multi_step_checkout",
+      "body": "Drop off concentrated on the address step of the wizard",
+      "tags": [
+        "checkout",
+        "abandonment"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:kafka_replay_need",
+      "node_id": "decision:kafka_event_streaming",
+      "body": "A pricing bug needed fourteen days of replay to rebuild baskets",
+      "tags": [
+        "kafka",
+        "replay"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:redis_ttl_choice",
+      "node_id": "decision:redis_sessions",
+      "body": "Thirty minute sliding TTL matched the average grocery session length",
+      "tags": [
+        "redis",
+        "ttl"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:graphql_schema_cadence",
+      "node_id": "decision:graphql_partner_api",
+      "body": "Quarterly schema releases with deprecation windows for partners",
+      "tags": [
+        "graphql",
+        "schema"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    },
+    {
+      "id": "note:kmp_native_ui",
+      "node_id": "decision:kotlin_multiplatform_mobile",
+      "body": "Teams kept native screens while sharing cart and checkout logic",
+      "tags": [
+        "kmp",
+        "native"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/decisions-log.md"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "fixture_version": "project-memory/architecture/v1",
+  "graph": "project-memory-architecture",
+  "cases": [
+    {
+      "id": "exact_id_locker",
+      "kind": "exact",
+      "query": "service:locker_service",
+      "expected": [
+        "service:locker_service"
+      ],
+      "rationale": "Exact stored ID must land on the locker service."
+    },
+    {
+      "id": "exact_id_orders_db",
+      "kind": "exact",
+      "query": "datastore:orders_db",
+      "expected": [
+        "datastore:orders_db"
+      ],
+      "rationale": "Exact stored ID for the orders database."
+    },
+    {
+      "id": "exact_name_gateway",
+      "kind": "exact",
+      "query": "API Gateway",
+      "expected": [
+        "interface:api_gateway"
+      ],
+      "rationale": "Unambiguous exact name."
+    },
+    {
+      "id": "alias_polish_locker",
+      "kind": "alias",
+      "query": "Paczkomaty",
+      "expected": [
+        "service:locker_service"
+      ],
+      "rationale": "Polish alias of the locker service."
+    },
+    {
+      "id": "alias_brama",
+      "kind": "alias",
+      "query": "Brama API",
+      "expected": [
+        "interface:api_gateway"
+      ],
+      "rationale": "Polish alias (gate) of the API gateway."
+    },
+    {
+      "id": "alias_magistrala",
+      "kind": "alias",
+      "query": "Magistrala zdarzen",
+      "expected": [
+        "interface:event_bus"
+      ],
+      "rationale": "Polish alias of the event bus."
+    },
+    {
+      "id": "typo_notification",
+      "kind": "typo",
+      "query": "notificaton servce",
+      "expected": [
+        "service:notification_service"
+      ],
+      "rationale": "Misspelled service name, fuzzy expected."
+    },
+    {
+      "id": "typo_geokoder",
+      "kind": "typo",
+      "query": "geokder",
+      "expected": [
+        "service:geocoder"
+      ],
+      "rationale": "Transposed letters in the Polish alias geokoder."
+    },
+    {
+      "id": "fact_idempotency",
+      "kind": "fact",
+      "query": "idempotency key charge payment",
+      "expected": [
+        "service:payment_service"
+      ],
+      "rationale": "Terms only in the payment fact about idempotency keys."
+    },
+    {
+      "id": "fact_rate_limit",
+      "kind": "fact",
+      "query": "rate limit 1000 requests JWT",
+      "expected": [
+        "interface:api_gateway"
+      ],
+      "rationale": "Gateway facts hold the rate limit and JWT terms."
+    },
+    {
+      "id": "fact_gdpr",
+      "kind": "fact",
+      "query": "tracking identifiers anonymised 12 months",
+      "expected": [
+        "rule:gdpr_retention"
+      ],
+      "rationale": "GDPR retention duration lives in the rule fact."
+    },
+    {
+      "id": "note_firmware",
+      "kind": "note",
+      "query": "actuator firmware torque rollback",
+      "expected": [
+        "service:locker_service"
+      ],
+      "rationale": "Terms occur only in the locker firmware note."
+    },
+    {
+      "id": "note_partition",
+      "kind": "note",
+      "query": "monthly partitions reporting queries pruning",
+      "expected": [
+        "datastore:orders_db"
+      ],
+      "rationale": "Terms occur only in the orders-db partition note."
+    },
+    {
+      "id": "rel_payment_bus",
+      "kind": "relationship",
+      "query": "payment idempotency publishes event bus",
+      "expected": [
+        "service:payment_service"
+      ],
+      "rationale": "Fact term plus publishing relation to the event bus."
+    },
+    {
+      "id": "rel_tracking_event",
+      "kind": "relationship",
+      "query": "tracking read model event stream replay",
+      "expected": [
+        "service:tracking_projector"
+      ],
+      "rationale": "Relationship context: projector reads the event stream."
+    },
+    {
+      "id": "rel_geocoder_cache",
+      "kind": "relationship",
+      "query": "geocoder cache redis address coordinates",
+      "expected": [
+        "service:geocoder"
+      ],
+      "rationale": "Geocoder node owns coordinates; Redis is its cache neighbor."
+    },
+    {
+      "id": "multi_tracking",
+      "kind": "multi",
+      "query": "tracking",
+      "expected": [
+        "service:tracking_service",
+        "service:tracking_projector",
+        "interface:parcel_tracking_api",
+        "datastore:tracking_event_store",
+        "concept:tracking_status"
+      ],
+      "rationale": "Similar-name cluster: all tracking nodes are relevant."
+    },
+    {
+      "id": "multi_delivery_fail",
+      "kind": "multi",
+      "query": "failed delivery attempts locker redirect",
+      "expected": [
+        "process:failed_delivery",
+        "rule:max_delivery_attempts",
+        "process:delivery_attempt"
+      ],
+      "rationale": "Failed-delivery workflow, its rule and the attempt process."
+    },
+    {
+      "id": "temporal_kafka",
+      "kind": "temporal",
+      "query": "Kafka event bus decision replay retention",
+      "expected": [
+        "decision:kafka_event_bus"
+      ],
+      "rationale": "Current decision node carries the replay rationale."
+    },
+    {
+      "id": "temporal_rabbitmq",
+      "kind": "temporal",
+      "query": "RabbitMQ event bus replaced",
+      "expected": [
+        "decision:rabbitmq_event_bus"
+      ],
+      "rationale": "Obsolete decision retrievable by its own name."
+    },
+    {
+      "id": "fact_cod_limit",
+      "kind": "fact",
+      "query": "COD max declared value prepayment",
+      "expected": [
+        "rule:cod_value_limit"
+      ],
+      "rationale": "COD cap plus prepayment rule fact."
+    },
+    {
+      "id": "alias_pobranie",
+      "kind": "alias",
+      "query": "Pobranie",
+      "expected": [
+        "concept:cod_shipment"
+      ],
+      "rationale": "Polish alias for cash on delivery."
+    }
+  ],
+  "no_match": [
+    {
+      "id": "neg_crypto",
+      "query": "kryptowaluta blockchain"
+    },
+    {
+      "id": "neg_nonsense",
+      "query": "zzzqqq xyzzy"
+    },
+    {
+      "id": "neg_cytology",
+      "query": "zygote plasmolyse"
+    },
+    {
+      "id": "neg_botany",
+      "query": "xylem phloem cambium"
+    },
+    {
+      "id": "neg_linguistics",
+      "query": "onomatopoeia sesquipedalian"
+    }
+  ]
+}

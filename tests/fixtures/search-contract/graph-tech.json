@@ -1,0 +1,252 @@
+{
+ "metadata": {
+  "name": "sc-tech",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-tech",
+  "node_count": 14,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:cpp",
+   "type": "Concept",
+   "name": "C++",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:csharp",
+   "type": "Concept",
+   "name": "C#",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:c",
+   "type": "Concept",
+   "name": "C",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:cppp",
+   "type": "Concept",
+   "name": "C+++",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http2",
+   "type": "Concept",
+   "name": "HTTP/2",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http3",
+   "type": "Concept",
+   "name": "HTTP/3",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http_2",
+   "type": "Concept",
+   "name": "HTTP 2",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http",
+   "type": "Concept",
+   "name": "HTTP",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:v123",
+   "type": "Concept",
+   "name": "v1.2.3",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:v124",
+   "type": "Concept",
+   "name": "v1.2.4",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:v_1_2_3",
+   "type": "Concept",
+   "name": "v1 2 3",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:snake_case",
+   "type": "Concept",
+   "name": "snake_case",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:snake-case",
+   "type": "Concept",
+   "name": "snake-case",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:snake_case_words",
+   "type": "Concept",
+   "name": "snake case",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

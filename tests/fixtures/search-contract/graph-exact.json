@@ -1,0 +1,65 @@
+{
+ "metadata": {
+  "name": "sc-exact",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-exact",
+  "node_count": 3,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:alpha",
+   "type": "Concept",
+   "name": "Alpha",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:alphabet",
+   "type": "Concept",
+   "name": "Alphabet",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "feature:hiddenmatch",
+   "type": "Feature",
+   "name": "Hiddenmatch",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

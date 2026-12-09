@@ -71,6 +71,18 @@ impl GoldenFixture {
         Ok(fixture)
     }
 
+    /// Validate that every expected id in positive cases exists in the graph.
+    pub(crate) fn validate_against_graph(&self, graph_ids: &HashSet<String>) -> Result<()> {
+        for case in &self.cases {
+            for id in &case.expected {
+                if !graph_ids.contains(id) {
+                    bail!("golden case {} expects unknown node id {}", case.id, id);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn validate(&self) -> Result<()> {
         if self.k == Some(0) {
             bail!("golden set k must be at least 1");
@@ -150,6 +162,10 @@ enum RawFile {
 pub(crate) struct CaseMetrics {
     /// 1-based rank of the first expected id, if any was retrieved.
     pub(crate) first_rank: Option<usize>,
+    /// Number of expected IDs found within the top-k returned unique ids.
+    pub(crate) found: usize,
+    /// Number of expected ids in the case (denominator for recall).
+    pub(crate) expected_count: usize,
     pub(crate) ndcg: f64,
     pub(crate) duplicate_returns: usize,
 }
@@ -187,10 +203,19 @@ pub(crate) fn evaluate_case(
         unique_expected.insert(id.as_str());
     }
 
-    let top_k = unique_returned.iter().take(k);
+    // Top-k slice for both found-count and DCG.
+    let top_k: Vec<&str> = unique_returned.iter().take(k).copied().collect();
+    let mut found = 0usize;
+    for id in &top_k {
+        if unique_expected.contains(id) {
+            found += 1;
+        }
+    }
+
+    let ideal_hits = k.min(unique_expected.len());
     let mut dcg = 0.0;
     let mut first_rank = None;
-    for (index, id) in top_k.enumerate() {
+    for (index, id) in top_k.iter().enumerate() {
         if unique_expected.contains(id) {
             let rank = index + 1;
             dcg += 1.0 / ((rank as f64) + 1.0).log2();
@@ -198,7 +223,6 @@ pub(crate) fn evaluate_case(
         }
     }
 
-    let ideal_hits = k.min(unique_expected.len());
     let mut idcg = 0.0;
     for rank in 1..=ideal_hits {
         idcg += 1.0 / ((rank as f64) + 1.0).log2();
@@ -206,6 +230,8 @@ pub(crate) fn evaluate_case(
 
     Ok(CaseMetrics {
         first_rank,
+        found,
+        expected_count: unique_expected.len(),
         ndcg: if idcg > 0.0 { dcg / idcg } else { 0.0 },
         duplicate_returns,
     })
@@ -226,6 +252,10 @@ pub(crate) struct GoldenSetReport {
     pub(crate) top1_rate: f64,
     pub(crate) mrr: f64,
     pub(crate) ndcg_at_k: f64,
+    /// Precision@k: fraction of top-k returned ids that are relevant (denominator = k).
+    pub(crate) precision_at_k: f64,
+    /// Recall@k: fraction of expected ids retrieved within top-k (denominator = |expected|).
+    pub(crate) recall_at_k: f64,
     pub(crate) no_match_cases: usize,
     pub(crate) false_positives: usize,
     pub(crate) false_positive_rate: f64,
@@ -256,6 +286,16 @@ pub(crate) fn aggregate(
         .map(|case| case.first_rank.map_or(0.0, |rank| 1.0 / rank as f64))
         .sum();
     let ndcg_sum: f64 = cases.iter().map(|case| case.ndcg).sum();
+    let precision_sum: f64 = cases
+        .iter()
+        .map(|case| case.found as f64 / k as f64)
+        .sum();
+    let recall_sum: f64 = cases
+        .iter()
+        .filter(|case| case.expected_count > 0)
+        .map(|case| case.found as f64 / case.expected_count as f64)
+        .sum();
+    let expected_total: usize = cases.iter().map(|case| case.expected_count).sum();
 
     GoldenSetReport {
         fixture_version: fixture_version.to_owned(),
@@ -285,6 +325,16 @@ pub(crate) fn aggregate(
         } else {
             0.0
         },
+        precision_at_k: if total > 0 && k > 0 {
+            precision_sum / total as f64
+        } else {
+            0.0
+        },
+        recall_at_k: if expected_total > 0 {
+            recall_sum / (expected_total as f64)
+        } else {
+            0.0
+        },
         no_match_cases,
         false_positives,
         false_positive_rate: if no_match_cases > 0 {
@@ -295,7 +345,6 @@ pub(crate) fn aggregate(
         duplicate_returns,
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,5 +497,68 @@ mod tests {
         .expect_err("duplicate ids rejected");
 
         assert!(error.to_string().contains("duplicate golden case id"));
+    }
+
+    #[test]
+    fn recall_and_precision_use_explicit_denominators() {
+        // returned top-2 = [A, B]; expected = [A, B, C] (3 ids); k = 2
+        // found within top-2 = 2 (A and B)
+        // precision@2 = 2 / 2 = 1.0
+        // recall@2 = 2 / 3 ≈ 0.6667
+        let metrics = evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2)
+            .expect("metrics");
+        assert_eq!(metrics.found, 2);
+        let precision = metrics.found as f64 / 2.0;
+        let recall = metrics.found as f64 / metrics.expected_count as f64;
+        assert!((precision - 1.0).abs() < 1e-12);
+        assert!((recall - (2.0 / 3.0)).abs() < 1e-12);
+        assert_eq!(metrics.expected_count, 3);
+    }
+
+    #[test]
+    fn aggregate_includes_recall_and_precision() {
+        // Two cases:
+        // case1: found=2, expected=3, k=2 -> precision=1.0, recall=2/3
+        // case2: found=1, expected=1, k=2 -> precision=0.5, recall=1.0
+        let case1 = evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2)
+            .expect("case1");
+        let case2 = evaluate_case(&ids(&["Q", "Z"]), &ids(&["Q"]), 2).expect("case2");
+        let report = aggregate("fixture/v1", "fuzzy", 2, &[case1, case2], 0, 0, 0);
+        assert_eq!(report.cases, 2);
+        // precision = (1.0 + 0.5) / 2 = 0.75
+        assert!((report.precision_at_k - 0.75).abs() < 1e-12);
+        // recall_sum = 2/3 + 1.0 = 1.6667; expected_total = 3 + 1 = 4
+        assert!((report.recall_at_k - (1.6666666666666667 / 4.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn fixture_validator_rejects_unknown_expected_ids() {
+        let fixture = GoldenFixture::parse(
+            r#"{"cases": [{"id": "c1", "query": "thing", "expected": ["concept:missing"]}]}"#,
+        )
+        .expect("fixture parses");
+        let graph_ids: HashSet<String> = ["concept:exists"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let error = fixture
+            .validate_against_graph(&graph_ids)
+            .expect_err("unknown expected id rejected");
+        assert!(error.to_string().contains("concept:missing"));
+    }
+
+    #[test]
+    fn fixture_validator_accepts_known_expected_ids() {
+        let fixture = GoldenFixture::parse(
+            r#"{"cases": [{"id": "c1", "query": "thing", "expected": ["concept:exists"]}]}"#,
+        )
+        .expect("fixture parses");
+        let graph_ids: HashSet<String> = ["concept:exists"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        fixture
+            .validate_against_graph(&graph_ids)
+            .expect("known expected ids accepted");
     }
 }

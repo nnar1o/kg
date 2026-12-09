@@ -1,0 +1,257 @@
+{
+  "note": "Frozen fixture hashes (FNV-1a, src/fingerprint.rs content_fingerprint) and pre-tuning baseline metrics recorded before any tuning for the 11.x gate.",
+  "corpora": {
+    "architecture": {
+      "graph_name": "project-memory-architecture",
+      "hashes": {
+        "graph.json": "402e22609caa550c",
+        "golden.json": "2804bd5c2e29848d"
+      },
+      "node_count": 59,
+      "edge_count": 47,
+      "note_count": 12,
+      "baseline": {
+        "fuzzy@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 0.9545454545454546,
+          "top1_rate": 0.7272727272727273,
+          "mrr": 0.8121212121212121,
+          "ndcg_at_k": 0.8452552156319743,
+          "precision_at_k": 0.24545454545454548,
+          "recall_at_k": 0.75,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "fuzzy@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.7272727272727273,
+          "mrr": 0.8196969696969696,
+          "ndcg_at_k": 0.8614464514096116,
+          "precision_at_k": 0.12727272727272732,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "bm25@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 0.9090909090909091,
+          "top1_rate": 0.8181818181818182,
+          "mrr": 0.856060606060606,
+          "ndcg_at_k": 0.8621451208885584,
+          "precision_at_k": 0.22727272727272732,
+          "recall_at_k": 0.7071428571428572,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "bm25@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 0.9090909090909091,
+          "top1_rate": 0.8181818181818182,
+          "mrr": 0.856060606060606,
+          "ndcg_at_k": 0.8676365437385354,
+          "precision_at_k": 0.11818181818181821,
+          "recall_at_k": 0.7142857142857143,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 0.9545454545454546,
+          "top1_rate": 0.7727272727272727,
+          "mrr": 0.8522727272727273,
+          "ndcg_at_k": 0.8676739298080176,
+          "precision_at_k": 0.23636363636363644,
+          "recall_at_k": 0.7380952380952381,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.7727272727272727,
+          "mrr": 0.8598484848484849,
+          "ndcg_at_k": 0.8909754493132727,
+          "precision_at_k": 0.12727272727272732,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        }
+      }
+    },
+    "debugging": {
+      "graph_name": "project-memory-debugging",
+      "hashes": {
+        "graph.json": "9d9d78d693429369",
+        "golden.json": "862bbb77c486408a"
+      },
+      "node_count": 56,
+      "edge_count": 38,
+      "note_count": 12,
+      "baseline": {
+        "fuzzy@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.9090909090909091,
+          "mrr": 0.9431818181818182,
+          "ndcg_at_k": 0.9573457414384023,
+          "precision_at_k": 0.2545454545454546,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "fuzzy@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.9090909090909091,
+          "mrr": 0.9431818181818182,
+          "ndcg_at_k": 0.9573457414384023,
+          "precision_at_k": 0.1272727272727273,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "bm25@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0,
+          "precision_at_k": 0.2545454545454546,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "bm25@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 1.0,
+          "mrr": 1.0,
+          "ndcg_at_k": 1.0,
+          "precision_at_k": 0.1272727272727273,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=5": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.9090909090909091,
+          "mrr": 0.9545454545454546,
+          "ndcg_at_k": 0.966448159415587,
+          "precision_at_k": 0.2545454545454546,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=10": {
+          "cases": 22,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.9090909090909091,
+          "mrr": 0.9545454545454546,
+          "ndcg_at_k": 0.966448159415587,
+          "precision_at_k": 0.1272727272727273,
+          "recall_at_k": 0.7857142857142857,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        }
+      }
+    },
+    "decisions": {
+      "graph_name": "project-memory-decisions",
+      "hashes": {
+        "graph.json": "a6e67900bf6dfe5e",
+        "golden.json": "ad863fb3b99c73c4"
+      },
+      "node_count": 56,
+      "edge_count": 40,
+      "note_count": 12,
+      "baseline": {
+        "fuzzy@k=5": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 0.96,
+          "top1_rate": 0.88,
+          "mrr": 0.92,
+          "ndcg_at_k": 0.9272632118516441,
+          "precision_at_k": 0.2320000000000001,
+          "recall_at_k": 0.8,
+          "false_positives": 1,
+          "duplicate_returns": 0
+        },
+        "fuzzy@k=10": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.88,
+          "mrr": 0.9266666666666665,
+          "ndcg_at_k": 0.941511499335965,
+          "precision_at_k": 0.12000000000000005,
+          "recall_at_k": 0.8333333333333334,
+          "false_positives": 1,
+          "duplicate_returns": 0
+        },
+        "bm25@k=5": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.96,
+          "mrr": 0.98,
+          "ndcg_at_k": 0.9820260217087857,
+          "precision_at_k": 0.2400000000000001,
+          "recall_at_k": 0.8333333333333334,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "bm25@k=10": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.96,
+          "mrr": 0.98,
+          "ndcg_at_k": 0.9820260217087857,
+          "precision_at_k": 0.12000000000000005,
+          "recall_at_k": 0.8333333333333334,
+          "false_positives": 0,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=5": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 0.96,
+          "top1_rate": 0.84,
+          "mrr": 0.9,
+          "ndcg_at_k": 0.8780658396389618,
+          "precision_at_k": 0.21600000000000008,
+          "recall_at_k": 0.7666666666666667,
+          "false_positives": 1,
+          "duplicate_returns": 0
+        },
+        "hybrid@k=10": {
+          "cases": 25,
+          "no_match_cases": 5,
+          "hit_rate": 1.0,
+          "top1_rate": 0.84,
+          "mrr": 0.9044444444444444,
+          "ndcg_at_k": 0.9052271234813947,
+          "precision_at_k": 0.12000000000000005,
+          "recall_at_k": 0.8333333333333334,
+          "false_positives": 1,
+          "duplicate_returns": 0
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,271 @@
+{
+ "metadata": {
+  "name": "sc-meta",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-meta",
+  "node_count": 15,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:conf_missing",
+   "type": "Concept",
+   "name": "matchterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:conf_zero",
+   "type": "Concept",
+   "name": "matchterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": "",
+    "confidence": 0.0
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:conf_high",
+   "type": "Concept",
+   "name": "matchterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": "",
+    "confidence": 0.9
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:valid_a",
+   "type": "Concept",
+   "name": "validmatch",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": "2026-01-02"
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:valid_b",
+   "type": "Concept",
+   "name": "validmatch",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": "2026-01-01"
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:valid_c",
+   "type": "Concept",
+   "name": "validmatch",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": "not-a-date"
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:high",
+   "type": "Concept",
+   "name": "matchterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "bug:low",
+   "type": "Bug",
+   "name": "matchterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:page_a",
+   "type": "Concept",
+   "name": "sharedterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:page_b",
+   "type": "Concept",
+   "name": "sharedterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:page_c",
+   "type": "Concept",
+   "name": "sharedterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:imp_low",
+   "type": "Concept",
+   "name": "impterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.2,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:imp_high",
+   "type": "Concept",
+   "name": "impterm",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.9,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:dom_ops",
+   "type": "Concept",
+   "name": "domterm",
+   "properties": {
+    "description": "",
+    "domain_area": "ops",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:dom_sales",
+   "type": "Concept",
+   "name": "domterm",
+   "properties": {
+    "description": "",
+    "domain_area": "sales",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

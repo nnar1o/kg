@@ -1,0 +1,82 @@
+{
+ "metadata": {
+  "name": "sc-http",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-http",
+  "node_count": 4,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:a",
+   "type": "Concept",
+   "name": "HTTP 401 Unauthorized",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:b",
+   "type": "Concept",
+   "name": "HTTP 403 Forbidden",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:c",
+   "type": "Concept",
+   "name": "HTTP authentication",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:d",
+   "type": "Concept",
+   "name": "Error 401",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

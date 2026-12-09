@@ -1,0 +1,341 @@
+{
+  "fixture_version": "project-memory/decisions/v1",
+  "graph": "project-memory-decisions",
+  "cases": [
+    {
+      "id": "exact_id_postgres",
+      "kind": "exact",
+      "query": "decision:postgres_orders_db",
+      "expected": [
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Exact stored ID of the Postgres decision."
+    },
+    {
+      "id": "exact_id_kafka",
+      "kind": "exact",
+      "query": "decision:kafka_event_streaming",
+      "expected": [
+        "decision:kafka_event_streaming"
+      ],
+      "rationale": "Exact stored ID of the Kafka decision."
+    },
+    {
+      "id": "exact_id_kmp",
+      "kind": "exact",
+      "query": "decision:kotlin_multiplatform_mobile",
+      "expected": [
+        "decision:kotlin_multiplatform_mobile"
+      ],
+      "rationale": "Exact stored ID of the KMP decision."
+    },
+    {
+      "id": "alias_pg",
+      "kind": "alias",
+      "query": "Baza Postgres",
+      "expected": [
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Polish alias of the Postgres decision."
+    },
+    {
+      "id": "alias_mikro",
+      "kind": "alias",
+      "query": "Mikroserwisy",
+      "expected": [
+        "decision:microservices_architecture"
+      ],
+      "rationale": "Polish alias of the microservices decision."
+    },
+    {
+      "id": "alias_monolit",
+      "kind": "alias",
+      "query": "Monolit",
+      "expected": [
+        "decision:monolith_architecture"
+      ],
+      "rationale": "Polish alias of the obsolete monolith decision."
+    },
+    {
+      "id": "typo_graphql",
+      "kind": "typo",
+      "query": "GraphGL partner gateway",
+      "expected": [
+        "decision:graphql_partner_api"
+      ],
+      "rationale": "Transposed letters in GraphQL."
+    },
+    {
+      "id": "typo_kotln",
+      "kind": "typo",
+      "query": "kotln multiplatform mobile",
+      "expected": [
+        "decision:kotlin_multiplatform_mobile"
+      ],
+      "rationale": "Missing letter in Kotlin."
+    },
+    {
+      "id": "fact_postgres_jsonb",
+      "kind": "fact",
+      "query": "JSONB flexible basket payloads system record orders",
+      "expected": [
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Postgres facts carry JSONB rationale."
+    },
+    {
+      "id": "fact_kafka_replay",
+      "kind": "fact",
+      "query": "replay window fourteen days retained topics",
+      "expected": [
+        "decision:kafka_event_streaming"
+      ],
+      "rationale": "Kafka retention fact is the replay rationale."
+    },
+    {
+      "id": "fact_ml_guardrail",
+      "kind": "fact",
+      "query": "human approval threshold guardrail override price",
+      "expected": [
+        "decision:ml_pricing_engine"
+      ],
+      "rationale": "ML pricing guardrail fact."
+    },
+    {
+      "id": "note_sqs_ordering",
+      "kind": "note",
+      "query": "out of order events shipped items before payment confirmation",
+      "expected": [
+        "decision:sqs_event_queue"
+      ],
+      "rationale": "Terms occur only in the SQS note."
+    },
+    {
+      "id": "note_lockup",
+      "kind": "note",
+      "query": "file sessions lockups two instances same user",
+      "expected": [
+        "decision:file_sessions"
+      ],
+      "rationale": "Terms occur only in the file sessions note."
+    },
+    {
+      "id": "rel_micro_monolith",
+      "kind": "relationship",
+      "query": "microservices replaces monolith scaling limits",
+      "expected": [
+        "decision:microservices_architecture"
+      ],
+      "rationale": "Current decision plus replaced neighbor name."
+    },
+    {
+      "id": "rel_pg_mysql",
+      "kind": "relationship",
+      "query": "PostgreSQL replaces MySQL legacy orders",
+      "expected": [
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Current decision plus obsolete predecessor name."
+    },
+    {
+      "id": "temporal_micro",
+      "kind": "temporal",
+      "query": "independent services deployed separately adopted",
+      "expected": [
+        "decision:microservices_architecture"
+      ],
+      "rationale": "Current architecture decision rationale."
+    },
+    {
+      "id": "temporal_redis",
+      "kind": "temporal",
+      "query": "sessions shared cache tier sliding expiry",
+      "expected": [
+        "decision:redis_sessions"
+      ],
+      "rationale": "Current sessions decision."
+    },
+    {
+      "id": "temporal_graphql",
+      "kind": "temporal",
+      "query": "partner queries GraphQL gateway schema quarterly",
+      "expected": [
+        "decision:graphql_partner_api"
+      ],
+      "rationale": "Current partner API decision."
+    },
+    {
+      "id": "temporal_kmp",
+      "kind": "temporal",
+      "query": "shared Kotlin code both mobile stores native screens",
+      "expected": [
+        "decision:kotlin_multiplatform_mobile"
+      ],
+      "rationale": "Current mobile decision."
+    },
+    {
+      "id": "temporal_ml",
+      "kind": "temporal",
+      "query": "learned model proposes promotion prices",
+      "expected": [
+        "decision:ml_pricing_engine"
+      ],
+      "rationale": "Current pricing decision."
+    },
+    {
+      "id": "multi_pricing",
+      "kind": "multi",
+      "query": "pricing engine rules promotions conflicts",
+      "expected": [
+        "decision:rule_based_pricing",
+        "decision:ml_pricing_engine"
+      ],
+      "rationale": "Obsolete rules plus current ML engine."
+    },
+    {
+      "id": "multi_mobile",
+      "kind": "multi",
+      "query": "mobile app cross platform native shared code",
+      "expected": [
+        "decision:react_native_mobile",
+        "decision:kotlin_multiplatform_mobile"
+      ],
+      "rationale": "Obsolete RN plus current KMP."
+    },
+    {
+      "id": "multi_events",
+      "kind": "multi",
+      "query": "event queue streaming broker topics ordering",
+      "expected": [
+        "decision:sqs_event_queue",
+        "decision:kafka_event_streaming"
+      ],
+      "rationale": "Obsolete SQS plus current Kafka."
+    },
+    {
+      "id": "multi_checkout",
+      "kind": "multi",
+      "query": "checkout page wizard conversion abandonment",
+      "expected": [
+        "decision:multi_step_checkout",
+        "decision:single_page_checkout"
+      ],
+      "rationale": "Obsolete wizard plus current checkout."
+    },
+    {
+      "id": "multi_db_migration",
+      "kind": "multi",
+      "query": "database migration legacy current orders record",
+      "expected": [
+        "decision:mysql_orders_db",
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Obsolete MySQL plus current PostgreSQL decision."
+    }
+  ],
+  "no_match": [
+    {
+      "id": "neg_crypto",
+      "query": "kryptowaluta blockchain"
+    },
+    {
+      "id": "neg_nonsense",
+      "query": "zzzqqq xyzzy"
+    },
+    {
+      "id": "neg_cytology",
+      "query": "zygote plasmolyse"
+    },
+    {
+      "id": "neg_botany",
+      "query": "sajgon wezyr"
+    },
+    {
+      "id": "neg_nonsense2",
+      "query": "walrus kayak igloo"
+    }
+  ],
+  "workflow": [
+    {
+      "id": "kql_decisions_all",
+      "kind": "kql",
+      "query": "node type=Decision",
+      "expected_ids": [
+        "decision:file_sessions",
+        "decision:graphql_partner_api",
+        "decision:kafka_event_streaming",
+        "decision:kotlin_multiplatform_mobile",
+        "decision:microservices_architecture",
+        "decision:ml_pricing_engine",
+        "decision:monolith_architecture",
+        "decision:multi_step_checkout",
+        "decision:mysql_orders_db",
+        "decision:postgres_orders_db",
+        "decision:react_native_mobile",
+        "decision:redis_sessions",
+        "decision:rest_partner_api",
+        "decision:rule_based_pricing",
+        "decision:single_page_checkout",
+        "decision:sqs_event_queue"
+      ]
+    },
+    {
+      "id": "kql_decisions_kafka",
+      "kind": "kql",
+      "query": "node type=Decision name~Kafka",
+      "expected_ids": [
+        "decision:kafka_event_streaming"
+      ]
+    },
+    {
+      "id": "kql_neighbors_microservices",
+      "kind": "kql",
+      "query": "neighbors id=decision:microservices_architecture",
+      "expected_ids": [
+        "decision:microservices_architecture",
+        "decision:monolith_architecture"
+      ]
+    },
+    {
+      "id": "kql_neighbors_postgres_store",
+      "kind": "kql",
+      "query": "neighbors id=datastore:orders_store",
+      "expected_ids": [
+        "datastore:orders_store",
+        "service:payment_orchestrator",
+        "decision:postgres_orders_db"
+      ]
+    },
+    {
+      "id": "review_expired_2025",
+      "kind": "review",
+      "as_of": "2025-01-01T00:00:00Z",
+      "expect_code": "expired_validity",
+      "expect_nodes": [
+        "decision:file_sessions",
+        "decision:monolith_architecture",
+        "decision:multi_step_checkout",
+        "decision:mysql_orders_db",
+        "decision:react_native_mobile",
+        "decision:rest_partner_api",
+        "decision:rule_based_pricing",
+        "decision:sqs_event_queue"
+      ]
+    },
+    {
+      "id": "review_asof_2021",
+      "kind": "review",
+      "as_of": "2021-01-01T00:00:00Z",
+      "expect_code": "expired_validity",
+      "expect_nodes": [
+        "decision:mysql_orders_db",
+        "decision:file_sessions"
+      ],
+      "expect_absent_nodes": [
+        "decision:monolith_architecture",
+        "decision:rest_partner_api",
+        "decision:sqs_event_queue"
+      ]
+    }
+  ]
+}
