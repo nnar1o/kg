@@ -812,11 +812,12 @@ fn find_and_get_include_feature_nodes_by_default() {
 }
 
 #[test]
-fn default_runtime_auto_migrates_json_graph_to_kg_side_by_side() {
+fn default_runtime_reads_legacy_json_without_migrating() {
     let dir = temp_workspace();
     let graph_path = write_fixture(&test_graph_root(dir.path()));
     let kg_path = graph_path.with_extension("kg");
     assert!(!kg_path.exists());
+    let before = fs::read(&graph_path).expect("read json");
 
     let output = exec_ok(
         &[
@@ -831,8 +832,35 @@ fn default_runtime_auto_migrates_json_graph_to_kg_side_by_side() {
     );
 
     assert!(output.contains("# concept:refrigerator | Lodowka"));
-    assert!(kg_path.exists());
-    assert!(graph_path.exists());
+    assert!(
+        !kg_path.exists(),
+        "a read must not create a native side-by-side graph"
+    );
+    assert_eq!(fs::read(&graph_path).expect("read json"), before);
+
+    exec_ok(
+        &[
+            "kg",
+            "graph",
+            "fridge",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--importance",
+            "0.7",
+            "--domain-area",
+            "fridge",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.8",
+            "--created-at",
+            "2026-03-20T01:00:00Z",
+        ],
+        dir.path(),
+    );
+    assert!(kg_path.exists(), "explicit mutation should migrate");
+    assert!(graph_path.exists(), "source JSON must be retained");
     let kg_raw = fs::read_to_string(&kg_path).expect("read migrated kg");
     assert!(kg_raw.contains("@ K:refrigerator"));
     assert!(!kg_raw.trim_start().starts_with('{'));
@@ -880,29 +908,23 @@ fn default_runtime_creates_kg_sidecars_for_index_and_hit_log() {
             "graph",
             "fridge",
             "node",
-            "get",
+            "modify",
             "concept:refrigerator",
+            "--importance",
+            "0.7",
+            "--domain-area",
+            "fridge",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.8",
+            "--created-at",
+            "2026-03-20T01:00:00Z",
         ],
         dir.path(),
     );
-
     assert!(kg_path.exists());
     assert!(kgindex_path.exists());
-    assert!(kglog_path.exists());
-
-    let index_raw = fs::read_to_string(&kgindex_path).expect("read kgindex");
-    assert!(index_raw.contains("concept:refrigerator "));
-
-    let log_raw = fs::read_to_string(&kglog_path).expect("read kglog");
-    assert!(log_raw.contains(" H concept:refrigerator"));
-}
-
-#[test]
-fn modifying_kg_graph_invalidates_and_then_rebuilds_kgindex() {
-    let dir = temp_workspace();
-    let graph_path = write_fixture(&test_graph_root(dir.path()));
-    let _kg_path = graph_path.with_extension("kg");
-    let kgindex_path = dir.path().join(".kg").join("cache").join("fridge.kgindex");
 
     exec_ok(
         &[
@@ -915,7 +937,45 @@ fn modifying_kg_graph_invalidates_and_then_rebuilds_kgindex() {
         ],
         dir.path(),
     );
+    assert!(kglog_path.exists());
+
+    let index_raw = fs::read_to_string(&kgindex_path).expect("read kgindex");
+    assert!(index_raw.contains("concept:refrigerator "));
+
+    let log_raw = fs::read_to_string(&kglog_path).expect("read kglog");
+    assert!(log_raw.contains(" H concept:refrigerator"));
+}
+
+#[test]
+fn modifying_kg_graph_refreshes_kgindex() {
+    let dir = temp_workspace();
+    let graph_path = write_fixture(&test_graph_root(dir.path()));
+    let _kg_path = graph_path.with_extension("kg");
+    let kgindex_path = dir.path().join(".kg").join("cache").join("fridge.kgindex");
+
+    exec_ok(
+        &[
+            "kg",
+            "graph",
+            "fridge",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--importance",
+            "0.6",
+            "--domain-area",
+            "fridge",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.8",
+            "--created-at",
+            "2026-03-20T01:00:00Z",
+        ],
+        dir.path(),
+    );
     assert!(kgindex_path.exists());
+    let first = fs::read_to_string(&kgindex_path).expect("read kgindex");
 
     exec_ok(
         &[
@@ -940,7 +1000,12 @@ fn modifying_kg_graph_invalidates_and_then_rebuilds_kgindex() {
         ],
         dir.path(),
     );
-    assert!(!kgindex_path.exists());
+    let second = fs::read_to_string(&kgindex_path).expect("read refreshed kgindex");
+    assert_ne!(
+        first.lines().next(),
+        second.lines().next(),
+        "a changed graph must publish a new offset index identity"
+    );
 
     exec_ok(
         &[
@@ -992,6 +1057,31 @@ fn migration_writes_report_and_maps_legacy_aliases() {
         ],
         dir.path(),
     );
+    assert!(
+        !legacy_dir.join("fridge.kg").exists(),
+        "read migrated a legacy graph"
+    );
+    exec_ok(
+        &[
+            "kg",
+            "graph",
+            "fridge",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--importance",
+            "0.7",
+            "--domain-area",
+            "fridge",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.8",
+            "--created-at",
+            "2026-03-20T01:00:00Z",
+        ],
+        dir.path(),
+    );
 
     let kg_path = legacy_dir.join("fridge.kg");
     let report_path = legacy_dir
@@ -1015,7 +1105,7 @@ fn migration_writes_report_and_maps_legacy_aliases() {
         graph
             .nodes
             .iter()
-            .find(|n| n.id == "x:legacy")
+            .find(|n| n.id == "verylegacy:legacy")
             .expect("legacy")
             .r#type,
         "verylegacy"
@@ -1112,20 +1202,6 @@ fn legacy_source_paths_are_inert_for_search_and_get() {
         source_files: vec![format!("SOURCECODE {}", symlink.display())],
     });
     graph.save(&graph_path).expect("save current graph");
-    // The serializer intentionally omits source references on generated
-    // records; restore the legacy shape for this compatibility test.
-    let raw = fs::read_to_string(&graph_path).expect("read graph");
-    let mut with_sources = String::new();
-    for line in raw.lines() {
-        with_sources.push_str(line);
-        with_sources.push('\n');
-        if line == "N src" {
-            with_sources.push_str("S SOURCECODE /definitely/missing/path\n");
-        } else if line == "N linked" {
-            with_sources.push_str(&format!("S SOURCECODE {}\n", symlink.display()));
-        }
-    }
-    fs::write(&graph_path, with_sources).expect("write legacy graph");
     let before = fs::read(&graph_path).expect("read graph");
 
     let found = exec_ok(

@@ -76,10 +76,14 @@ mod tests {
         fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>> {
             Ok(self.graphs.clone())
         }
-        fn load_graph(&self, _path: &Path) -> Result<GraphFile> {
+        fn load_graph(&self, _path: &Path) -> Result<crate::storage::LoadedGraph> {
             bail!("unused")
         }
-        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> Result<()> {
+        fn save_graph(
+            &self,
+            _path: &Path,
+            _graph: &GraphFile,
+        ) -> Result<crate::storage::StorageOutcome> {
             bail!("unused")
         }
     }

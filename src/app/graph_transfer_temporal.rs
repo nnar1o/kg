@@ -27,6 +27,7 @@ pub(crate) fn execute_export_html(
     graph_name: &str,
     graph_file: &GraphFile,
     args: ExportHtmlArgs,
+    source_path: &Path,
 ) -> Result<String> {
     let ExportHtmlArgs { output, title } = args;
     crate::export_html::export_html(
@@ -36,6 +37,7 @@ pub(crate) fn execute_export_html(
             output: output.as_deref(),
             title: title.as_deref(),
         },
+        source_path,
     )
 }
 
@@ -83,8 +85,9 @@ pub(crate) fn execute_export_json(
     graph_name: &str,
     graph_file: &GraphFile,
     args: ExportJsonArgs,
+    source_path: &Path,
 ) -> Result<String> {
-    crate::export_graph_json(graph_name, graph_file, args.output.as_deref())
+    crate::export_graph_json(graph_name, graph_file, args.output.as_deref(), source_path)
 }
 
 pub(crate) fn execute_import_json(
@@ -101,39 +104,49 @@ pub(crate) fn execute_export_dot(
     graph_name: &str,
     graph_file: &GraphFile,
     args: ExportDotArgs,
+    source_path: &Path,
 ) -> Result<String> {
-    crate::export_graph_dot(graph_name, graph_file, &args)
+    crate::export_graph_dot(graph_name, graph_file, &args, source_path)
 }
 
 pub(crate) fn execute_export_mermaid(
     graph_name: &str,
     graph_file: &GraphFile,
     args: ExportMermaidArgs,
+    source_path: &Path,
 ) -> Result<String> {
-    crate::export_graph_mermaid(graph_name, graph_file, &args)
+    crate::export_graph_mermaid(graph_name, graph_file, &args, source_path)
 }
 
 pub(crate) fn execute_export_graphml(
     graph_name: &str,
     graph_file: &GraphFile,
     args: ExportGraphmlArgs,
+    source_path: &Path,
 ) -> Result<String> {
-    crate::export_graph_graphml(graph_name, graph_file, &args)
+    crate::export_graph_graphml(graph_name, graph_file, &args, source_path)
 }
 
 pub(crate) fn execute_export_md(
     context: GraphTransferContext<'_>,
     args: ExportMdArgs,
 ) -> Result<String> {
-    crate::export_graph_md(context.graph_name, context.graph_file, &args, context.cwd)
+    crate::export_graph_md(
+        context.graph_name,
+        context.graph_file,
+        &args,
+        context.cwd,
+        context.path,
+    )
 }
 
 pub(crate) fn execute_split(
     graph_name: &str,
     graph_file: &GraphFile,
     args: SplitArgs,
+    source_path: &Path,
 ) -> Result<String> {
-    crate::split_graph(graph_name, graph_file, &args)
+    crate::split_graph(graph_name, graph_file, &args, source_path)
 }
 
 pub(crate) fn execute_vector(

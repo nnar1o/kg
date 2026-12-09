@@ -277,36 +277,58 @@ fn current_format_read_does_not_rewrite_the_graph() {
 }
 
 #[test]
-fn legacy_read_upgrades_under_lock_and_then_stays_stable() {
+fn legacy_read_is_non_destructive_and_mutation_upgrades() {
     let workspace = tempfile::tempdir().expect("tempdir");
     let cwd = workspace.path();
     let graph = graph_path(cwd, "legacy", "kg");
     fs::create_dir_all(graph.parent().expect("parent")).expect("graph dir");
     let legacy = "@ K:legacy\nN Legacy\nD Desc\nV 0.5\nP U\nS docs/a.md\n";
     fs::write(&graph, legacy).expect("write legacy");
+    let before = bytes(&graph);
 
     let stats = run_ok(cwd, &["graph", "legacy", "stats"], &[]);
     assert!(stats.contains("nodes:"), "unexpected stats: {stats}");
-    let upgraded = fs::read_to_string(&graph).expect("read upgraded graph");
-    assert!(
-        upgraded.contains("graph_info"),
-        "legacy graph was not upgraded: {upgraded}"
-    );
-    let after_upgrade = bytes(&graph);
-
-    run_ok(cwd, &["graph", "legacy", "stats"], &[]);
-    assert_eq!(
-        after_upgrade,
-        bytes(&graph),
-        "a current-format read must not rewrite the graph"
-    );
-
     let found = run_ok(
         cwd,
         &["graph", "legacy", "node", "get", "concept:legacy"],
         &[],
     );
     assert!(found.contains("Legacy"));
+    assert_eq!(before, bytes(&graph), "a read must not rewrite the graph");
+
+    run_ok(
+        cwd,
+        &[
+            "graph",
+            "legacy",
+            "node",
+            "modify",
+            "concept:legacy",
+            "--importance",
+            "0.7",
+            "--domain-area",
+            "docs",
+            "--provenance",
+            "U",
+            "--confidence",
+            "0.8",
+            "--created-at",
+            "2026-03-20T01:00:00Z",
+        ],
+        &[],
+    );
+    let upgraded = fs::read_to_string(&graph).expect("read upgraded graph");
+    assert!(
+        upgraded.contains("graph_info"),
+        "legacy graph was not upgraded: {upgraded}"
+    );
+    let after_upgrade = bytes(&graph);
+    run_ok(cwd, &["graph", "legacy", "stats"], &[]);
+    assert_eq!(
+        after_upgrade,
+        bytes(&graph),
+        "a current-format read must not rewrite the graph"
+    );
 }
 
 #[test]
@@ -360,7 +382,7 @@ fn first_mutation_of_a_legacy_graph_does_not_stall_on_its_own_lock() {
 }
 
 #[test]
-fn concurrent_first_reads_migrate_once_without_losing_the_source() {
+fn concurrent_mutations_migrate_once_without_losing_the_source() {
     let workspace = tempfile::tempdir().expect("tempdir");
     let cwd = workspace.path();
     let graphs = cwd.join(".kg").join("graphs");
@@ -369,29 +391,35 @@ fn concurrent_first_reads_migrate_once_without_losing_the_source() {
     fs::write(&json, include_str!("../graph-example-fridge.json")).expect("write fixture");
     let json_before = bytes(&json);
 
-    let spawn_reader = || {
+    let spawn_writer = |id: &'static str, name: &'static str| {
         Command::new(cargo_bin("kg"))
             .current_dir(cwd)
             .env("HOME", cwd)
-            .args(["graph", "race", "stats"])
+            .env("KG_GRAPH_LOCK_TIMEOUT_MS", "20000")
+            .args([
+                "graph", "race", "node", "add", id, "--type", "Concept", "--name", name,
+            ])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn reader")
+            .expect("spawn writer")
     };
-    let first = spawn_reader();
-    let second = spawn_reader();
+    let first = spawn_writer("concept:race_one", "Race One");
+    let second = spawn_writer("concept:race_two", "Race Two");
     for child in [first, second] {
-        let output = child.wait_with_output().expect("reader output");
+        let output = child.wait_with_output().expect("writer output");
         assert!(
             output.status.success(),
-            "reader failed: {}",
+            "writer failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }
 
-    assert!(graphs.join("race.kg").exists(), "migration target missing");
-    kg::GraphFile::load(&graphs.join("race.kg")).expect("migrated graph loads");
+    let kg = graphs.join("race.kg");
+    assert!(kg.exists(), "migration target missing");
+    let migrated = kg::GraphFile::load(&kg).expect("migrated graph loads");
+    assert!(migrated.node_by_id("concept:race_one").is_some());
+    assert!(migrated.node_by_id("concept:race_two").is_some());
     assert_eq!(bytes(&json), json_before, "source graph must stay intact");
 }
 
@@ -406,7 +434,17 @@ fn failed_migration_backup_leaves_the_source_untouched() {
 
     let failed = run_with(
         cwd,
-        &["graph", "guarded", "stats"],
+        &[
+            "graph",
+            "guarded",
+            "node",
+            "add",
+            "concept:guarded_one",
+            "--type",
+            "Concept",
+            "--name",
+            "Guarded One",
+        ],
         &[("KG_FAULT_INJECT", "backup")],
     );
     assert!(
@@ -420,7 +458,21 @@ fn failed_migration_backup_leaves_the_source_untouched() {
         "source graph must stay intact"
     );
 
-    run_ok(cwd, &["graph", "guarded", "stats"], &[]);
+    run_ok(
+        cwd,
+        &[
+            "graph",
+            "guarded",
+            "node",
+            "add",
+            "concept:guarded_one",
+            "--type",
+            "Concept",
+            "--name",
+            "Guarded One",
+        ],
+        &[],
+    );
     assert!(graphs.join("guarded.kg").exists());
     assert!(
         cache_path(cwd, "guarded.json.pre-migration.bak").exists(),
@@ -1013,4 +1065,334 @@ fn stale_and_corrupt_bm25_indexes_are_ignored() {
         &[],
     );
     assert!(found.contains("concept:beta"), "missing index broke search");
+}
+
+// ---------------------------------------------------------------------------
+// Path identity, fail-closed destinations and outcome seams
+// ---------------------------------------------------------------------------
+
+#[cfg(unix)]
+#[test]
+fn write_through_symlink_keeps_the_link_and_updates_the_target() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    create_graph(cwd, "target");
+    let target = graph_path(cwd, "target", "kg");
+    let alias = cwd.join("alias.kg");
+    std::os::unix::fs::symlink(&target, &alias).expect("symlink");
+
+    run_ok(
+        cwd,
+        &[
+            "graph",
+            alias.to_str().expect("alias"),
+            "node",
+            "add",
+            "concept:through_alias",
+            "--type",
+            "Concept",
+            "--name",
+            "Through Alias",
+        ],
+        &[],
+    );
+
+    assert!(
+        fs::symlink_metadata(&alias)
+            .expect("alias metadata")
+            .file_type()
+            .is_symlink(),
+        "the symlink must not be replaced by a regular file"
+    );
+    let loaded = kg::GraphFile::load(&target).expect("load target");
+    assert!(loaded.node_by_id("concept:through_alias").is_some());
+    let via_alias = run_ok(
+        cwd,
+        &[
+            "graph",
+            alias.to_str().expect("alias"),
+            "node",
+            "get",
+            "concept:through_alias",
+        ],
+        &[],
+    );
+    assert!(via_alias.contains("Through Alias"));
+}
+
+#[cfg(unix)]
+#[test]
+fn dangling_symlink_is_rejected_without_creating_a_target() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    let missing = cwd.join("missing-target.kg");
+    let alias = cwd.join("dangling.kg");
+    std::os::unix::fs::symlink(&missing, &alias).expect("symlink");
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            alias.to_str().expect("alias"),
+            "node",
+            "add",
+            "concept:nope",
+            "--type",
+            "Concept",
+            "--name",
+            "Nope",
+        ],
+        &[],
+    );
+    assert!(!failed.status.success(), "dangling alias must fail");
+    assert!(
+        String::from_utf8_lossy(&failed.stderr).contains("dangling"),
+        "unexpected stderr: {}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    assert!(!missing.exists(), "no target may be created");
+}
+
+#[test]
+fn export_cannot_overwrite_an_existing_primary_graph() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    create_graph(cwd, "exports");
+    add_node(cwd, "exports", "concept:alpha", "Alpha");
+    let graph = graph_path(cwd, "exports", "kg");
+    let before = bytes(&graph);
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            "exports",
+            "export-json",
+            "--output",
+            graph.to_str().expect("graph"),
+        ],
+        &[],
+    );
+    assert!(
+        !failed.status.success(),
+        "export must refuse to overwrite a primary graph"
+    );
+    assert_eq!(before, bytes(&graph), "graph must be unchanged");
+
+    let graphs_dir = cwd.join(".kg").join("graphs");
+    let split = run_with(
+        cwd,
+        &[
+            "graph",
+            "exports",
+            "split",
+            "--output",
+            graphs_dir.to_str().expect("graphs dir"),
+        ],
+        &[],
+    );
+    assert!(
+        !split.status.success(),
+        "split must refuse a directory holding a primary graph"
+    );
+    assert_eq!(before, bytes(&graph), "graph must be unchanged");
+}
+
+#[test]
+fn schema_read_seam_fails_closed_before_the_write() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    create_graph(cwd, "schemaseam");
+    let graph = graph_path(cwd, "schemaseam", "kg");
+    let before = bytes(&graph);
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            "schemaseam",
+            "node",
+            "add",
+            "concept:seam",
+            "--type",
+            "Concept",
+            "--name",
+            "Seam",
+        ],
+        &[("KG_FAULT_INJECT", "schema_read")],
+    );
+    assert!(!failed.status.success(), "schema read failure must fail");
+    assert_eq!(before, bytes(&graph));
+}
+
+#[test]
+fn malformed_graph_format_fails_before_any_write() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    let graph = graph_path(cwd, "malformed", "kg");
+    fs::create_dir_all(graph.parent().expect("parent")).expect("graph dir");
+    let broken = "@ K:concept:x\nN X\nD Desc\nthis line cannot be parsed\n";
+    fs::write(&graph, broken).expect("write broken graph");
+    let before = bytes(&graph);
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            "malformed",
+            "node",
+            "add",
+            "concept:y",
+            "--type",
+            "Concept",
+            "--name",
+            "Y",
+        ],
+        &[],
+    );
+    assert!(!failed.status.success(), "malformed graph must fail");
+    assert_eq!(before, bytes(&graph), "no write before validation");
+}
+
+#[test]
+fn post_commit_artifact_failure_is_a_warning_after_a_real_write() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    create_graph(cwd, "postcommit");
+
+    let output = run_with(
+        cwd,
+        &[
+            "graph",
+            "postcommit",
+            "node",
+            "add",
+            "concept:alpha",
+            "--type",
+            "Concept",
+            "--name",
+            "Alpha",
+        ],
+        &[("KG_FAULT_INJECT", "post_commit")],
+    );
+    assert!(
+        output.status.success(),
+        "the primary write already happened"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("rotating backup"),
+        "expected a structured post-commit warning: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let loaded = kg::GraphFile::load(&graph_path(cwd, "postcommit", "kg")).expect("load");
+    assert!(loaded.node_by_id("concept:alpha").is_some());
+}
+
+#[test]
+fn invalid_schema_blocks_a_legacy_migration_without_touching_the_source() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    let graphs = cwd.join(".kg").join("graphs");
+    fs::create_dir_all(&graphs).expect("graph dir");
+    let json = graphs.join("schema_guarded.json");
+    fs::write(&json, include_str!("../graph-example-fridge.json")).expect("write fixture");
+    let before = bytes(&json);
+    fs::write(cwd.join(".kg.schema.toml"), "[node_types\nallowed =").expect("write schema");
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            "schema_guarded",
+            "node",
+            "add",
+            "concept:blocked",
+            "--type",
+            "Concept",
+            "--name",
+            "Blocked",
+        ],
+        &[],
+    );
+    assert!(!failed.status.success(), "invalid schema must fail");
+    assert!(!graphs.join("schema_guarded.kg").exists(), "no target");
+    assert_eq!(before, bytes(&json), "source must be unchanged");
+}
+
+#[test]
+fn unparsable_legacy_migration_leaves_the_source_untouched() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    let graphs = cwd.join(".kg").join("graphs");
+    fs::create_dir_all(&graphs).expect("graph dir");
+    let json = graphs.join("broken_legacy.json");
+    let broken = "{ not valid json";
+    fs::write(&json, broken).expect("write broken source");
+    let before = bytes(&json);
+
+    let failed = run_with(
+        cwd,
+        &[
+            "graph",
+            "broken_legacy",
+            "node",
+            "add",
+            "concept:blocked",
+            "--type",
+            "Concept",
+            "--name",
+            "Blocked",
+        ],
+        &[],
+    );
+    assert!(!failed.status.success(), "invalid source must fail");
+    assert!(!graphs.join("broken_legacy.kg").exists(), "no target");
+    assert_eq!(before, bytes(&json), "source must be unchanged");
+}
+
+#[test]
+fn relative_dot_path_resolves_to_the_same_canonical_graph_on_every_platform() {
+    let workspace = tempfile::tempdir().expect("tempdir");
+    let cwd = workspace.path();
+    create_graph(cwd, "relative");
+    add_node(cwd, "relative", "concept:alpha", "Alpha");
+
+    let dotted = cwd.join(".kg").join("graphs").join(".").join("relative.kg");
+    let output = run_ok(
+        cwd,
+        &[
+            "graph",
+            dotted.to_str().expect("dotted path"),
+            "node",
+            "get",
+            "concept:alpha",
+        ],
+        &[],
+    );
+    assert!(output.contains("Alpha"));
+
+    let through_parent = cwd
+        .join(".kg")
+        .join("graphs")
+        .join("..")
+        .join("graphs")
+        .join("relative.kg");
+    run_ok(
+        cwd,
+        &[
+            "graph",
+            through_parent.to_str().expect("parent path"),
+            "node",
+            "add",
+            "concept:beta",
+            "--type",
+            "Concept",
+            "--name",
+            "Beta",
+        ],
+        &[],
+    );
+    let loaded = kg::GraphFile::load(&graph_path(cwd, "relative", "kg")).expect("load");
+    assert!(loaded.node_by_id("concept:alpha").is_some());
+    assert!(loaded.node_by_id("concept:beta").is_some());
 }

@@ -21,7 +21,13 @@ const LEGACY_TERMS_TABLE: redb::TableDefinition<&str, &[u8]> =
 const INDEX_BODY_KEY: &str = "body";
 const SOURCE_FINGERPRINT_KEY: &str = "source_fingerprint";
 const INDEXED_FINGERPRINT_KEY: &str = "indexed_fingerprint";
-pub const INDEX_FORMAT_VERSION: u32 = 3;
+const BUILD_FINGERPRINT_KEY: &str = "build_fingerprint";
+const NORMALIZATION_FINGERPRINT_KEY: &str = "normalization_fingerprint";
+const FORMAT_VERSION_KEY: &str = "format_version";
+pub const INDEX_FORMAT_VERSION: u32 = 4;
+/// Revision of the index construction/scoring inputs. Bump together with any
+/// change to token weighting, parameters or document composition.
+const INDEX_BUILD_REVISION: u32 = 1;
 
 /// Id used for a query term that appears in no indexed document.
 const ABSENT_TERM: u32 = u32::MAX;
@@ -63,8 +69,9 @@ struct PersistedIndex {
     format_version: u32,
     k1: f32,
     b: f32,
-    source_fingerprint: String,
     indexed_fingerprint: String,
+    build_fingerprint: String,
+    normalization_fingerprint: String,
     terms: Vec<String>,
     docs: Vec<DocEntry>,
 }
@@ -81,11 +88,25 @@ pub struct Bm25Index {
     /// Fingerprint of the graph bytes this index was built from.
     pub source_fingerprint: String,
     indexed_fingerprint: String,
+    /// Exact build inputs (normalization, weights, scorer revision).
+    pub build_fingerprint: String,
+    /// Effective normalization configuration used for this build.
+    pub normalization_fingerprint: String,
     terms: Vec<String>,
     term_index: BTreeMap<String, u32>,
     docs: Vec<DocEntry>,
     doc_index: BTreeMap<String, u32>,
     postings: Vec<Vec<u32>>,
+}
+
+/// Stored identity of a persisted index, read without parsing the token body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredIndexIdentity {
+    pub source_fingerprint: String,
+    pub indexed_fingerprint: String,
+    pub build_fingerprint: String,
+    pub normalization_fingerprint: String,
+    pub format_version: u32,
 }
 
 /// A query prepared against this index: interned terms with their IDF.
@@ -109,6 +130,8 @@ impl Bm25Index {
             format_version: INDEX_FORMAT_VERSION,
             source_fingerprint: String::new(),
             indexed_fingerprint: String::new(),
+            build_fingerprint: Self::build_fingerprint(),
+            normalization_fingerprint: text_norm::normalization_fingerprint(),
             terms: Vec::new(),
             term_index: BTreeMap::new(),
             docs: Vec::new(),
@@ -179,6 +202,8 @@ impl Bm25Index {
             format_version: INDEX_FORMAT_VERSION,
             source_fingerprint: String::new(),
             indexed_fingerprint: indexed_content_fingerprint(graph),
+            build_fingerprint: Self::build_fingerprint(),
+            normalization_fingerprint: text_norm::normalization_fingerprint(),
             terms,
             term_index,
             docs,
@@ -192,9 +217,8 @@ impl Bm25Index {
         indexed_content_fingerprint(graph)
     }
 
-    /// Read the stored source and indexed fingerprints without parsing the
-    /// index body. Used to decide whether a save can reuse the index.
-    pub fn stored_fingerprints(db_path: &Path) -> Option<(String, String)> {
+    /// Identity of the persisted index without parsing its token body.
+    pub fn stored_identity(db_path: &Path) -> Option<StoredIndexIdentity> {
         if !db_path.exists() {
             return None;
         }
@@ -208,14 +232,24 @@ impl Bm25Index {
                 .flatten()
                 .and_then(|value| std::str::from_utf8(value.value()).ok().map(str::to_owned))
         };
-        Some((
-            read(SOURCE_FINGERPRINT_KEY)?,
-            read(INDEXED_FINGERPRINT_KEY)?,
-        ))
+        Some(StoredIndexIdentity {
+            source_fingerprint: read(SOURCE_FINGERPRINT_KEY)?,
+            indexed_fingerprint: read(INDEXED_FINGERPRINT_KEY)?,
+            build_fingerprint: read(BUILD_FINGERPRINT_KEY)?,
+            normalization_fingerprint: read(NORMALIZATION_FINGERPRINT_KEY)?,
+            format_version: read(FORMAT_VERSION_KEY)?.parse().ok()?,
+        })
+    }
+
+    /// Read the stored source and indexed fingerprints without parsing the
+    /// index body. Kept for compatibility with callers that need the pair.
+    pub fn stored_fingerprints(db_path: &Path) -> Option<(String, String)> {
+        let identity = Self::stored_identity(db_path)?;
+        Some((identity.source_fingerprint, identity.indexed_fingerprint))
     }
 
     /// Refresh only the graph-bytes fingerprint after a save whose indexed
-    /// content is unchanged; the token body is left untouched.
+    /// content and build inputs are unchanged; the token body is untouched.
     pub fn update_source_fingerprint(db_path: &Path, fingerprint: &str) -> Result<()> {
         let db = Database::open(db_path).context("failed to open index db")?;
         let write_txn = db
@@ -229,19 +263,70 @@ impl Bm25Index {
         Ok(())
     }
 
-    /// Best-effort guard for callers holding an index from elsewhere.
-    pub fn matches_node_count(&self, graph: &GraphFile) -> bool {
-        self.doc_count == graph.nodes.len()
+    /// Exact build identity for the current process: effective normalization,
+    /// BM25 weights/parameters and this index build revision.
+    pub fn build_fingerprint() -> String {
+        let mut canonical = Vec::new();
+        text_norm::push_len_prefixed(&mut canonical, b"index-build");
+        text_norm::push_u32(&mut canonical, INDEX_BUILD_REVISION);
+        text_norm::push_u32(&mut canonical, INDEX_FORMAT_VERSION);
+        text_norm::push_len_prefixed(
+            &mut canonical,
+            text_norm::normalization_fingerprint().as_bytes(),
+        );
+        for weight in [
+            BM25_ID_WEIGHT,
+            BM25_NAME_WEIGHT,
+            BM25_ALIAS_WEIGHT,
+            BM25_DESCRIPTION_WEIGHT,
+            BM25_FACT_WEIGHT,
+            BM25_NOTE_BODY_WEIGHT,
+            BM25_NOTE_TAG_WEIGHT,
+        ] {
+            text_norm::push_u32(&mut canonical, weight as u32);
+        }
+        text_norm::push_u32(&mut canonical, 1_500_000); // k1 = 1.5
+        text_norm::push_u32(&mut canonical, 750_000); // b = 0.75
+        crate::fingerprint::content_fingerprint(&canonical)
     }
 
-    /// Load only when the stored index matches the expected graph fingerprint.
-    pub fn load_verified(db_path: &Path, expected_fingerprint: &str) -> Result<Option<Self>> {
-        let index = Self::load(db_path)?;
-        if index.format_version != INDEX_FORMAT_VERSION
-            || index.source_fingerprint != expected_fingerprint
+    /// True only when this index was built for exactly this graph snapshot and
+    /// the current process's build identity, not merely the same node count.
+    pub fn matches_graph(&self, graph: &GraphFile) -> bool {
+        self.format_version == INDEX_FORMAT_VERSION
+            && self.build_fingerprint == Self::build_fingerprint()
+            && self.normalization_fingerprint == text_norm::normalization_fingerprint()
+            && self.indexed_fingerprint == indexed_content_fingerprint(graph)
+    }
+
+    /// Best-effort guard for callers holding an index from elsewhere.
+    pub fn matches_node_count(&self, graph: &GraphFile) -> bool {
+        self.matches_graph(graph)
+    }
+
+    /// Load only when every identity component matches the expected snapshot.
+    pub fn load_verified(
+        db_path: &Path,
+        expected_source_fingerprint: &str,
+        expected_indexed_fingerprint: &str,
+        expected_build_fingerprint: &str,
+    ) -> Result<Option<Self>> {
+        // Identity is read first: a missing, malformed, older-format or
+        // mismatching cache is a miss, never primary corruption.
+        let Some(identity) = Self::stored_identity(db_path) else {
+            return Ok(None);
+        };
+        if identity.format_version != INDEX_FORMAT_VERSION
+            || identity.source_fingerprint != expected_source_fingerprint
+            || identity.indexed_fingerprint != expected_indexed_fingerprint
+            || identity.build_fingerprint != expected_build_fingerprint
         {
             return Ok(None);
         }
+        let index = match Self::load(db_path) {
+            Ok(index) => index,
+            Err(_) => return Ok(None),
+        };
         Ok(Some(index))
     }
 
@@ -250,8 +335,9 @@ impl Bm25Index {
             format_version: self.format_version,
             k1: self.k1,
             b: self.b,
-            source_fingerprint: self.source_fingerprint.clone(),
             indexed_fingerprint: self.indexed_fingerprint.clone(),
+            build_fingerprint: self.build_fingerprint.clone(),
+            normalization_fingerprint: self.normalization_fingerprint.clone(),
             terms: self.terms.clone(),
             docs: self.docs.clone(),
         };
@@ -273,6 +359,15 @@ impl Bm25Index {
             table.insert(INDEX_BODY_KEY, encoded.as_slice())?;
             table.insert(SOURCE_FINGERPRINT_KEY, self.source_fingerprint.as_bytes())?;
             table.insert(INDEXED_FINGERPRINT_KEY, self.indexed_fingerprint.as_bytes())?;
+            table.insert(BUILD_FINGERPRINT_KEY, self.build_fingerprint.as_bytes())?;
+            table.insert(
+                NORMALIZATION_FINGERPRINT_KEY,
+                self.normalization_fingerprint.as_bytes(),
+            )?;
+            table.insert(
+                FORMAT_VERSION_KEY,
+                self.format_version.to_string().as_bytes(),
+            )?;
         }
         write_txn.commit().context("failed to commit index")?;
         Ok(())
@@ -283,12 +378,43 @@ impl Bm25Index {
         let read_txn = db
             .begin_read()
             .context("failed to start read transaction")?;
-        let encoded = read_txn
+        let table = read_txn
             .open_table(REDB_META_TABLE)
+            .context("index metadata table missing")?;
+        let read = |key: &str| -> Option<String> {
+            table
+                .get(key)
+                .ok()
+                .flatten()
+                .and_then(|value| std::str::from_utf8(value.value()).ok().map(str::to_owned))
+        };
+        let meta_format: u32 = read(FORMAT_VERSION_KEY)
+            .context("index format version missing")?
+            .parse()
+            .context("invalid index format version")?;
+        if meta_format != INDEX_FORMAT_VERSION {
+            bail!(
+                "unsupported index format version {meta_format} (expected {INDEX_FORMAT_VERSION})"
+            );
+        }
+        let source_fingerprint =
+            read(SOURCE_FINGERPRINT_KEY).context("index source fingerprint missing")?;
+        let indexed_fingerprint =
+            read(INDEXED_FINGERPRINT_KEY).context("index content fingerprint missing")?;
+        let build_fingerprint =
+            read(BUILD_FINGERPRINT_KEY).context("index build fingerprint missing")?;
+        let normalization_fingerprint = read(NORMALIZATION_FINGERPRINT_KEY)
+            .context("index normalization fingerprint missing")?;
+        let encoded = table
+            .get(INDEX_BODY_KEY)
             .ok()
-            .and_then(|table| table.get(INDEX_BODY_KEY).ok().flatten())
+            .flatten()
             .map(|value| value.value().to_vec())
             .context("index body missing")?;
+        drop(table);
+        drop(read_txn);
+        drop(db);
+
         let body: PersistedIndex =
             serde_json::from_slice(&encoded).context("invalid index body")?;
         if body.format_version != INDEX_FORMAT_VERSION {
@@ -296,6 +422,18 @@ impl Bm25Index {
                 "unsupported index format version {} (expected {INDEX_FORMAT_VERSION})",
                 body.format_version
             );
+        }
+        if body.indexed_fingerprint != indexed_fingerprint
+            || body.build_fingerprint != build_fingerprint
+            || body.normalization_fingerprint != normalization_fingerprint
+        {
+            bail!("index identity metadata is incoherent with its body");
+        }
+        if !body.k1.is_finite() || body.k1 <= 0.0 {
+            bail!("invalid index k1 parameter: {}", body.k1);
+        }
+        if !body.b.is_finite() || !(0.0..=1.0).contains(&body.b) {
+            bail!("invalid index b parameter: {}", body.b);
         }
 
         let mut postings: Vec<Vec<u32>> = vec![Vec::new(); body.terms.len()];
@@ -310,6 +448,21 @@ impl Bm25Index {
                 };
                 if docs.last() != Some(&(doc_idx as u32)) {
                     docs.push(doc_idx as u32);
+                }
+            }
+            let mut previous = 0u32;
+            for &end in &doc.field_ends {
+                if end < previous || end as usize > doc.field_tokens.len() {
+                    bail!("index field offsets are out of bounds");
+                }
+                previous = end;
+            }
+            if doc.neighbor_end as usize > doc.field_tokens.len() {
+                bail!("index neighbor offset is out of bounds");
+            }
+            for &term_id in &doc.field_tokens {
+                if term_id as usize >= body.terms.len() {
+                    bail!("index field term id {term_id} out of range");
                 }
             }
         }
@@ -332,8 +485,10 @@ impl Bm25Index {
             k1: body.k1,
             b: body.b,
             format_version: body.format_version,
-            source_fingerprint: body.source_fingerprint,
-            indexed_fingerprint: body.indexed_fingerprint,
+            source_fingerprint,
+            indexed_fingerprint,
+            build_fingerprint,
+            normalization_fingerprint,
             terms: body.terms,
             term_index,
             docs: body.docs,
@@ -689,43 +844,35 @@ fn document_parts(node: &Node, notes: Option<&Vec<&Note>>) -> DocumentParts {
 
 /// Fingerprint of the indexed fields only: ids, types, names, descriptions,
 /// aliases, facts and notes. Edges, importance and validity dates do not feed
-/// a BM25 document, so changing them must not rebuild the index.
+/// a BM25 document, so changing them must not rebuild the index. Every value is
+/// length-prefixed so field boundaries cannot collide.
 fn indexed_content_fingerprint(graph: &GraphFile) -> String {
     let mut canonical = Vec::new();
     for node in &graph.nodes {
-        canonical.extend_from_slice(node.id.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.r#type.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.name.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(node.properties.description.as_bytes());
-        canonical.push(0);
+        text_norm::push_len_prefixed(&mut canonical, node.id.as_bytes());
+        text_norm::push_len_prefixed(&mut canonical, node.r#type.as_bytes());
+        text_norm::push_len_prefixed(&mut canonical, node.name.as_bytes());
+        text_norm::push_len_prefixed(&mut canonical, node.properties.description.as_bytes());
         for alias in &node.properties.alias {
-            canonical.extend_from_slice(alias.as_bytes());
-            canonical.push(0);
+            text_norm::push_len_prefixed(&mut canonical, alias.as_bytes());
         }
-        canonical.push(1);
+        text_norm::push_u32(&mut canonical, node.properties.alias.len() as u32);
         for fact in &node.properties.key_facts {
-            canonical.extend_from_slice(fact.as_bytes());
-            canonical.push(0);
+            text_norm::push_len_prefixed(&mut canonical, fact.as_bytes());
         }
-        canonical.push(2);
+        text_norm::push_u32(&mut canonical, node.properties.key_facts.len() as u32);
     }
     let mut notes: Vec<&Note> = graph.notes.iter().collect();
     notes.sort_by(|left, right| left.id.cmp(&right.id));
+    text_norm::push_u32(&mut canonical, notes.len() as u32);
     for note in notes {
-        canonical.extend_from_slice(note.id.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(note.node_id.as_bytes());
-        canonical.push(0);
-        canonical.extend_from_slice(note.body.as_bytes());
-        canonical.push(0);
+        text_norm::push_len_prefixed(&mut canonical, note.id.as_bytes());
+        text_norm::push_len_prefixed(&mut canonical, note.node_id.as_bytes());
+        text_norm::push_len_prefixed(&mut canonical, note.body.as_bytes());
         for tag in &note.tags {
-            canonical.extend_from_slice(tag.as_bytes());
-            canonical.push(0);
+            text_norm::push_len_prefixed(&mut canonical, tag.as_bytes());
         }
-        canonical.push(3);
+        text_norm::push_u32(&mut canonical, note.tags.len() as u32);
     }
     crate::fingerprint::content_fingerprint(&canonical)
 }
@@ -959,6 +1106,97 @@ mod tests {
 
         let error = Bm25Index::load(&path).expect_err("legacy index rejected");
 
-        assert!(error.to_string().contains("index body missing"));
+        assert!(
+            error.to_string().contains("index body missing")
+                || error.to_string().contains("index metadata table missing")
+        );
+    }
+
+    #[test]
+    fn metadata_only_refresh_keeps_the_index_loadable() {
+        let graph = graph();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("index.db");
+        let mut index = Bm25Index::build(&graph);
+        index.source_fingerprint = "source-a".to_owned();
+        index.save(&path).expect("save");
+
+        Bm25Index::update_source_fingerprint(&path, "source-b").expect("refresh");
+        let indexed = Bm25Index::indexed_content_fingerprint(&graph);
+        let build = Bm25Index::build_fingerprint();
+        assert!(
+            Bm25Index::load_verified(&path, "source-b", &indexed, &build)
+                .expect("load")
+                .is_some()
+        );
+        assert!(
+            Bm25Index::load_verified(&path, "source-a", &indexed, &build)
+                .expect("load")
+                .is_none(),
+            "the old source snapshot must no longer match"
+        );
+    }
+
+    #[test]
+    fn mismatching_build_identity_is_a_cache_miss() {
+        let graph = graph();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("index.db");
+        let mut index = Bm25Index::build(&graph);
+        index.source_fingerprint = "source".to_owned();
+        index.save(&path).expect("save");
+        let indexed = Bm25Index::indexed_content_fingerprint(&graph);
+
+        assert!(
+            Bm25Index::load_verified(&path, "source", &indexed, "different-build")
+                .expect("load")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn old_format_identity_is_a_cache_miss_not_primary_corruption() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("old.db");
+        let db = open_index_db(&path).expect("open");
+        let write = db.begin_write().expect("write");
+        {
+            let mut table = write.open_table(REDB_META_TABLE).expect("table");
+            table.insert(FORMAT_VERSION_KEY, b"3".as_slice()).unwrap();
+            table
+                .insert(SOURCE_FINGERPRINT_KEY, b"source".as_slice())
+                .unwrap();
+            table
+                .insert(INDEXED_FINGERPRINT_KEY, b"indexed".as_slice())
+                .unwrap();
+            table
+                .insert(BUILD_FINGERPRINT_KEY, b"build".as_slice())
+                .unwrap();
+            table
+                .insert(NORMALIZATION_FINGERPRINT_KEY, b"norm".as_slice())
+                .unwrap();
+        }
+        write.commit().expect("commit");
+        drop(db);
+
+        assert!(
+            Bm25Index::load_verified(&path, "source", "indexed", "build")
+                .expect("old format is a miss")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn supplied_index_is_rejected_when_its_graph_content_differs() {
+        let original = graph();
+        let mut changed = graph();
+        changed.nodes[0].properties.description = "completely different text".to_owned();
+        let index = Bm25Index::build(&original);
+
+        assert!(index.matches_graph(&original));
+        assert!(
+            !index.matches_graph(&changed),
+            "same node count and ids must not be enough"
+        );
     }
 }

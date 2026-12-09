@@ -4,12 +4,54 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
+use crate::app::contract::{CommitStatus, Warning, warning_code};
 use crate::config::KgConfig;
 use crate::graph::GraphFile;
 use crate::index::Bm25Index;
 
 const REDB_GRAPH_TABLE: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("graph");
 const REDB_GRAPH_KEY: &str = "current";
+
+/// One graph snapshot plus the fingerprint of the exact bytes it was loaded
+/// from. Caches and sidecars are verified against this identity, never against
+/// a later read of the primary file.
+#[derive(Debug, Clone)]
+pub struct LoadedGraph {
+    pub graph: GraphFile,
+    pub source_fingerprint: String,
+    pub path: PathBuf,
+}
+
+/// Typed result of one storage write.
+///
+/// `status` is `committed` when the primary write reached durable storage and
+/// `durability_uncertain` when it succeeded but a post-commit durability step
+/// (directory sync) failed. `warnings` carries stable codes for optional
+/// artifacts so callers never scrape stderr.
+#[derive(Debug, Clone)]
+pub struct StorageOutcome {
+    pub status: CommitStatus,
+    pub warnings: Vec<Warning>,
+    pub published_path: PathBuf,
+}
+
+impl StorageOutcome {
+    fn committed(path: PathBuf) -> Self {
+        Self {
+            status: CommitStatus::Committed,
+            warnings: Vec::new(),
+            published_path: path,
+        }
+    }
+
+    fn warning(&mut self, code: &str, message: String) {
+        self.warnings.push(Warning {
+            code: code.to_owned(),
+            message,
+        });
+    }
+}
+
 pub trait GraphStore {
     /// Path a new graph would be written to, before it exists. Callers take
     /// the writer lock on this path before creating it.
@@ -17,8 +59,13 @@ pub trait GraphStore {
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf>;
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf>;
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>>;
-    fn load_graph(&self, path: &Path) -> Result<GraphFile>;
-    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<()>;
+    fn load_graph(&self, path: &Path) -> Result<LoadedGraph>;
+    /// Load for a mutation with strict parsing. A graph that would be silently
+    /// repaired by a lenient read must fail before any write.
+    fn load_graph_for_mutation(&self, path: &Path) -> Result<LoadedGraph> {
+        self.load_graph(path)
+    }
+    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<StorageOutcome>;
 }
 
 pub fn graph_store(
@@ -90,65 +137,211 @@ impl JsonGraphStore {
             .and_then(|(config_path, config)| config.graph_path(config_path, graph))
     }
 
-    fn migrate_json_to_kg(&self, json_path: &Path, kg_path: &Path) -> Result<()> {
+    /// Migrate a named legacy JSON graph to its native `.kg` target.
+    ///
+    /// The caller already holds the source graph lock. The target lock is
+    /// acquired before rechecking, so two migrations cannot both publish.
+    fn migrate_json_to_kg(
+        &self,
+        json_path: &Path,
+        kg_path: &Path,
+        graph: &GraphFile,
+    ) -> Result<StorageOutcome> {
+        // The caller already holds the source graph lock; re-acquiring it is
+        // re-entrant. The target lock is acquired before rechecking, so two
+        // migrations cannot both publish.
+        let _source_lock = crate::graph_lock::acquire_for_graph(json_path)?;
+        let _target_lock = crate::graph_lock::acquire_for_graph(kg_path)?;
         if kg_path.exists() {
-            return Ok(());
+            bail!(
+                "refusing to overwrite native graph created by another writer: {}",
+                kg_path.display()
+            );
         }
-        // Lazy migration writes a graph file, so it must hold the same writer
-        // lock as every other mutation of the target.
-        let _lock = crate::graph_lock::acquire_for_graph(kg_path)?;
-        // Another process may have migrated while this one waited for the lock.
-        if kg_path.exists() {
-            return Ok(());
+        if !json_path.exists() {
+            bail!(
+                "legacy graph disappeared before migration: {}",
+                json_path.display()
+            );
         }
-        // The source graph is the only copy of the user's data: a migration
-        // cannot start unless a backup of it was written successfully.
-        write_required_migration_backup(json_path)?;
+        // The exact source snapshot is the only copy of the user's data: a
+        // migration cannot start unless its backup was written successfully.
+        let source_bytes = fs::read(json_path)
+            .with_context(|| format!("failed to read migration source: {}", json_path.display()))?;
+        write_required_migration_backup(json_path, &source_bytes)?;
+
+        // The candidate was validated by the commit boundary before it reached
+        // storage; validate again so no other caller can bypass that guarantee.
+        let report = crate::validate::validate_candidate(graph);
+        if !report.errors.is_empty() {
+            bail!(
+                "refusing to migrate an invalid graph:\n{}",
+                report.errors.join("\n")
+            );
+        }
 
         if let Some(parent) = kg_path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("failed to create directory: {}", parent.display()))?;
         }
-        let mut graph = GraphFile::load(json_path).with_context(|| {
+        let mut migrated = graph.clone();
+        // The in-memory candidate was already normalized for migration. Read
+        // the untouched source once more to build an accurate migration report
+        // (edge rewrites are no longer visible after the first normalization).
+        let mut report_graph = GraphFile::load(json_path).with_context(|| {
             format!(
-                "failed to load source graph for migration: {}",
+                "failed to read migration source for report: {}",
                 json_path.display()
             )
         })?;
-        let report = normalize_migrated_graph(&mut graph);
-        graph.save(kg_path).with_context(|| {
+        let normalization = normalize_migrated_graph(&mut report_graph);
+        renormalize_migrated_ids(&mut migrated);
+        let save = migrated.save_with_outcome(kg_path).with_context(|| {
             format!(
                 "failed to migrate graph {} -> {}",
                 json_path.display(),
                 kg_path.display()
             )
         })?;
-        let report_path = kg_migration_report_path(kg_path);
-        if let Err(error) = write_migration_report(&report_path, json_path, kg_path, &report) {
-            eprintln!("warning: graph migrated but the migration report was not written: {error}");
+
+        let mut outcome = StorageOutcome::committed(kg_path.to_path_buf());
+        if let Some(warning) = save.backup_warning {
+            outcome.warning(
+                warning_code::BACKUP,
+                format!("previous backup could not be written: {warning}"),
+            );
         }
-        Ok(())
+        if let Some(warning) = save.rotating_backup_warning {
+            outcome.warning(
+                warning_code::BACKUP,
+                format!("rotating backup failed: {warning}"),
+            );
+        }
+        if let Some(warning) = save.dir_sync_warning {
+            outcome.status = CommitStatus::DurabilityUncertain;
+            outcome.warning(
+                warning_code::DIR_SYNC,
+                format!(
+                    "directory sync failed after migration; durability is uncertain: {warning}"
+                ),
+            );
+        }
+
+        let report_path = kg_migration_report_path(kg_path);
+        if let Err(error) = write_migration_report(&report_path, json_path, kg_path, &normalization)
+        {
+            outcome.warning(
+                warning_code::MIGRATION_REPORT,
+                format!("graph migrated but the migration report was not written: {error:#}"),
+            );
+        }
+        if let Err(error) = crate::kg_sidecar::ensure_kgindex_fresh(kg_path) {
+            outcome.warning(
+                warning_code::INDEX,
+                format!("graph migrated but the offset index was not refreshed: {error:#}"),
+            );
+        }
+        Ok(outcome)
     }
 
+    /// Resolve a named legacy graph to its readable primary path. Reads never
+    /// migrate or otherwise create a side-by-side `.kg` file; only an explicit
+    /// successful mutation may do that.
     fn resolve_json_or_kg(&self, json_path: PathBuf, kg_path: PathBuf) -> Result<Option<PathBuf>> {
         if self.force_legacy_json {
             if json_path.exists() {
-                return Ok(Some(json_path));
+                return Ok(Some(canonicalize_graph_path(&json_path, &self.cwd, false)?));
             }
             if kg_path.exists() {
-                return Ok(Some(kg_path));
+                return Ok(Some(canonicalize_graph_path(&kg_path, &self.cwd, false)?));
             }
             return Ok(None);
         }
 
         if kg_path.exists() {
-            return Ok(Some(kg_path));
+            return Ok(Some(canonicalize_graph_path(&kg_path, &self.cwd, false)?));
         }
         if json_path.exists() {
-            self.migrate_json_to_kg(&json_path, &kg_path)?;
-            return Ok(Some(kg_path));
+            return Ok(Some(canonicalize_graph_path(&json_path, &self.cwd, false)?));
         }
         Ok(None)
+    }
+}
+
+/// Distinguish an absent candidate from a dangling symlink or an IO error.
+fn existing_graph_file(path: &Path) -> Result<bool> {
+    match fs::metadata(path) {
+        Ok(metadata) => Ok(metadata.is_file()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if fs::symlink_metadata(path)
+                .map(|metadata| metadata.file_type().is_symlink())
+                .unwrap_or(false)
+            {
+                bail!("graph path is a dangling symlink: {}", path.display());
+            }
+            Ok(false)
+        }
+        Err(error) => Err(error)
+            .with_context(|| format!("failed to inspect graph candidate: {}", path.display())),
+    }
+}
+
+/// Canonical primary-path identity used for load, lock, save, backup, cache
+/// and event paths. `base` resolves relative paths (never the process cwd when
+/// the caller supplied a workspace).
+pub(crate) fn canonicalize_graph_path(
+    path: &Path,
+    base: &Path,
+    for_write: bool,
+) -> Result<PathBuf> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        base.join(path)
+    };
+    match fs::symlink_metadata(&absolute) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            let target = fs::canonicalize(&absolute).with_context(|| {
+                format!(
+                    "graph path is a dangling or unreadable symlink: {}",
+                    absolute.display()
+                )
+            })?;
+            #[cfg(unix)]
+            if for_write {
+                use std::os::unix::fs::MetadataExt;
+                let target_meta = fs::metadata(&target).with_context(|| {
+                    format!("failed to inspect symlink target: {}", target.display())
+                })?;
+                if target_meta.nlink() > 1 {
+                    bail!(
+                        "writing through a hard-link alias is not supported: {}",
+                        absolute.display()
+                    );
+                }
+            }
+            Ok(target)
+        }
+        Ok(metadata) => {
+            #[cfg(unix)]
+            if for_write {
+                use std::os::unix::fs::MetadataExt;
+                if metadata.nlink() > 1 {
+                    bail!(
+                        "writing through a hard-link alias is not supported: {}",
+                        absolute.display()
+                    );
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = (for_write, &metadata);
+            Ok(fs::canonicalize(&absolute).unwrap_or(absolute))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            crate::graph_lock::canonical_graph_identity(&absolute)
+        }
+        Err(error) => Err(error)
+            .with_context(|| format!("failed to inspect graph path: {}", absolute.display())),
     }
 }
 
@@ -170,10 +363,10 @@ fn kg_migration_report_path(kg_path: &Path) -> PathBuf {
     crate::cache_paths::cache_root_for_graph(kg_path).join(format!("{stem}.migration.log"))
 }
 
-/// Copy the legacy source graph aside before a migration changes anything.
-/// The backup is required: if it cannot be written the migration is refused
-/// and the original graph stays untouched.
-fn write_required_migration_backup(json_path: &Path) -> Result<()> {
+/// Copy the exact legacy source bytes aside before a migration changes
+/// anything, and sync the backup. The backup is required: if it cannot be
+/// written the migration is refused and the original graph stays untouched.
+fn write_required_migration_backup(json_path: &Path, source_bytes: &[u8]) -> Result<()> {
     let cache_dir = crate::cache_paths::cache_root_for_graph(json_path);
     fs::create_dir_all(&cache_dir)
         .with_context(|| format!("failed to create cache directory: {}", cache_dir.display()))?;
@@ -186,18 +379,34 @@ fn write_required_migration_backup(json_path: &Path) -> Result<()> {
         .and_then(|s| s.to_str())
         .unwrap_or("json");
     let backup_path = cache_dir.join(format!("{stem}.{ext}.pre-migration.bak"));
-    if backup_path.exists() {
-        return Ok(());
-    }
     crate::fault::check(crate::fault::Seam::Backup)?;
-    fs::copy(json_path, &backup_path).with_context(|| {
+    let tmp = backup_path.with_extension(format!("tmp.{}", std::process::id()));
+    let write = (|| -> Result<()> {
+        let mut file = fs::File::create(&tmp)
+            .with_context(|| format!("failed to create migration backup: {}", tmp.display()))?;
+        use std::io::Write as _;
+        file.write_all(source_bytes)
+            .with_context(|| format!("failed to write migration backup: {}", tmp.display()))?;
+        file.sync_all()
+            .with_context(|| format!("failed to sync migration backup: {}", tmp.display()))?;
+        fs::rename(&tmp, &backup_path).with_context(|| {
+            format!(
+                "failed to publish migration backup: {}",
+                backup_path.display()
+            )
+        })?;
+        Ok(())
+    })();
+    if write.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    write.with_context(|| {
         format!(
             "failed to back up source graph before migration: {} -> {}",
             json_path.display(),
             backup_path.display()
         )
-    })?;
-    Ok(())
+    })
 }
 
 fn write_migration_report(
@@ -254,6 +463,11 @@ fn normalize_migrated_graph(graph: &mut GraphFile) -> MigrationReport {
 
     for node in &mut graph.nodes {
         let original = node.r#type.clone();
+        // Generated records have stable system types (`^`, `GDIR`, ...) and are
+        // never renamed by migration normalization.
+        if original == "^" || crate::validate::is_generated_node_type(&original) {
+            continue;
+        }
         if let Some(mapped) = map_node_type_alias(&original) {
             if mapped != original {
                 report.mapped_node_types += 1;
@@ -323,6 +537,52 @@ fn normalize_migrated_graph(graph: &mut GraphFile) -> MigrationReport {
     report.duplicate_edges_removed = original_len.saturating_sub(graph.edges.len());
 
     report
+}
+
+/// Rebuild node-id prefixes after migration renames node types, and remap
+/// every edge/note reference with the same mapping.
+fn renormalize_migrated_ids(graph: &mut GraphFile) {
+    let mut remap: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for node in &mut graph.nodes {
+        if node.r#type == "^" || crate::validate::is_generated_node_type(&node.r#type) {
+            continue;
+        }
+        let normalized = crate::validate::canonicalize_node_id_for_type(&node.id, &node.r#type)
+            .unwrap_or_else(|_| {
+                let suffix = node
+                    .id
+                    .split_once(':')
+                    .map(|(_, suffix)| suffix)
+                    .unwrap_or(node.id.as_str());
+                if crate::validate::canonical_type_code_for(&node.r#type).is_none()
+                    && !suffix.is_empty()
+                {
+                    format!("{}:{suffix}", node.r#type)
+                } else {
+                    node.id.clone()
+                }
+            });
+        if normalized != node.id {
+            remap.insert(node.id.clone(), normalized.clone());
+            node.id = normalized;
+        }
+    }
+    if remap.is_empty() {
+        return;
+    }
+    for edge in &mut graph.edges {
+        if let Some(mapped) = remap.get(&edge.source_id) {
+            edge.source_id = mapped.clone();
+        }
+        if let Some(mapped) = remap.get(&edge.target_id) {
+            edge.target_id = mapped.clone();
+        }
+    }
+    for note in &mut graph.notes {
+        if let Some(mapped) = remap.get(&note.node_id) {
+            note.node_id = mapped.clone();
+        }
+    }
 }
 
 fn normalize_alias_token(value: &str) -> String {
@@ -457,7 +717,7 @@ impl GraphStore for JsonGraphStore {
 
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf> {
         if let Some(path) = self.config_graph_path(graph)
-            && path.is_file()
+            && existing_graph_file(&path)?
         {
             if !self.force_legacy_json
                 && path.extension().and_then(|ext| ext.to_str()) == Some("json")
@@ -467,29 +727,32 @@ impl GraphStore for JsonGraphStore {
                     return Ok(resolved);
                 }
             }
-            return Ok(path);
+            return canonicalize_graph_path(&path, &self.cwd, false);
         }
         for config_graph_dir in self.config_graph_dirs() {
             let direct = config_graph_dir.join(graph);
             let json = config_graph_dir.join(format!("{graph}.json"));
             let kg = config_graph_dir.join(format!("{graph}.kg"));
-            if direct.is_file() {
-                return Ok(direct);
+            if existing_graph_file(&direct)? {
+                return canonicalize_graph_path(&direct, &self.cwd, false);
             }
             if let Some(path) = self.resolve_json_or_kg(json, kg)? {
                 return Ok(path);
             }
         }
 
+        // A relative path is resolved against the caller-provided workspace,
+        // never against the process cwd.
         let raw = PathBuf::from(graph);
-        let candidates = [
-            raw.clone(),
-            self.cwd.join(graph),
-            self.graph_root.join(graph),
-        ];
+        let explicit = if raw.is_absolute() {
+            raw
+        } else {
+            self.cwd.join(raw)
+        };
+        let candidates = [explicit, self.graph_root.join(graph)];
         for candidate in candidates {
-            if candidate.is_file() {
-                return Ok(candidate);
+            if existing_graph_file(&candidate)? {
+                return canonicalize_graph_path(&candidate, &self.cwd, false);
             }
         }
         if let Some(path) = self.resolve_json_or_kg(
@@ -506,8 +769,8 @@ impl GraphStore for JsonGraphStore {
         }
         if self.force_legacy_json {
             let fallback = self.cwd.join(format!("graph-example-{graph}.json"));
-            if fallback.is_file() {
-                return Ok(fallback);
+            if existing_graph_file(&fallback)? {
+                return canonicalize_graph_path(&fallback, &self.cwd, false);
             }
         }
         bail!("graph not found: {graph}")
@@ -555,34 +818,69 @@ impl GraphStore for JsonGraphStore {
         Ok(graphs)
     }
 
-    fn load_graph(&self, path: &Path) -> Result<GraphFile> {
-        let (graph, needs_upgrade) = GraphFile::load_detecting_upgrade(path)?;
-        let graph = if needs_upgrade {
-            match GraphFile::upgrade_legacy_graph(path) {
-                Ok(()) => GraphFile::load_detecting_upgrade(path)?.0,
-                Err(error) => {
-                    eprintln!(
-                        "warning: legacy graph {} could not be upgraded in place: {error}",
-                        path.display()
-                    );
-                    graph
-                }
-            }
-        } else {
-            graph
-        };
-        if let Err(error) = crate::kg_sidecar::ensure_kgindex_fresh(path) {
-            eprintln!("warning: failed to refresh kgindex sidecar: {error}");
-        }
-        Ok(graph)
+    fn load_graph(&self, path: &Path) -> Result<LoadedGraph> {
+        let path = canonicalize_graph_path(path, &self.cwd, false)?;
+        let (graph, source_fingerprint) = GraphFile::load_read_snapshot(&path)?;
+        Ok(LoadedGraph {
+            graph,
+            source_fingerprint,
+            path,
+        })
     }
 
-    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<()> {
-        graph.save(path)?;
-        if let Err(error) = crate::kg_sidecar::invalidate_kgindex(path) {
-            eprintln!("warning: failed to invalidate kgindex sidecar: {error}");
+    fn load_graph_for_mutation(&self, path: &Path) -> Result<LoadedGraph> {
+        let path = canonicalize_graph_path(path, &self.cwd, true)?;
+        let (mut graph, source_fingerprint) = GraphFile::load_for_mutation(&path)?;
+        // A named legacy JSON graph is normalized for its migration now, so a
+        // legacy alias cannot fail the validation that precedes its first write.
+        if !self.force_legacy_json && path.extension().and_then(|ext| ext.to_str()) == Some("json")
+        {
+            normalize_migrated_graph(&mut graph);
+            renormalize_migrated_ids(&mut graph);
         }
-        Ok(())
+        Ok(LoadedGraph {
+            graph,
+            source_fingerprint,
+            path,
+        })
+    }
+
+    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<StorageOutcome> {
+        let path = canonicalize_graph_path(path, &self.cwd, true)?;
+        if !self.force_legacy_json && path.extension().and_then(|ext| ext.to_str()) == Some("json")
+        {
+            let kg_path = path.with_extension("kg");
+            return self.migrate_json_to_kg(&path, &kg_path, graph);
+        }
+
+        let save = graph.save_with_outcome(&path)?;
+        let mut outcome = StorageOutcome::committed(path.clone());
+        if let Some(warning) = save.backup_warning {
+            outcome.warning(
+                warning_code::BACKUP,
+                format!("previous backup could not be written: {warning}"),
+            );
+        }
+        if let Some(warning) = save.rotating_backup_warning {
+            outcome.warning(
+                warning_code::BACKUP,
+                format!("rotating backup failed: {warning}"),
+            );
+        }
+        if let Some(warning) = save.dir_sync_warning {
+            outcome.status = CommitStatus::DurabilityUncertain;
+            outcome.warning(
+                warning_code::DIR_SYNC,
+                format!("directory sync failed after commit; durability is uncertain: {warning}"),
+            );
+        }
+        if let Err(error) = crate::kg_sidecar::ensure_kgindex_fresh(&path) {
+            outcome.warning(
+                warning_code::INDEX,
+                format!("committed graph but the offset index was not refreshed: {error:#}"),
+            );
+        }
+        Ok(outcome)
     }
 }
 
@@ -604,32 +902,36 @@ impl GraphStore for RedbGraphStore {
 
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf> {
         if let Some(path) = self.config_graph_path(graph)
-            && path.is_file()
+            && existing_graph_file(&path)?
         {
-            return Ok(path);
+            return canonicalize_graph_path(&path, &self.cwd, false);
         }
         for config_graph_dir in self.config_graph_dirs() {
             let direct = config_graph_dir.join(graph);
             let db = config_graph_dir.join(format!("{graph}.db"));
-            if direct.is_file() {
-                return Ok(direct);
+            if existing_graph_file(&direct)? {
+                return canonicalize_graph_path(&direct, &self.cwd, false);
             }
-            if db.is_file() {
-                return Ok(db);
+            if existing_graph_file(&db)? {
+                return canonicalize_graph_path(&db, &self.cwd, false);
             }
         }
 
         let raw = PathBuf::from(graph);
+        let explicit = if raw.is_absolute() {
+            raw
+        } else {
+            self.cwd.join(raw)
+        };
         let candidates = [
-            raw.clone(),
-            self.cwd.join(graph),
+            explicit,
             self.cwd.join(format!("{graph}.db")),
             self.graph_root.join(graph),
             self.graph_root.join(format!("{graph}.db")),
         ];
         for candidate in candidates {
-            if candidate.is_file() {
-                return Ok(candidate);
+            if existing_graph_file(&candidate)? {
+                return canonicalize_graph_path(&candidate, &self.cwd, false);
             }
         }
         bail!("graph not found: {graph}")
@@ -663,48 +965,32 @@ impl GraphStore for RedbGraphStore {
         Ok(graphs)
     }
 
-    fn load_graph(&self, path: &Path) -> Result<GraphFile> {
-        let db = self.open_db(path)?;
-        let read_txn = db
-            .begin_read()
-            .context("failed to start redb read transaction")?;
-        let table = read_txn
-            .open_table(REDB_GRAPH_TABLE)
-            .context("missing graph table")?;
-        let raw = table
-            .get(REDB_GRAPH_KEY)
-            .context("failed to read graph entry")?
-            .ok_or_else(|| anyhow::anyhow!("graph entry missing"))?;
-        let raw_str = std::str::from_utf8(raw.value()).context("invalid UTF-8 in graph entry")?;
-        let mut graph: GraphFile = serde_json::from_str(raw_str).map_err(|error| {
-            anyhow::anyhow!(
-                "invalid graph JSON in redb: {} at line {}, column {}\n{}",
-                path.display(),
-                error.line(),
-                error.column(),
-                raw_str
-                    .lines()
-                    .nth(error.line().saturating_sub(1))
-                    .map(|line| {
-                        let trimmed = line.trim();
-                        if trimmed.is_empty() {
-                            "fragment: <empty line>".to_owned()
-                        } else {
-                            format!("fragment: {trimmed}")
-                        }
-                    })
-                    .unwrap_or_else(|| "fragment: <unavailable>".to_owned())
-            )
-        })?;
-        graph.refresh_counts();
-        Ok(graph)
+    fn load_graph(&self, path: &Path) -> Result<LoadedGraph> {
+        let path = canonicalize_graph_path(path, &self.cwd, false)?;
+        let (graph, source_fingerprint) = load_redb_snapshot(&path)?;
+        Ok(LoadedGraph {
+            graph,
+            source_fingerprint,
+            path,
+        })
     }
 
-    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<()> {
+    fn load_graph_for_mutation(&self, path: &Path) -> Result<LoadedGraph> {
+        let path = canonicalize_graph_path(path, &self.cwd, true)?;
+        let (graph, source_fingerprint) = load_redb_snapshot(&path)?;
+        Ok(LoadedGraph {
+            graph,
+            source_fingerprint,
+            path,
+        })
+    }
+
+    fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<StorageOutcome> {
+        let path = canonicalize_graph_path(path, &self.cwd, true)?;
         let mut snapshot = graph.clone();
         snapshot.refresh_counts();
         let raw = serde_json::to_string_pretty(&snapshot).context("failed to serialize graph")?;
-        let db = self.open_db(path)?;
+        let db = self.open_db(&path)?;
         let write_txn = db
             .begin_write()
             .context("failed to start redb write transaction")?;
@@ -721,34 +1007,96 @@ impl GraphStore for RedbGraphStore {
         write_txn.commit().context("failed to commit redb")?;
         drop(db);
 
+        let mut outcome = StorageOutcome::committed(path.clone());
+        if let Err(error) = crate::graph::sync_graph_directory(&path) {
+            outcome.status = CommitStatus::DurabilityUncertain;
+            outcome.warning(
+                warning_code::DIR_SYNC,
+                format!("directory sync failed after commit; durability is uncertain: {error:#}"),
+            );
+        }
+
         // The redb transaction above is the commit point. The BM25 sidecar is
         // derived data: a failure to publish it must not report the committed
         // mutation as failed, and the next read must not trust the stale index.
         let fingerprint = crate::fingerprint::content_fingerprint(raw.as_bytes());
-        if let Err(error) = publish_bm25_index(path, &snapshot, &fingerprint) {
-            eprintln!(
-                "warning: graph {} committed but the search index was not updated: {error}",
-                path.display()
+        if let Err(error) = publish_bm25_index(&path, &snapshot, &fingerprint) {
+            outcome.warning(
+                warning_code::INDEX,
+                format!(
+                    "graph {} committed but the search index was not updated: {error:#}",
+                    path.display()
+                ),
             );
         }
 
-        Ok(())
+        Ok(outcome)
     }
+}
+
+fn load_redb_snapshot(path: &Path) -> Result<(GraphFile, String)> {
+    let db = if path.exists() {
+        redb::Database::open(path)
+            .with_context(|| format!("failed to open redb: {}", path.display()))?
+    } else {
+        bail!("graph not found: {}", path.display());
+    };
+    let read_txn = db
+        .begin_read()
+        .context("failed to start redb read transaction")?;
+    let table = read_txn
+        .open_table(REDB_GRAPH_TABLE)
+        .context("missing graph table")?;
+    let raw = table
+        .get(REDB_GRAPH_KEY)
+        .context("failed to read graph entry")?
+        .ok_or_else(|| anyhow::anyhow!("graph entry missing"))?;
+    let raw_bytes = raw.value().to_vec();
+    let fingerprint = crate::fingerprint::content_fingerprint(&raw_bytes);
+    let raw_str = std::str::from_utf8(&raw_bytes).context("invalid UTF-8 in graph entry")?;
+    let mut graph: GraphFile = serde_json::from_str(raw_str).map_err(|error| {
+        anyhow::anyhow!(
+            "invalid graph JSON in redb: {} at line {}, column {}\n{}",
+            path.display(),
+            error.line(),
+            error.column(),
+            raw_str
+                .lines()
+                .nth(error.line().saturating_sub(1))
+                .map(|line| {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        "fragment: <empty line>".to_owned()
+                    } else {
+                        format!("fragment: {trimmed}")
+                    }
+                })
+                .unwrap_or_else(|| "fragment: <unavailable>".to_owned())
+        )
+    })?;
+    graph.refresh_counts();
+    Ok((graph, fingerprint))
 }
 
 fn publish_bm25_index(graph_path: &Path, graph: &GraphFile, fingerprint: &str) -> Result<()> {
     crate::fault::check(crate::fault::Seam::IndexWrite)?;
     let index_path = redb_index_path(graph_path);
-    // Reuse the derived index when its content is unchanged. Changes to edges,
-    // importance or validity dates do not feed a BM25 document, so only the
-    // graph-bytes fingerprint needs refreshing.
-    if let Some((stored_source, stored_indexed)) = Bm25Index::stored_fingerprints(&index_path) {
-        if stored_source == fingerprint {
+    let indexed = Bm25Index::indexed_content_fingerprint(graph);
+    let build = Bm25Index::build_fingerprint();
+    let normalization = crate::text_norm::normalization_fingerprint();
+    // Reuse the derived index when its exact indexed content and build inputs
+    // are unchanged. Changes to edges, importance or validity dates do not feed
+    // a BM25 document, so only the graph-bytes fingerprint needs refreshing.
+    if let Some(stored) = Bm25Index::stored_identity(&index_path)
+        && stored.format_version == crate::index::INDEX_FORMAT_VERSION
+        && stored.indexed_fingerprint == indexed
+        && stored.build_fingerprint == build
+        && stored.normalization_fingerprint == normalization
+    {
+        if stored.source_fingerprint == fingerprint {
             return Ok(());
         }
-        if stored_indexed == Bm25Index::indexed_content_fingerprint(graph) {
-            return Bm25Index::update_source_fingerprint(&index_path, fingerprint);
-        }
+        return Bm25Index::update_source_fingerprint(&index_path, fingerprint);
     }
     let mut index = Bm25Index::build(graph);
     index.source_fingerprint = fingerprint.to_owned();
@@ -780,40 +1128,24 @@ fn publish_file_atomically(dest: &Path, write: impl FnOnce(&Path) -> Result<()>)
     result
 }
 
-fn raw_graph_bytes(graph_path: &Path) -> Result<Vec<u8>> {
-    if graph_path.extension().and_then(|ext| ext.to_str()) == Some("db") {
-        let db = redb::Database::open(graph_path)
-            .with_context(|| format!("failed to open redb: {}", graph_path.display()))?;
-        let read_txn = db
-            .begin_read()
-            .context("failed to start redb read transaction")?;
-        let table = read_txn
-            .open_table(REDB_GRAPH_TABLE)
-            .context("missing graph table")?;
-        let raw = table
-            .get(REDB_GRAPH_KEY)
-            .context("failed to read graph entry")?
-            .ok_or_else(|| anyhow::anyhow!("graph entry missing"))?;
-        return Ok(raw.value().to_vec());
-    }
-    std::fs::read(graph_path)
-        .with_context(|| format!("failed to read graph: {}", graph_path.display()))
-}
-
-pub fn load_graph_index(graph_path: &Path) -> Result<Option<Bm25Index>> {
+/// Load the persisted BM25 index only when it matches the exact snapshot that
+/// was already loaded for this operation. The graph bytes are never reread.
+pub fn load_graph_index(
+    graph_path: &Path,
+    graph: &GraphFile,
+    source_fingerprint: &str,
+) -> Result<Option<Bm25Index>> {
     let index_path = redb_index_path(graph_path);
     if !index_path.exists() {
         return Ok(None);
     }
-    let fingerprint = match raw_graph_bytes(graph_path) {
-        Ok(bytes) => crate::fingerprint::content_fingerprint(&bytes),
-        Err(_) => return Ok(None),
-    };
-    match Bm25Index::load_verified(&index_path, &fingerprint) {
+    let indexed = Bm25Index::indexed_content_fingerprint(graph);
+    let build = Bm25Index::build_fingerprint();
+    match Bm25Index::load_verified(&index_path, source_fingerprint, &indexed, &build) {
         Ok(Some(index)) => Ok(Some(index)),
         Ok(None) => {
             eprintln!(
-                "warning: ignoring stale search index {} (graph changed or index format changed)",
+                "warning: ignoring stale search index {} (graph snapshot, identity or index format changed)",
                 index_path.display()
             );
             Ok(None)
@@ -838,4 +1170,253 @@ fn redb_index_path(graph_path: &Path) -> PathBuf {
         .and_then(|s| s.to_str())
         .unwrap_or("db");
     crate::cache_paths::cache_root_for_graph(graph_path).join(format!("{stem}.{ext}.index.db"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{GraphFile, Node, NodeProperties};
+    use std::sync::{Arc, Barrier};
+
+    const REDB_TEST_TABLE: redb::TableDefinition<&str, &[u8]> = redb::TableDefinition::new("graph");
+    const REDB_TEST_KEY: &str = "current";
+
+    fn temp_store() -> (tempfile::TempDir, RedbGraphStore) {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store =
+            RedbGraphStore::new_with_config(dir.path(), dir.path(), None).expect("redb store");
+        (dir, store)
+    }
+
+    fn graph_with_node(name: &str) -> GraphFile {
+        let mut graph = GraphFile::new("snapshot");
+        graph.nodes.push(Node {
+            id: "concept:alpha".to_owned(),
+            r#type: "Concept".to_owned(),
+            name: name.to_owned(),
+            properties: NodeProperties {
+                description: "text used by the index".to_owned(),
+                provenance: "U".to_owned(),
+                ..NodeProperties::default()
+            },
+            source_files: vec!["DOC unit".to_owned()],
+        });
+        graph.refresh_counts();
+        graph
+    }
+
+    #[test]
+    fn hand_authored_redb_fixture_preserves_generated_metadata() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("legacy.db");
+        let raw = r#"{
+          "metadata": {"name": "legacy", "schema_version": 1, "version": "1.0", "description": "x", "node_count": 2, "edge_count": 0},
+          "nodes": [
+            {"id": "^:graph_info", "type": "^", "name": "graph_info", "properties": {"description": "meta", "key_facts": ["schema_version=2","graph_uuid=00112233445566778899aabbccddeeff"], "provenance": "U", "importance": 0.5}, "source_files": ["DOC .kg/internal/graph_info"]},
+            {"id": "GDIR:src", "type": "GDIR", "name": "src", "properties": {"description": "generated", "domain_area": "legacy_scan", "provenance": "U", "confidence": 0.75, "created_at": "2026-01-02T03:04:05Z", "importance": 0.9, "alias": ["source tree"], "valid_from": "2025-01-01", "valid_to": "2027-01-01"}, "source_files": ["SOURCECODE docs/src"]}
+          ],
+          "edges": [],
+          "notes": []
+        }"#;
+        let db = redb::Database::create(&path).expect("create redb");
+        let write = db.begin_write().expect("write");
+        {
+            let mut table = write.open_table(REDB_TEST_TABLE).expect("table");
+            table.insert(REDB_TEST_KEY, raw.as_bytes()).expect("insert");
+        }
+        write.commit().expect("commit");
+        drop(db);
+
+        let store = RedbGraphStore::new_with_config(dir.path(), dir.path(), None).expect("store");
+        let loaded = store.load_graph(&path).expect("load fixture").graph;
+        let generated = loaded.node_by_id("GDIR:src").expect("generated node");
+        assert_eq!(generated.properties.domain_area, "legacy_scan");
+        assert_eq!(generated.properties.confidence, Some(0.75));
+        assert_eq!(generated.properties.created_at, "2026-01-02T03:04:05Z");
+        assert_eq!(generated.properties.importance, 0.9);
+        assert_eq!(generated.properties.valid_from, "2025-01-01");
+        assert_eq!(generated.properties.valid_to, "2027-01-01");
+        assert_eq!(
+            generated.source_files,
+            vec!["SOURCECODE docs/src".to_owned()]
+        );
+
+        store.save_graph(&path, &loaded).expect("save");
+        let reloaded = store.load_graph(&path).expect("reload").graph;
+        let generated = reloaded.node_by_id("GDIR:src").expect("generated node");
+        assert_eq!(generated.properties.domain_area, "legacy_scan");
+        assert_eq!(generated.properties.confidence, Some(0.75));
+        assert_eq!(generated.properties.created_at, "2026-01-02T03:04:05Z");
+        assert_eq!(generated.properties.importance, 0.9);
+        assert_eq!(generated.properties.valid_from, "2025-01-01");
+        assert_eq!(generated.properties.valid_to, "2027-01-01");
+        assert_eq!(
+            generated.source_files,
+            vec!["SOURCECODE docs/src".to_owned()]
+        );
+    }
+
+    #[test]
+    fn relative_path_uses_the_provided_workspace_not_process_cwd() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let base = dir.path().join("workspace");
+        std::fs::create_dir_all(&base).expect("workspace");
+        let graph = base.join("graph.kg");
+        std::fs::write(&graph, "@ K:x\nN X\nD Desc\nV 0.5\nP U\n").expect("write graph");
+
+        let resolved =
+            canonicalize_graph_path(Path::new("graph.kg"), &base, false).expect("resolve");
+        assert_eq!(resolved, std::fs::canonicalize(&graph).expect("canonical"));
+    }
+
+    #[test]
+    fn index_from_snapshot_a_is_never_used_for_snapshot_b() {
+        let (_dir, store) = temp_store();
+        let path = _dir.path().join("snapshot.db");
+        store
+            .save_graph(&path, &graph_with_node("alpha text"))
+            .expect("save A");
+        let snapshot_a = store.load_graph(&path).expect("load A");
+        let index_a = load_graph_index(&path, &snapshot_a.graph, &snapshot_a.source_fingerprint)
+            .expect("load index A")
+            .expect("index A valid");
+
+        store
+            .save_graph(&path, &graph_with_node("beta text"))
+            .expect("save B");
+        assert!(
+            load_graph_index(&path, &snapshot_a.graph, &snapshot_a.source_fingerprint)
+                .expect("load index A after B")
+                .is_none(),
+            "an index built for B must not be adopted for snapshot A"
+        );
+        let snapshot_b = store.load_graph(&path).expect("load B");
+        let index_b = load_graph_index(&path, &snapshot_b.graph, &snapshot_b.source_fingerprint)
+            .expect("load index B")
+            .expect("index B valid");
+        assert_eq!(index_a.doc_count, index_b.doc_count);
+    }
+
+    #[test]
+    fn same_basename_graphs_keep_separate_index_namespaces() {
+        let left = tempfile::tempdir().expect("left");
+        let right = tempfile::tempdir().expect("right");
+        let left_store =
+            RedbGraphStore::new_with_config(left.path(), left.path(), None).expect("left store");
+        let right_store =
+            RedbGraphStore::new_with_config(right.path(), right.path(), None).expect("right store");
+        let left_path = left.path().join("graph.db");
+        let right_path = right.path().join("graph.db");
+        left_store
+            .save_graph(&left_path, &graph_with_node("left text"))
+            .expect("left save");
+        right_store
+            .save_graph(&right_path, &graph_with_node("right text"))
+            .expect("right save");
+
+        assert_ne!(
+            redb_index_path(&left_path),
+            redb_index_path(&right_path),
+            "same basename in different directories must not share a cache"
+        );
+        let left_loaded = left_store.load_graph(&left_path).expect("left load");
+        let right_loaded = right_store.load_graph(&right_path).expect("right load");
+        assert!(
+            load_graph_index(
+                &left_path,
+                &left_loaded.graph,
+                &left_loaded.source_fingerprint
+            )
+            .expect("left index")
+            .is_some()
+        );
+        assert!(
+            load_graph_index(
+                &right_path,
+                &right_loaded.graph,
+                &right_loaded.source_fingerprint
+            )
+            .expect("right index")
+            .is_some()
+        );
+    }
+
+    #[test]
+    fn json_and_kg_snapshots_fingerprint_exactly_the_loaded_bytes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = JsonGraphStore::new_with_config(dir.path(), dir.path(), None, false)
+            .expect("json store");
+        let path = dir.path().join("snapshot.kg");
+        store
+            .save_graph(&path, &graph_with_node("alpha text"))
+            .expect("save A");
+        let snapshot_a = store.load_graph(&path).expect("load A");
+        assert!(
+            load_graph_index(&path, &snapshot_a.graph, &snapshot_a.source_fingerprint)
+                .expect("index lookup")
+                .is_none(),
+            "a .kg graph without a persisted index falls back in memory"
+        );
+
+        store
+            .save_graph(&path, &graph_with_node("beta text"))
+            .expect("save B");
+        let snapshot_b = store.load_graph(&path).expect("load B");
+        assert_ne!(
+            snapshot_a.source_fingerprint, snapshot_b.source_fingerprint,
+            "same node count with changed text must have a different fingerprint"
+        );
+        assert_eq!(
+            snapshot_b.graph.nodes.len(),
+            snapshot_a.graph.nodes.len(),
+            "the snapshot race fixture must keep the node count equal"
+        );
+    }
+
+    #[test]
+    fn barrier_controlled_reader_does_not_mix_writer_b_into_snapshot_a() {
+        let (_dir, store) = temp_store();
+        let path = _dir.path().join("barrier.db");
+        store
+            .save_graph(&path, &graph_with_node("alpha text"))
+            .expect("save A");
+        let (snapshot_tx, snapshot_rx) = std::sync::mpsc::channel();
+        let writer_done = Arc::new(Barrier::new(2));
+        let path_for_reader = path.clone();
+        let done = Arc::clone(&writer_done);
+        let workspace = _dir.path().to_path_buf();
+
+        let reader = std::thread::spawn(move || {
+            let store = RedbGraphStore::new_with_config(&workspace, &workspace, None)
+                .expect("reader store");
+            let snapshot = store.load_graph(&path_for_reader).expect("reader load");
+            let snapshot_a = snapshot.clone();
+            snapshot_tx.send(snapshot).expect("send snapshot");
+            done.wait();
+            // The writer committed B in between. Cache lookup must still be
+            // evaluated against the snapshot loaded before that boundary.
+            load_graph_index(
+                &path_for_reader,
+                &snapshot_a.graph,
+                &snapshot_a.source_fingerprint,
+            )
+            .expect("load index for A")
+        });
+
+        // Wait deterministically until the reader has loaded snapshot A.
+        let snapshot_a = snapshot_rx.recv().expect("snapshot A");
+        store
+            .save_graph(&path, &graph_with_node("beta text"))
+            .expect("writer save B");
+        writer_done.wait();
+
+        let result = reader.join().expect("reader");
+        assert!(result.is_none(), "reader A must not use writer B's index");
+        assert!(
+            load_graph_index(&path, &snapshot_a.graph, &snapshot_a.source_fingerprint)
+                .expect("load index for A")
+                .is_none(),
+            "reader A must not use writer B's index"
+        );
+    }
 }

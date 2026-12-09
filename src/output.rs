@@ -1908,7 +1908,7 @@ fn score_bm25_raw<'a>(
     // build, so cached and uncached ordering and scores cannot drift apart.
     let owned_index;
     let index = match index {
-        Some(index) if index.matches_node_count(graph) => index,
+        Some(index) if index.matches_graph(graph) => index,
         _ => {
             owned_index = Bm25Index::build(graph);
             &owned_index
@@ -2900,5 +2900,61 @@ mod tests {
 
         let rendered = render_node(&graph, &node, true);
         assert!(rendered.contains("domain_area: hvac_controls"));
+    }
+
+    #[test]
+    fn supplied_index_with_different_graph_content_is_not_used() {
+        let mut graph = GraphFile::new("stale-supplied-index");
+        graph.nodes.push(make_node(
+            "concept:alpha",
+            "Alpha",
+            "alpha storage content",
+            &[],
+            &[],
+            0.5,
+        ));
+        graph.nodes.push(make_node(
+            "concept:beta",
+            "Beta",
+            "beta storage content",
+            &[],
+            &[],
+            0.5,
+        ));
+        graph.refresh_counts();
+
+        let mut changed = graph.clone();
+        changed.nodes[0].properties.description = "unrelated replacement text".to_owned();
+        let stale = Bm25Index::build(&changed);
+        assert_eq!(stale.doc_count, graph.nodes.len());
+
+        let with_stale = evaluate_find(
+            &graph,
+            "storage",
+            10,
+            true,
+            false,
+            FindMode::Bm25,
+            Some(&stale),
+            None,
+        );
+        let uncached = evaluate_find(
+            &graph,
+            "storage",
+            10,
+            true,
+            false,
+            FindMode::Bm25,
+            None,
+            None,
+        );
+        let summarize = |evaluation: &FindEvaluation| -> Vec<(String, i64)> {
+            evaluation
+                .rows
+                .iter()
+                .map(|row| (row.node.id.clone(), row.score))
+                .collect()
+        };
+        assert_eq!(summarize(&with_stale), summarize(&uncached));
     }
 }

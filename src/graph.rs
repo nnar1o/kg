@@ -18,6 +18,19 @@ const GRAPH_SCHEMA_VERSION: u32 = 2;
 const GRAPH_SCHEMA_VERSION_FACT_PREFIX: &str = "schema_version=";
 const KG_TEXT_COMPRESSION_MIN_LEN: usize = 7;
 
+/// Structured outcome of one primary graph write.
+///
+/// Everything after the rename is already committed. Optional artifacts
+/// (rotating backup, directory sync) therefore produce warnings, never a
+/// reported rollback. A failed pre-rename backup is only a warning if the
+/// rename itself subsequently succeeds.
+#[derive(Debug, Default)]
+pub(crate) struct GraphSaveOutcome {
+    pub(crate) backup_warning: Option<String>,
+    pub(crate) rotating_backup_warning: Option<String>,
+    pub(crate) dir_sync_warning: Option<String>,
+}
+
 /// Commit `data` to `dest` as the primary write.
 ///
 /// 1. write a same-directory unique temp file and `fsync` it
@@ -28,7 +41,7 @@ const KG_TEXT_COMPRESSION_MIN_LEN: usize = 7;
 /// Failures before the rename leave the previous file untouched and are
 /// reported as errors. Everything after the rename is already committed and
 /// only ever produces warnings.
-fn atomic_write(dest: &Path, data: &str) -> Result<()> {
+fn atomic_write_with_outcome(dest: &Path, data: &str) -> Result<GraphSaveOutcome> {
     let dir = dest
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -37,12 +50,15 @@ fn atomic_write(dest: &Path, data: &str) -> Result<()> {
         .with_context(|| format!("failed to create directory: {}", dir.display()))?;
 
     let tmp = unique_temp_path(dest);
+    let mut outcome = GraphSaveOutcome::default();
     let committed =
         write_synced(&tmp, data.as_bytes()).and_then(|()| {
             match crate::fault::injected(crate::fault::Seam::PreCommit) {
                 Some(error) => Err(error.context("before replacing the graph")),
                 None => {
-                    warn_on_backup_failure(dest);
+                    if let Err(error) = preserve_backup(dest) {
+                        outcome.backup_warning = Some(format!("{error:#}"));
+                    }
                     fs::rename(&tmp, dest)
                         .with_context(|| format!("failed to rename tmp to {}", dest.display()))
                 }
@@ -54,12 +70,9 @@ fn atomic_write(dest: &Path, data: &str) -> Result<()> {
     }
 
     if let Err(error) = sync_directory_after_commit(dir) {
-        eprintln!(
-            "warning: graph {} committed but directory sync failed ({error}); durability is uncertain",
-            dest.display()
-        );
+        outcome.dir_sync_warning = Some(format!("{error:#}"));
     }
-    Ok(())
+    Ok(outcome)
 }
 
 fn sync_directory_after_commit(dir: &Path) -> Result<()> {
@@ -69,6 +82,16 @@ fn sync_directory_after_commit(dir: &Path) -> Result<()> {
     sync_directory(dir)
 }
 
+/// Sync the directory that contains a committed primary graph. Exposed so a
+/// non-file backend (redb) can report the same durability guarantee.
+pub(crate) fn sync_graph_directory(path: &Path) -> Result<()> {
+    let dir = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    sync_directory_after_commit(dir)
+}
+
 fn write_synced(path: &Path, data: &[u8]) -> Result<()> {
     let mut file = fs::File::create(path)
         .with_context(|| format!("failed to create tmp file: {}", path.display()))?;
@@ -76,16 +99,6 @@ fn write_synced(path: &Path, data: &[u8]) -> Result<()> {
         .with_context(|| format!("failed to write tmp file: {}", path.display()))?;
     file.sync_all()
         .with_context(|| format!("failed to sync tmp file: {}", path.display()))
-}
-
-fn warn_on_backup_failure(dest: &Path) {
-    match preserve_backup(dest) {
-        Ok(()) => {}
-        Err(error) => eprintln!(
-            "warning: graph {} committed but the previous backup could not be written: {error}",
-            dest.display()
-        ),
-    }
 }
 
 fn unique_temp_path(dest: &Path) -> PathBuf {
@@ -883,9 +896,10 @@ fn validate_len(
     min: usize,
     max: usize,
     strict: bool,
+    enforce_lengths: bool,
 ) -> Result<()> {
     let len = value.chars().count();
-    if strict && (len < min || len > max) {
+    if strict && enforce_lengths && (len < min || len > max) {
         return Err(anyhow::anyhow!(
             "invalid {field} length at line {line_no}: expected {min}..={max}, got {len}\n{}",
             line_fragment(raw_line)
@@ -942,6 +956,22 @@ fn parse_kg_with_warnings(
     raw: &str,
     graph_name: &str,
     strict: bool,
+) -> Result<(GraphFile, Vec<String>)> {
+    parse_kg_with_warnings_mode(raw, graph_name, strict, strict)
+}
+
+/// Parse with structural strictness but tolerating over-long legacy text
+/// values. A mutation must not silently drop entries, but a long description
+/// is preserved in full and is not a reason to refuse a legitimate edit.
+fn parse_kg_lossless(raw: &str, graph_name: &str) -> Result<(GraphFile, Vec<String>)> {
+    parse_kg_with_warnings_mode(raw, graph_name, true, false)
+}
+
+fn parse_kg_with_warnings_mode(
+    raw: &str,
+    graph_name: &str,
+    strict: bool,
+    enforce_lengths: bool,
 ) -> Result<(GraphFile, Vec<String>)> {
     let mut graph = GraphFile::new(graph_name);
     let mut warnings = Vec::new();
@@ -1161,7 +1191,16 @@ fn parse_kg_with_warnings(
                 strict,
             )?;
             let value = parse_text_field(rest);
-            validate_len(line_no, "N", &value, raw_line, 1, 120, strict)?;
+            validate_len(
+                line_no,
+                "N",
+                &value,
+                raw_line,
+                1,
+                120,
+                strict,
+                enforce_lengths,
+            )?;
             node.name = value;
             continue;
         }
@@ -1176,7 +1215,16 @@ fn parse_kg_with_warnings(
                 strict,
             )?;
             let value = parse_text_field(rest);
-            validate_len(line_no, "D", &value, raw_line, 1, 200, strict)?;
+            validate_len(
+                line_no,
+                "D",
+                &value,
+                raw_line,
+                1,
+                200,
+                strict,
+                enforce_lengths,
+            )?;
             node.properties.description = value;
             continue;
         }
@@ -1191,7 +1239,16 @@ fn parse_kg_with_warnings(
                 strict,
             )?;
             let value = parse_text_field(rest);
-            validate_len(line_no, "A", &value, raw_line, 1, 80, strict)?;
+            validate_len(
+                line_no,
+                "A",
+                &value,
+                raw_line,
+                1,
+                80,
+                strict,
+                enforce_lengths,
+            )?;
             node.properties.alias.push(value);
             continue;
         }
@@ -1206,7 +1263,16 @@ fn parse_kg_with_warnings(
                 strict,
             )?;
             let value = parse_text_field(rest);
-            validate_len(line_no, "F", &value, raw_line, 1, 200, strict)?;
+            validate_len(
+                line_no,
+                "F",
+                &value,
+                raw_line,
+                1,
+                200,
+                strict,
+                enforce_lengths,
+            )?;
             node.properties.key_facts.push(value);
             continue;
         }
@@ -1289,7 +1355,16 @@ fn parse_kg_with_warnings(
                 strict,
             )?;
             let value = parse_text_field(rest);
-            validate_len(line_no, "S", &value, raw_line, 1, 200, strict)?;
+            validate_len(
+                line_no,
+                "S",
+                &value,
+                raw_line,
+                1,
+                200,
+                strict,
+                enforce_lengths,
+            )?;
             node.source_files.push(value);
             continue;
         }
@@ -1417,7 +1492,16 @@ fn parse_kg_with_warnings(
             }
 
             let value = parse_text_field(rest);
-            validate_len(line_no, "d", &value, raw_line, 1, 200, strict)?;
+            validate_len(
+                line_no,
+                "d",
+                &value,
+                raw_line,
+                1,
+                200,
+                strict,
+                enforce_lengths,
+            )?;
             graph.edges[edge_idx].properties.detail = value;
             continue;
         }
@@ -1503,7 +1587,10 @@ fn parse_kg_with_warnings(
                 .unwrap_or((rest.trim(), ""));
             let is_edge_custom = matches!(
                 key,
-                "edge_feedback_score" | "edge_feedback_count" | "edge_feedback_last_ts_ms"
+                "edge_feedback_score"
+                    | "edge_feedback_count"
+                    | "edge_feedback_last_ts_ms"
+                    | "bidirectional"
             );
             if is_edge_custom {
                 enforce_field_order(
@@ -1527,6 +1614,21 @@ fn parse_kg_with_warnings(
                 )?;
             }
             match key {
+                "bidirectional" => {
+                    let Some(edge_idx) = current_edge_index else {
+                        fail_or_warn(
+                            strict,
+                            &mut warnings,
+                            format!(
+                                "edge bidirectional flag without preceding edge at line {line_no}\n{}",
+                                line_fragment(raw_line)
+                            ),
+                        )?;
+                        continue;
+                    };
+                    graph.edges[edge_idx].properties.bidirectional =
+                        value.trim().eq_ignore_ascii_case("true");
+                }
                 "domain_area" => node.properties.domain_area = parse_text_field(value),
                 "valid_from" => node.properties.valid_from = parse_text_field(value),
                 "valid_to" => node.properties.valid_to = parse_text_field(value),
@@ -1599,7 +1701,6 @@ fn serialize_kg(graph: &GraphFile) -> String {
     nodes.sort_by(|a, b| a.id.cmp(&b.id));
 
     for node in nodes {
-        let generated = crate::validate::is_generated_node_type(&node.r#type);
         out.push_str(&format!(
             "@ {}:{}\n",
             encode_node_type_token(&node.r#type),
@@ -1619,35 +1720,37 @@ fn serialize_kg(graph: &GraphFile) -> String {
             push_text_line(&mut out, "F", &fact);
         }
 
-        if !generated {
-            if !node.properties.created_at.is_empty() {
-                out.push_str(&format!("E {}\n", node.properties.created_at));
-            }
-            if let Some(confidence) = node.properties.confidence {
-                out.push_str(&format!("C {}\n", confidence));
-            }
-            out.push_str(&format!("V {}\n", node.properties.importance));
-            if !node.properties.provenance.is_empty() {
-                push_text_line(&mut out, "P", &node.properties.provenance);
-            }
-            if !node.properties.domain_area.is_empty() {
-                out.push_str("- domain_area ");
-                out.push_str(&escape_kg_text(&node.properties.domain_area));
-                out.push('\n');
-            }
-            if !node.properties.valid_from.is_empty() {
-                out.push_str("- valid_from ");
-                out.push_str(&escape_kg_text(&node.properties.valid_from));
-                out.push('\n');
-            }
-            if !node.properties.valid_to.is_empty() {
-                out.push_str("- valid_to ");
-                out.push_str(&escape_kg_text(&node.properties.valid_to));
-                out.push('\n');
-            }
-            for source in sort_case_insensitive(&node.source_files) {
-                push_text_line(&mut out, "S", &source);
-            }
+        // Generated records keep their stable id/type and are not re-scanned,
+        // but every supported semantic field (dates, confidence, importance,
+        // provenance, domain, validity, sources) is user-visible knowledge and
+        // must survive a save. Only retired scan/feedback controls are omitted.
+        if !node.properties.created_at.is_empty() {
+            out.push_str(&format!("E {}\n", node.properties.created_at));
+        }
+        if let Some(confidence) = node.properties.confidence {
+            out.push_str(&format!("C {}\n", confidence));
+        }
+        out.push_str(&format!("V {}\n", node.properties.importance));
+        if !node.properties.provenance.is_empty() {
+            push_text_line(&mut out, "P", &node.properties.provenance);
+        }
+        if !node.properties.domain_area.is_empty() {
+            out.push_str("- domain_area ");
+            out.push_str(&escape_kg_text(&node.properties.domain_area));
+            out.push('\n');
+        }
+        if !node.properties.valid_from.is_empty() {
+            out.push_str("- valid_from ");
+            out.push_str(&escape_kg_text(&node.properties.valid_from));
+            out.push('\n');
+        }
+        if !node.properties.valid_to.is_empty() {
+            out.push_str("- valid_to ");
+            out.push_str(&escape_kg_text(&node.properties.valid_to));
+            out.push('\n');
+        }
+        for source in sort_case_insensitive(&node.source_files) {
+            push_text_line(&mut out, "S", &source);
         }
 
         let mut edges: Vec<Edge> = graph
@@ -1687,6 +1790,9 @@ fn serialize_kg(graph: &GraphFile) -> String {
             }
             if !edge.properties.valid_to.is_empty() {
                 out.push_str(&format!("x {}\n", edge.properties.valid_to));
+            }
+            if edge.properties.bidirectional && edge.relation != "~" {
+                out.push_str("- bidirectional true\n");
             }
         }
 
@@ -1872,13 +1978,50 @@ impl GraphFile {
         Ok(Self::load_detecting_upgrade(path)?.0)
     }
 
+    /// Load the graph from the exact bytes on disk and return their content
+    /// fingerprint with the parsed snapshot. The fingerprint identifies the
+    /// snapshot a cache may be bound to and is never recomputed from a later
+    /// read of the primary file.
+    pub(crate) fn load_snapshot(path: &Path, strict: bool) -> Result<(Self, String)> {
+        Self::load_snapshot_with_mode(path, strict, strict)
+    }
+
+    fn load_snapshot_with_mode(
+        path: &Path,
+        strict: bool,
+        enforce_lengths: bool,
+    ) -> Result<(Self, String)> {
+        let (graph, fingerprint, _) =
+            Self::load_snapshot_detecting_upgrade(path, strict, enforce_lengths)?;
+        Ok((graph, fingerprint))
+    }
+
+    /// Lenient public read snapshot: compatibility diagnostics stay opt-in and
+    /// a read never rewrites the primary graph.
+    pub(crate) fn load_read_snapshot(path: &Path) -> Result<(Self, String)> {
+        Self::load_snapshot(path, strict_kg_mode())
+    }
+
     /// Load a graph and report whether it is still in an older on-disk shape
     /// (missing graph-info node or older schema version). The returned graph is
     /// always normalized in memory; `needs_upgrade` only says whether the bytes
     /// on disk are still legacy.
     pub(crate) fn load_detecting_upgrade(path: &Path) -> Result<(Self, bool)> {
-        let raw = fs::read_to_string(path)
-            .with_context(|| format!("failed to read graph: {}", path.display()))?;
+        let (graph, _, needs_upgrade) =
+            Self::load_snapshot_detecting_upgrade(path, strict_kg_mode(), strict_kg_mode())?;
+        Ok((graph, needs_upgrade))
+    }
+
+    fn load_snapshot_detecting_upgrade(
+        path: &Path,
+        strict: bool,
+        enforce_lengths: bool,
+    ) -> Result<(Self, String, bool)> {
+        let raw_bytes =
+            fs::read(path).with_context(|| format!("failed to read graph: {}", path.display()))?;
+        let fingerprint = crate::fingerprint::content_fingerprint(&raw_bytes);
+        let raw = String::from_utf8(raw_bytes)
+            .with_context(|| format!("graph is not valid UTF-8: {}", path.display()))?;
         let ext = path
             .extension()
             .and_then(|ext| ext.to_str())
@@ -1899,11 +2042,12 @@ impl GraphFile {
                     .and_then(|stem| stem.to_str())
                     .unwrap_or("graph");
                 let decompressed = expand_kg_tokens(&raw);
-                let (graph, warnings) =
-                    parse_kg_with_warnings(&decompressed, graph_name, strict_kg_mode())
-                        .with_context(|| {
-                            format!("failed to parse .kg graph: {}", path.display())
-                        })?;
+                let (graph, warnings) = if strict && !enforce_lengths {
+                    parse_kg_lossless(&decompressed, graph_name)
+                } else {
+                    parse_kg_with_warnings(&decompressed, graph_name, strict)
+                }
+                .with_context(|| format!("failed to parse .kg graph: {}", path.display()))?;
                 for warning in warnings {
                     let _ = crate::kg_sidecar::append_warning(
                         path,
@@ -1926,13 +2070,43 @@ impl GraphFile {
         let needs_upgrade = created_graph_info || schema_version_before < GRAPH_SCHEMA_VERSION;
         graph.metadata.schema_version = GRAPH_SCHEMA_VERSION;
         graph.refresh_counts();
-        // Ordinary current-format reads never rewrite the graph. Only a legacy
-        // shape is upgraded, and the caller does that explicitly through
-        // `upgrade_legacy_graph` while holding the writer lock.
-        Ok((graph, needs_upgrade))
+        // Ordinary current-format reads never rewrite the graph. Only an
+        // explicit mutation serializes the normalized graph back to disk.
+        Ok((graph, fingerprint, needs_upgrade))
+    }
+
+    /// Strictly parse a graph for a mutation. Invalid entries cannot be
+    /// silently discarded before the graph is rewritten.
+    pub(crate) fn load_for_mutation(path: &Path) -> Result<(Self, String)> {
+        Self::load_snapshot_with_mode(path, true, false)
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
+        let outcome = self.save_with_outcome(path)?;
+        if let Some(warning) = outcome.backup_warning {
+            eprintln!(
+                "warning: graph {} committed but the previous backup could not be written: {warning}",
+                path.display()
+            );
+        }
+        if let Some(warning) = outcome.rotating_backup_warning {
+            eprintln!(
+                "warning: graph {} committed but the rotating backup failed: {warning}",
+                path.display()
+            );
+        }
+        if let Some(warning) = outcome.dir_sync_warning {
+            eprintln!(
+                "warning: graph {} committed but directory sync failed ({warning}); durability is uncertain",
+                path.display()
+            );
+        }
+        Ok(())
+    }
+
+    /// Serialize and commit the graph, returning every post-commit warning
+    /// instead of printing it. Storage propagates this typed outcome.
+    pub(crate) fn save_with_outcome(&self, path: &Path) -> Result<GraphSaveOutcome> {
         let mut graph = self.clone();
         ensure_graph_info_node(&mut graph);
         graph.metadata.schema_version = GRAPH_SCHEMA_VERSION;
@@ -1963,34 +2137,15 @@ impl GraphFile {
         } else {
             serde_json::to_string_pretty(&graph).context("failed to serialize graph")?
         };
-        atomic_write(path, &raw)?;
+        let mut outcome = atomic_write_with_outcome(path, &raw)?;
         // The graph is committed from here on; backups are optional artifacts
         // and may not turn a successful write into a reported failure.
         if let Some(error) = crate::fault::injected(crate::fault::Seam::PostCommit) {
-            eprintln!(
-                "warning: graph {} committed but a post-commit artifact failed: {error}",
-                path.display()
-            );
+            outcome.rotating_backup_warning = Some(format!("{error:#}"));
         } else if let Err(error) = backup_graph_if_stale(path, &raw) {
-            eprintln!(
-                "warning: graph {} committed but the rotating backup failed: {error}",
-                path.display()
-            );
+            outcome.rotating_backup_warning = Some(format!("{error:#}"));
         }
-        Ok(())
-    }
-
-    /// Upgrade a legacy on-disk graph to the current format while holding the
-    /// writer lock. The state is rechecked after the lock is acquired, so a
-    /// concurrent upgrade is not repeated and no other writer's change is
-    /// overwritten.
-    pub(crate) fn upgrade_legacy_graph(path: &Path) -> Result<()> {
-        let _lock = crate::graph_lock::acquire_for_graph(path)?;
-        let (graph, needs_upgrade) = Self::load_detecting_upgrade(path)?;
-        if needs_upgrade {
-            graph.save(path)?;
-        }
-        Ok(())
+        Ok(outcome)
     }
 
     pub fn refresh_counts(&mut self) {

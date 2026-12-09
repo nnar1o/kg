@@ -21,12 +21,6 @@ pub(crate) fn execute_note(
         NoteCommand::Add(args) => {
             let note = crate::build_note(context.graph_file, args)?;
             context.graph_file.notes.push(note.clone());
-            crate::commit::commit_graph(
-                context.store,
-                context.path,
-                context.graph_file,
-                context.schema,
-            )?;
             let commit = crate::commit_with_event(
                 context.store,
                 context.path,
@@ -49,12 +43,6 @@ pub(crate) fn execute_note(
             if removed == 0 {
                 return Err(AppError::not_found(format!("note not found: {id}")));
             }
-            crate::commit::commit_graph(
-                context.store,
-                context.path,
-                context.graph_file,
-                context.schema,
-            )?;
             let commit = crate::commit_with_event(
                 context.store,
                 context.path,

@@ -534,8 +534,21 @@ fn legacy_json_round_trip_keeps_records_and_drops_retired_fields() {
         &["kg", "project", "node", "get", "concept:kept"],
         dir.path(),
     );
-
     let kg_path = json_path.with_extension("kg");
+    assert!(!kg_path.exists(), "a read must not migrate a legacy graph");
+    exec_ok(
+        &[
+            "kg",
+            "project",
+            "node",
+            "modify",
+            "concept:kept",
+            "--importance",
+            "0.7",
+        ],
+        dir.path(),
+    );
+
     let raw = std::fs::read_to_string(&kg_path).expect("migrated kg");
     assert!(!raw.to_ascii_lowercase().contains("feedback"));
     assert!(!raw.contains("scan"));

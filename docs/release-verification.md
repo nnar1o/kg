@@ -133,13 +133,15 @@ whose checksum is missing or does not match.
 
 ## Migration, recovery and rollback
 
-- Legacy `.json` and schema-1 `.kg` graphs remain readable. The first read may
-  create a side-by-side `.kg` and a `.migration.log`; keep the original JSON
-  until the new file has been reviewed.
-- Invalid `.kg` input fails closed under `KG_STRICT_FORMAT=1`; the source graph
-  is not rewritten by the failed read.
-- A stale `.kgindex` is rebuilt automatically when the graph is newer. A
-  corrupt index can be deleted safely; it is derived data.
+- Legacy `.json` and schema-1 `.kg` graphs remain readable without rewriting
+  the primary file. The first successful explicit mutation creates a
+  side-by-side `.kg` and a `.migration.log`; keep the original JSON until the
+  new file has been reviewed. Reads never migrate.
+- Invalid `.kg` input fails closed under `KG_STRICT_FORMAT=1`; mutation parsing
+  rejects structurally lost entries before any write. The source graph is not
+  rewritten by a failed read or mutation.
+- A stale `.kgindex` is ignored by reads and republished by the next successful
+  mutation. A corrupt index can be deleted safely; it is derived data.
 - A writer that crashes may leave
   `.kg/cache/<name>.<ext>.<hash>.write.lock` on disk. The kernel releases the
   OS-held lock when the writer dies, so the leftover file is inert and the next

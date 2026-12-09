@@ -187,9 +187,9 @@ fn graph_check_reports_validation_errors() {
     );
     assert!(output.contains("= check"));
     assert!(output.contains("status: INVALID"));
-    assert!(output.contains("node id weirdtype:bad-id invalid for custom type weirdtype"));
-    assert!(output.contains("node weirdtype:bad-id missing name"));
-    assert!(output.contains("node weirdtype:bad-id missing source_files"));
+    assert!(output.contains("node id bad-id does not match prefix:snake_case"));
+    assert!(output.contains("node bad-id missing name"));
+    assert!(output.contains("node bad-id missing source_files"));
     assert!(output.contains("importance out of range"));
 }
 
@@ -255,7 +255,7 @@ fn review_edge(source: &str, relation: &str, target: &str) -> kg::Edge {
 
 fn write_review_fixture(cwd: &Path, name: &str, graph: &mut GraphFile) -> std::path::PathBuf {
     graph.refresh_counts();
-    let path = test_graph_root(cwd).join(format!("{name}.json"));
+    let path = test_graph_root(cwd).join(format!("{name}.kg"));
     std::fs::create_dir_all(test_graph_root(cwd)).expect("create graph root");
     write_graph(&path, graph);
     path
@@ -488,7 +488,7 @@ fn review_does_not_change_graph_bytes() {
     let path = write_review_fixture(dir.path(), "review_readonly", &mut graph);
 
     let json_before = std::fs::read(&path).expect("read graph before");
-    // First access may migrate the JSON fixture to the native .kg store.
+    // Reads are non-destructive: no native side-by-side file appears.
     exec_ok(
         &[
             "kg",
@@ -502,7 +502,8 @@ fn review_does_not_change_graph_bytes() {
         dir.path(),
     );
     let kg_path = path.with_extension("kg");
-    let kg_before = std::fs::read(&kg_path).expect("read native graph after migration");
+    let kg_before = std::fs::read(&kg_path).expect("read native graph");
+    assert_eq!(json_before, kg_before, "review changed the graph before");
     exec_ok(
         &[
             "kg",

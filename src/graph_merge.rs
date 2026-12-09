@@ -15,8 +15,8 @@ pub(crate) fn merge_graphs(
     let target_path = store.resolve_graph_path(target)?;
     let _target_write_lock = graph_lock::acquire_for_graph(&target_path)?;
     let source_path = store.resolve_graph_path(source)?;
-    let mut target_graph = store.load_graph(&target_path)?;
-    let source_graph = store.load_graph(&source_path)?;
+    let mut target_graph = store.load_graph(&target_path)?.graph;
+    let source_graph = store.load_graph(&source_path)?.graph;
 
     let mut node_index: HashMap<String, usize> = HashMap::new();
     for (idx, node) in target_graph.nodes.iter().enumerate() {

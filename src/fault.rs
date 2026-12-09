@@ -19,6 +19,8 @@ pub(crate) enum Seam {
     EventLog,
     /// Failure of the directory sync that follows the atomic replace.
     DirSync,
+    /// Failure while reading a discovered custom schema.
+    SchemaRead,
 }
 
 impl Seam {
@@ -30,6 +32,7 @@ impl Seam {
             Seam::Backup => "backup",
             Seam::EventLog => "event_log",
             Seam::DirSync => "dir_sync",
+            Seam::SchemaRead => "schema_read",
         }
     }
 }

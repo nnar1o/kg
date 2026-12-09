@@ -319,11 +319,13 @@ In practice:
 
 - `*.kg` is the main graph file you usually want to review and commit,
 - `*.kglog` is a local access log (hits and warnings),
-- `*.kgindex` is a generated local index,
+- `*.kgindex` is a generated line-offset index, refreshed by mutations and ignored when stale,
 - `*.event.log` is a local append-only change timeline,
 - `*.bak` is the previous on-disk version from the last write,
 - `*.bck.*.gz` are periodic compressed backup snapshots,
-- `*.migration.log` is a migration report when older graphs are converted.
+- `*.migration.log` is a migration report; legacy JSON becomes a side-by-side `.kg` on the first successful explicit mutation, never on a read.
+
+The BM25 cache stores the exact source, indexed-content, normalization and build identities. It is reused only for the same loaded snapshot and effective configuration, and a metadata-only save reuses its token body unchanged.
 
 `*.kg` is git-friendly and intentionally structured to make diffs readable and merges easier when several people work on the same graph.
 

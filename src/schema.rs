@@ -62,18 +62,25 @@ impl GraphSchema {
     pub fn discover(start: &Path) -> Result<Option<(PathBuf, Self)>> {
         for dir in start.ancestors() {
             let path = dir.join(".kg.schema.toml");
-            if path.exists() {
-                let schema = Self::load(&path)?;
-                return Ok(Some((path, schema)));
+            crate::fault::check(crate::fault::Seam::SchemaRead)
+                .with_context(|| format!("failed to read schema: {}", path.display()))?;
+            match fs::read_to_string(&path) {
+                Ok(raw) => {
+                    let schema = toml::from_str(&raw)
+                        .with_context(|| format!("invalid schema TOML: {}", path.display()))?;
+                    return Ok(Some((path, schema)));
+                }
+                // Absence is a normal "no custom schema" answer. Permission or
+                // IO errors are not: a mutation must fail closed instead of
+                // silently ignoring a schema that exists but cannot be read.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("failed to read schema: {}", path.display()));
+                }
             }
         }
         Ok(None)
-    }
-
-    fn load(path: &Path) -> Result<Self> {
-        let raw = fs::read_to_string(path)
-            .with_context(|| format!("failed to read schema: {}", path.display()))?;
-        toml::from_str(&raw).with_context(|| format!("invalid schema TOML: {}", path.display()))
     }
 
     pub fn validate_node_add(&self, node: &crate::graph::Node) -> Vec<SchemaViolation> {

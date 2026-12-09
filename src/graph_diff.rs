@@ -7,8 +7,8 @@ use serde_json::Value;
 pub(crate) fn render_graph_diff(store: &dyn GraphStore, left: &str, right: &str) -> Result<String> {
     let left_path = store.resolve_graph_path(left)?;
     let right_path = store.resolve_graph_path(right)?;
-    let left_graph = store.load_graph(&left_path)?;
-    let right_graph = store.load_graph(&right_path)?;
+    let left_graph = store.load_graph(&left_path)?.graph;
+    let right_graph = store.load_graph(&right_path)?.graph;
     Ok(render_graph_diff_from_files(
         left,
         right,
@@ -24,8 +24,8 @@ pub(crate) fn render_graph_diff_json(
 ) -> Result<String> {
     let left_path = store.resolve_graph_path(left)?;
     let right_path = store.resolve_graph_path(right)?;
-    let left_graph = store.load_graph(&left_path)?;
-    let right_graph = store.load_graph(&right_path)?;
+    let left_graph = store.load_graph(&left_path)?.graph;
+    let right_graph = store.load_graph(&right_path)?.graph;
     Ok(render_graph_diff_json_from_files(
         left,
         right,

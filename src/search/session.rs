@@ -116,7 +116,8 @@ impl SearchSession {
             .map_err(|error| AppError::not_found(format!("{error:#}")))?;
         let graph_file = store
             .load_graph(&path)
-            .map_err(|error| AppError::io(format!("{error:#}")))?;
+            .map_err(|error| AppError::io(format!("{error:#}")))?
+            .graph;
         Ok(Self::from_graph(path, graph_file))
     }
 

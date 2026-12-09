@@ -1,11 +1,15 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::app::contract::{
-    AppError, AppResult, CommitOutcome, CommitStatus, Warning, warning_code,
-};
+use crate::app::contract::{AppError, AppResult, CommitOutcome};
 use crate::graph::GraphFile;
 use crate::schema::GraphSchema;
 use crate::storage::GraphStore;
+
+#[derive(Debug)]
+pub(crate) struct CommitReport {
+    pub(crate) outcome: CommitOutcome,
+    pub(crate) published_path: PathBuf,
+}
 
 /// The single mutation boundary.
 ///
@@ -14,16 +18,16 @@ use crate::storage::GraphStore;
 /// discovered custom schema when one exists. Validation happens before
 /// `save_graph`, so an invalid candidate never reaches the storage layer.
 ///
-/// Returns a typed [`CommitOutcome`]: `committed` on a durable write (with any
-/// post-commit warnings), `not_committed` when a definite pre-commit failure
-/// prevents the write, and `durability_uncertain` is decided by callers that
-/// observe a post-commit artifact failure after a successful primary write.
+/// Returns the typed [`CommitOutcome`] and the path that actually received the
+/// primary write (a legacy JSON mutation may publish a native `.kg` target).
+/// `not_committed` is decided by the storage error path: a definite pre-commit
+/// failure returns an error and changes nothing.
 pub(crate) fn commit_graph(
     store: &dyn GraphStore,
     path: &Path,
     graph: &mut GraphFile,
     schema: Option<&GraphSchema>,
-) -> AppResult<CommitOutcome> {
+) -> AppResult<CommitReport> {
     graph.refresh_counts();
 
     let report = crate::validate::validate_candidate(graph);
@@ -47,26 +51,17 @@ pub(crate) fn commit_graph(
         }
     }
 
-    let commit = store
+    let storage = store
         .save_graph(path, graph)
-        .map(|()| CommitOutcome::committed())
         .map_err(|error| AppError::io(format!("{error:#}")))?;
 
-    // The primary write is durable once save_graph returns. A directory-sync
-    // failure after the atomic replace means the mutation executed but its
-    // durability cannot be confirmed: report durability_uncertain with an
-    // explicit warning, never claim rollback and never retry automatically.
-    if let Err(error) = crate::fault::check(crate::fault::Seam::DirSync) {
-        return Ok(CommitOutcome::with_status(
-            CommitStatus::DurabilityUncertain,
-            vec![Warning {
-                code: warning_code::DIR_SYNC.to_owned(),
-                message: format!("directory sync could not be confirmed after commit: {error:#}"),
-            }],
-        ));
-    }
-
-    Ok(commit)
+    Ok(CommitReport {
+        outcome: CommitOutcome {
+            status: storage.status,
+            warnings: storage.warnings,
+        },
+        published_path: storage.published_path,
+    })
 }
 
 fn indent(lines: &[String]) -> String {
@@ -101,11 +96,15 @@ mod tests {
             unreachable!()
         }
 
-        fn load_graph(&self, _path: &Path) -> anyhow::Result<GraphFile> {
+        fn load_graph(&self, _path: &Path) -> anyhow::Result<crate::storage::LoadedGraph> {
             unreachable!()
         }
 
-        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> anyhow::Result<()> {
+        fn save_graph(
+            &self,
+            _path: &Path,
+            _graph: &GraphFile,
+        ) -> anyhow::Result<crate::storage::StorageOutcome> {
             panic!("an invalid candidate must never reach the store");
         }
     }

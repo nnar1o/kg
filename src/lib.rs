@@ -455,7 +455,7 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
             let path = store.create_graph_path(&graph_name);
             let _graph_write_lock = graph_lock::acquire_for_graph(&path)?;
             let path = store.create_graph(&graph_name)?;
-            let graph_file = store.load_graph(&path)?;
+            let graph_file = store.load_graph(&path)?.graph;
             let warnings = append_event_after_commit(
                 &path,
                 "graph.create",
@@ -516,23 +516,53 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
             legacy,
             command,
         } => {
-            let store = graph_store(cwd, graph_root, legacy)
+            let mutates = graph_command_mutates(&command);
+            // An explicitly selected JSON path keeps its format; a named legacy
+            // graph migrates only on the next successful mutation.
+            let explicit_path = if Path::new(&graph).is_absolute() {
+                PathBuf::from(&graph)
+            } else {
+                cwd.join(&graph)
+            };
+            let explicit_legacy_path = explicit_path.extension().is_some_and(|ext| ext == "json")
+                && explicit_path.is_file();
+            let legacy_mode = legacy || (mutates && explicit_legacy_path);
+            let store = graph_store(cwd, graph_root, legacy_mode)
                 .map_err(|error| AppError::io(format!("{error:#}")))?;
-            let path = store
+            let mut path = store
                 .resolve_graph_path(&graph)
                 .map_err(|error| AppError::not_found(format!("{error:#}")))?;
-            let mutates = graph_command_mutates(&command);
-            let _graph_write_lock = if mutates {
-                Some(
+            let mut graph_write_locks = Vec::new();
+            if mutates {
+                graph_write_locks.push(
                     graph_lock::acquire_for_graph(&path)
                         .map_err(|error| AppError::io(format!("{error:#}")))?,
-                )
+                );
+                // Another writer may have migrated this legacy JSON graph
+                // while we waited for the source lock. Continue on the target
+                // under its own lock instead of attempting a second migration.
+                if !legacy_mode && path.extension().and_then(|ext| ext.to_str()) == Some("json") {
+                    let kg_path = path.with_extension("kg");
+                    if crate::storage::canonicalize_graph_path(&kg_path, cwd, false)
+                        .is_ok_and(|canonical| canonical.exists())
+                    {
+                        graph_write_locks.push(
+                            graph_lock::acquire_for_graph(&kg_path)
+                                .map_err(|error| AppError::io(format!("{error:#}")))?,
+                        );
+                        path = kg_path;
+                    }
+                }
+            }
+            let loaded = if mutates {
+                store.load_graph_for_mutation(&path)
             } else {
-                None
-            };
-            let mut graph_file = store
-                .load_graph(&path)
-                .map_err(|error| AppError::io(format!("{error:#}")))?;
+                store.load_graph(&path)
+            }
+            .map_err(|error| AppError::io(format!("{error:#}")))?;
+            let source_fingerprint = loaded.source_fingerprint;
+            let path = loaded.path;
+            let mut graph_file = loaded.graph;
             // Only mutations need the custom schema: an unreadable schema must
             // fail a write, but it must never make an existing graph unreadable.
             let schema = if mutates {
@@ -550,6 +580,7 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
                         GraphCommandContext {
                             graph_name: &graph,
                             path: &path,
+                            source_fingerprint: &source_fingerprint,
                             user_short_uid: &user_short_uid,
                             graph_file: &mut graph_file,
                             schema: schema.as_ref(),
@@ -564,6 +595,7 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
                         GraphCommandContext {
                             graph_name: &graph,
                             path: &path,
+                            source_fingerprint: &source_fingerprint,
                             user_short_uid: &user_short_uid,
                             graph_file: &mut graph_file,
                             schema: schema.as_ref(),
@@ -776,6 +808,11 @@ fn typed_outcome(
     data: ResultData,
 ) -> AppResult<ExecutionOutcome> {
     let result = ApplicationResult::new(command, scope, data);
+    if let Some(commit) = &result.commit {
+        for warning in &commit.warnings {
+            eprintln!("warning: {}", warning.message);
+        }
+    }
     let rendered = app::render::render_result(graph, &result);
     Ok(ExecutionOutcome { result, rendered })
 }
@@ -806,16 +843,16 @@ fn render_remaining_graph_command(
         GraphCommand::Duplicates(args) => execute_duplicates(graph_file, &args),
         GraphCommand::EdgeGaps(args) => execute_edge_gaps(graph_file, &args),
         GraphCommand::Clusters(args) => execute_clusters(graph_file, path, &args)?,
-        GraphCommand::ExportHtml(args) => execute_export_html(graph, graph_file, args)?,
+        GraphCommand::ExportHtml(args) => execute_export_html(graph, graph_file, args, path)?,
         GraphCommand::AccessLog(args) => execute_access_log(path, args)?,
         GraphCommand::AccessStats(_) => execute_access_stats(path)?,
         GraphCommand::AccessPaths(args) => execute_access_paths(path, args)?,
         GraphCommand::Annotate(args) => execute_annotate(graph_file, &args),
         GraphCommand::Facts(args) => execute_facts(graph_file, &args),
-        GraphCommand::ExportJson(args) => execute_export_json(graph, graph_file, args)?,
-        GraphCommand::ExportDot(args) => execute_export_dot(graph, graph_file, args)?,
-        GraphCommand::ExportMermaid(args) => execute_export_mermaid(graph, graph_file, args)?,
-        GraphCommand::ExportGraphml(args) => execute_export_graphml(graph, graph_file, args)?,
+        GraphCommand::ExportJson(args) => execute_export_json(graph, graph_file, args, path)?,
+        GraphCommand::ExportDot(args) => execute_export_dot(graph, graph_file, args, path)?,
+        GraphCommand::ExportMermaid(args) => execute_export_mermaid(graph, graph_file, args, path)?,
+        GraphCommand::ExportGraphml(args) => execute_export_graphml(graph, graph_file, args, path)?,
         GraphCommand::ExportMd(args) => execute_export_md(
             GraphTransferContext {
                 cwd,
@@ -827,7 +864,7 @@ fn render_remaining_graph_command(
             },
             args,
         )?,
-        GraphCommand::Split(args) => execute_split(graph, graph_file, args)?,
+        GraphCommand::Split(args) => execute_split(graph, graph_file, args, path)?,
         GraphCommand::Vector { command } => execute_vector(
             GraphTransferContext {
                 cwd,
@@ -980,6 +1017,7 @@ fn export_graph_as_of_backups(path: &Path, graph: &str, args: &AsOfArgs) -> Resu
         .output
         .clone()
         .unwrap_or_else(|| format!("{graph}.asof.{}.json", args.ts_ms));
+    ensure_export_destination_safe(Path::new(&output_path), path)?;
     let raw = read_gz_to_string(&backup_path)?;
     std::fs::write(&output_path, raw)?;
     Ok(format!("+ exported {output_path} (as-of {ts})\n"))
@@ -996,6 +1034,7 @@ fn export_graph_as_of_event_log(path: &Path, graph: &str, args: &AsOfArgs) -> Re
         .output
         .clone()
         .unwrap_or_else(|| format!("{graph}.asof.{}.json", args.ts_ms));
+    ensure_export_destination_safe(Path::new(&output_path), path)?;
     let mut snapshot = selected.graph.clone();
     snapshot.refresh_counts();
     let raw = serde_json::to_string_pretty(&snapshot).context("failed to serialize graph")?;
@@ -1117,21 +1156,90 @@ pub(crate) fn commit_with_event(
     action: &str,
     detail: Option<String>,
 ) -> AppResult<crate::app::contract::CommitOutcome> {
-    let mut commit = crate::commit::commit_graph(store, path, graph, schema)?;
-    if let Some(warning) = append_event_after_commit(path, action, detail, graph) {
+    let report = crate::commit::commit_graph(store, path, graph, schema)?;
+    let mut commit = report.outcome;
+    if let Some(warning) = append_event_after_commit(&report.published_path, action, detail, graph)
+    {
         commit.warnings.push(warning);
     }
     Ok(commit)
+}
+
+/// Explicit output operations must not overwrite an existing primary graph
+/// (`.kg`/`.db`) or the graph they were loaded from with an export format.
+pub(crate) fn ensure_export_destination_safe(dest: &Path, source: &Path) -> Result<()> {
+    if dest.exists() {
+        if dest.is_dir() {
+            bail!(
+                "export destination is a directory, not a file: {}",
+                dest.display()
+            );
+        }
+        if dest
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext == "kg" || ext == "db")
+        {
+            bail!(
+                "refusing to overwrite an existing primary graph: {}",
+                dest.display()
+            );
+        }
+        let dest_canonical = std::fs::canonicalize(dest).unwrap_or_else(|_| dest.to_path_buf());
+        let source_canonical =
+            std::fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
+        if dest_canonical == source_canonical {
+            bail!(
+                "refusing to overwrite the loaded graph with an export: {}",
+                dest.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+fn ensure_export_directory_safe(dest: &Path, source: &Path) -> Result<()> {
+    if dest.exists() && !dest.is_dir() {
+        bail!("export destination is not a directory: {}", dest.display());
+    }
+    if dest.is_dir() {
+        for entry in std::fs::read_dir(dest)? {
+            let path = entry?.path();
+            if path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext == "kg" || ext == "db")
+            {
+                bail!(
+                    "refusing to export into a directory containing a primary graph: {}",
+                    path.display()
+                );
+            }
+        }
+    }
+    let dest_canonical = std::fs::canonicalize(dest).unwrap_or_else(|_| dest.to_path_buf());
+    let source_parent = source
+        .parent()
+        .map(|parent| std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf()));
+    if source_parent.as_deref() == Some(dest_canonical.as_path()) {
+        bail!(
+            "refusing to export into the directory holding the loaded graph: {}",
+            dest.display()
+        );
+    }
+    Ok(())
 }
 
 pub(crate) fn export_graph_json(
     graph: &str,
     graph_file: &GraphFile,
     output: Option<&str>,
+    source_path: &Path,
 ) -> Result<String> {
     let output_path = output
         .map(|value| value.to_owned())
         .unwrap_or_else(|| format!("{graph}.export.json"));
+    ensure_export_destination_safe(Path::new(&output_path), source_path)?;
     let raw = serde_json::to_string_pretty(graph_file).context("failed to serialize graph")?;
     std::fs::write(&output_path, raw)?;
     Ok(format!("+ exported {output_path}\n"))
@@ -1264,11 +1372,13 @@ pub(crate) fn export_graph_dot(
     graph: &str,
     graph_file: &GraphFile,
     args: &ExportDotArgs,
+    source_path: &Path,
 ) -> Result<String> {
     let output_path = args
         .output
         .clone()
         .unwrap_or_else(|| format!("{graph}.dot"));
+    ensure_export_destination_safe(Path::new(&output_path), source_path)?;
     let (nodes, edges) = select_subgraph(
         graph_file,
         args.focus.as_deref(),
@@ -1302,11 +1412,13 @@ pub(crate) fn export_graph_mermaid(
     graph: &str,
     graph_file: &GraphFile,
     args: &ExportMermaidArgs,
+    source_path: &Path,
 ) -> Result<String> {
     let output_path = args
         .output
         .clone()
         .unwrap_or_else(|| format!("{graph}.mmd"));
+    ensure_export_destination_safe(Path::new(&output_path), source_path)?;
     let (nodes, edges) = select_subgraph(
         graph_file,
         args.focus.as_deref(),
@@ -1339,11 +1451,13 @@ pub(crate) fn export_graph_graphml(
     graph: &str,
     graph_file: &GraphFile,
     args: &ExportGraphmlArgs,
+    source_path: &Path,
 ) -> Result<String> {
     let output_path = args
         .output
         .clone()
         .unwrap_or_else(|| format!("{graph}.graphml"));
+    ensure_export_destination_safe(Path::new(&output_path), source_path)?;
     let (nodes, edges) = select_subgraph(
         graph_file,
         args.focus.as_deref(),
@@ -1424,11 +1538,13 @@ pub(crate) fn export_graph_md(
     graph_file: &GraphFile,
     args: &ExportMdArgs,
     _cwd: &Path,
+    source_path: &Path,
 ) -> Result<String> {
     let output_dir = args
         .output
         .clone()
         .unwrap_or_else(|| format!("{}-md", graph));
+    ensure_export_directory_safe(Path::new(&output_dir), source_path)?;
 
     let (nodes, edges) = select_subgraph(
         graph_file,
@@ -1520,11 +1636,17 @@ fn sanitize_filename(name: &str) -> String {
     name.replace([':', '/', '\\', ' '], "_").replace('&', "and")
 }
 
-pub(crate) fn split_graph(graph: &str, graph_file: &GraphFile, args: &SplitArgs) -> Result<String> {
+pub(crate) fn split_graph(
+    graph: &str,
+    graph_file: &GraphFile,
+    args: &SplitArgs,
+    source_path: &Path,
+) -> Result<String> {
     let output_dir = args
         .output
         .clone()
         .unwrap_or_else(|| format!("{}-split", graph));
+    ensure_export_directory_safe(Path::new(&output_dir), source_path)?;
 
     let nodes_dir = Path::new(&output_dir).join("nodes");
     let edges_dir = Path::new(&output_dir).join("edges");

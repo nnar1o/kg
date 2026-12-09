@@ -24,6 +24,7 @@ use crate::vectors;
 pub(crate) struct GraphCommandContext<'a> {
     pub(crate) graph_name: &'a str,
     pub(crate) path: &'a Path,
+    pub(crate) source_fingerprint: &'a str,
     pub(crate) user_short_uid: &'a str,
     pub(crate) graph_file: &'a mut GraphFile,
     pub(crate) schema: Option<&'a GraphSchema>,
@@ -184,10 +185,9 @@ pub(crate) fn execute_node(
                 mode,
                 crate::cli::FindMode::Bm25 | crate::cli::FindMode::Hybrid
             ) {
-                load_graph_index(context.path)
+                load_graph_index(context.path, context.graph_file, context.source_fingerprint)
                     .ok()
                     .flatten()
-                    .filter(|index| index.matches_node_count(context.graph_file))
                     .or_else(|| Some(crate::index::Bm25Index::build(context.graph_file)))
             } else {
                 None
@@ -260,7 +260,8 @@ pub(crate) fn execute_node(
         } => {
             let id = resolve_existing_node_id(context.graph_file, &id);
             let timer = access_log::Timer::new();
-            let index_hint = crate::kg_sidecar::lookup_node_line(context.path, &id);
+            let index_hint =
+                crate::kg_sidecar::lookup_node_line(context.path, &id, context.source_fingerprint);
             let node = if index_hint.is_some() {
                 context
                     .graph_file
@@ -336,12 +337,6 @@ pub(crate) fn execute_node(
                 source_files: source,
             };
             add_node(context.graph_file, node)?;
-            crate::commit::commit_graph(
-                context.store,
-                context.path,
-                context.graph_file,
-                context.schema,
-            )?;
 
             let node_id = context
                 .graph_file
@@ -811,11 +806,15 @@ mod tests {
             anyhow::bail!("store not used by find tests")
         }
 
-        fn load_graph(&self, _path: &Path) -> Result<GraphFile> {
+        fn load_graph(&self, _path: &Path) -> Result<crate::storage::LoadedGraph> {
             anyhow::bail!("store not used by find tests")
         }
 
-        fn save_graph(&self, _path: &Path, _graph: &GraphFile) -> Result<()> {
+        fn save_graph(
+            &self,
+            _path: &Path,
+            _graph: &GraphFile,
+        ) -> Result<crate::storage::StorageOutcome> {
             anyhow::bail!("store not used by find tests")
         }
     }
@@ -878,6 +877,7 @@ mod tests {
             GraphCommandContext {
                 graph_name: "find-eval",
                 path: &path,
+                source_fingerprint: "test-fingerprint",
                 user_short_uid: "aaaaaa",
                 graph_file: &mut graph,
                 schema: None,

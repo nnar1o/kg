@@ -529,8 +529,22 @@ fn workflow_recovers_stale_cache_and_leftover_lock_file() {
         .expect("future mtime");
     drop(file);
 
+    // Reads are non-destructive: a corrupt derived offset index must fall back
+    // to a linear lookup and is not rebuilt by a read.
     let get = run_kg_with_graph(&mut client, "cache", "get concept:cached");
     assert!(!McpClient::tool_is_error(&get));
+    assert_eq!(
+        fs::read_to_string(&index).expect("read corrupt index"),
+        "corrupt 999\n"
+    );
+
+    // The next explicit mutation publishes a fresh derived index.
+    let modified = run_kg_with_graph(
+        &mut client,
+        "cache",
+        r#"modify concept:cached --desc "cache fixture edited""#,
+    );
+    assert!(!McpClient::tool_is_error(&modified));
     let rebuilt = fs::read_to_string(&index).expect("read rebuilt index");
     assert!(rebuilt.contains("concept:cached "), "{rebuilt}");
 
@@ -584,9 +598,33 @@ fn workflow_recovers_stale_cache_and_leftover_lock_file() {
 fn workflow_review_is_read_only_and_followed_by_explicit_edit() {
     let (dir, mut client) = setup();
     copy_fixture(dir.path(), "review", QUALITY_FIXTURE);
-    // Force the first migration so the primary graph bytes can be compared.
+    // Reads must not create a native file; the next explicit mutation migrates
+    // the legacy JSON so the primary graph bytes can be compared afterwards.
     let warmup = run_kg_with_graph(&mut client, "review", "get concept:refrigerator");
     assert!(!McpClient::tool_is_error(&warmup));
+    let legacy = dir.path().join(".kg").join("graphs").join("review.json");
+    let legacy_before = bytes(&legacy);
+    assert!(
+        !graph_file(dir.path(), "review", "kg").exists(),
+        "a read must not migrate a legacy graph"
+    );
+    run_cli_ok(
+        dir.path(),
+        &[
+            "graph",
+            "review",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--importance",
+            "0.7",
+        ],
+    );
+    assert_eq!(
+        bytes(&legacy),
+        legacy_before,
+        "migration must retain source"
+    );
     let graph = graph_file(dir.path(), "review", "kg");
     let before = bytes(&graph);
 
@@ -800,8 +838,11 @@ fn workflow_commit_failures_keep_persisted_state() {
     );
     drop(client);
 
-    // Legacy graph + pre_commit fault: migration state stays untouched.
+    // Legacy graph + pre_commit fault: a read is non-destructive, an explicit
+    // mutation migrates, and a faulted mutation leaves the migrated graph as-is.
     copy_fixture(&cwd, "legacy_fridge", LEGACY_FIXTURE);
+    let legacy_json = cwd.join(".kg").join("graphs").join("legacy_fridge.json");
+    let legacy_source = bytes(&legacy_json);
     let migrated = run_cli_ok(
         &cwd,
         &[
@@ -813,6 +854,27 @@ fn workflow_commit_failures_keep_persisted_state() {
         ],
     );
     assert!(migrated.contains("Refrigerator"), "{migrated}");
+    assert!(
+        !graph_file(&cwd, "legacy_fridge", "kg").exists(),
+        "read migrated a legacy graph"
+    );
+    run_cli_ok(
+        &cwd,
+        &[
+            "graph",
+            "legacy_fridge",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--importance",
+            "0.7",
+        ],
+    );
+    assert_eq!(
+        bytes(&legacy_json),
+        legacy_source,
+        "migration must retain the source JSON"
+    );
     let legacy_graph = graph_file(&cwd, "legacy_fridge", "kg");
     let legacy_before = bytes(&legacy_graph);
 

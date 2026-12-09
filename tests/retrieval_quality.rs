@@ -267,6 +267,69 @@ fn find_json(cwd: &Path, mode: &str) -> String {
     )
 }
 
+fn find_query_json(cwd: &Path, query: &str, envs: &[(&str, &str)]) -> String {
+    let mut command = std::process::Command::new(assert_cmd::cargo::cargo_bin("kg"));
+    command.current_dir(cwd).env("HOME", cwd).args([
+        "retrieval-golden",
+        "node",
+        "find",
+        query,
+        "--mode",
+        "bm25",
+        "--json",
+    ]);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    let output = command.output().expect("run kg");
+    assert!(
+        output.status.success(),
+        "kg find failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn two_processes_with_different_synonyms_do_not_share_an_index() {
+    let dir = temp_workspace();
+    write_redb_fixture(dir.path());
+    assert!(index_path(dir.path()).exists(), "index from process A");
+
+    let default_run = find_query_json(dir.path(), "fridge", &[]);
+
+    // Process B uses a different effective synonym map for the same graph
+    // bytes and node count. The index from process A must be rejected.
+    let overrides = [("KG_SCORE_SYNONYMS", "fridge=quarantine_term")];
+    let warm = find_query_json(dir.path(), "fridge", &overrides);
+    std::fs::remove_file(index_path(dir.path())).expect("drop A index");
+    let cold = find_query_json(dir.path(), "fridge", &overrides);
+
+    assert_eq!(
+        warm, cold,
+        "process B must equal its own uncached evaluation"
+    );
+    assert_ne!(
+        default_run, warm,
+        "the different synonym map must change ordered results"
+    );
+}
+
+const INDEX_META_TABLE: redb::TableDefinition<&str, &[u8]> =
+    redb::TableDefinition::new("bm25_meta");
+
+fn index_body(cwd: &Path) -> Vec<u8> {
+    let db = redb::Database::open(index_path(cwd)).expect("open index");
+    let read = db.begin_read().expect("read");
+    let table = read.open_table(INDEX_META_TABLE).expect("meta table");
+    table
+        .get("body")
+        .expect("body")
+        .expect("body entry")
+        .value()
+        .to_vec()
+}
+
 #[test]
 fn indexed_and_uncached_find_return_identical_results() {
     let dir = temp_workspace();
@@ -296,6 +359,7 @@ fn unchanged_indexed_content_reuses_the_index() {
     let dir = temp_workspace();
     write_redb_fixture(dir.path());
     let before = kg::Bm25Index::stored_fingerprints(&index_path(dir.path())).expect("fingerprints");
+    let body_before = index_body(dir.path());
 
     exec_ok(
         &[
@@ -313,6 +377,11 @@ fn unchanged_indexed_content_reuses_the_index() {
     assert_eq!(
         before.1, reused.1,
         "importance does not feed the index, so its content fingerprint must not change"
+    );
+    assert_eq!(
+        body_before,
+        index_body(dir.path()),
+        "metadata-only refresh must reuse the token body verbatim"
     );
     assert_ne!(
         before.0, reused.0,

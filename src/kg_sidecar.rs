@@ -99,16 +99,19 @@ pub fn ensure_kgindex_fresh(graph_path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn lookup_node_line(graph_path: &Path, node_id: &str) -> Option<usize> {
+pub fn lookup_node_line(
+    graph_path: &Path,
+    node_id: &str,
+    expected_fingerprint: &str,
+) -> Option<usize> {
     let index_path = kgindex_path(graph_path)?;
     if !index_path.exists() {
         return None;
     }
-    let current = graph_fingerprint(graph_path).ok()?;
     let raw = fs::read_to_string(index_path).ok()?;
     let mut lines = raw.lines();
     let header = KgIndexHeader::parse(lines.next()?)?;
-    if !header.matches(&current) {
+    if !header.matches(expected_fingerprint) {
         return None;
     }
     for line in lines {
@@ -118,17 +121,6 @@ pub fn lookup_node_line(graph_path: &Path, node_id: &str) -> Option<usize> {
         }
     }
     None
-}
-
-pub fn invalidate_kgindex(graph_path: &Path) -> Result<()> {
-    let Some(index_path) = kgindex_path(graph_path) else {
-        return Ok(());
-    };
-    if index_path.exists() {
-        fs::remove_file(&index_path)
-            .with_context(|| format!("failed to remove kgindex: {}", index_path.display()))?;
-    }
-    Ok(())
 }
 
 pub fn rebuild_kgindex(graph_path: &Path) -> Result<()> {
@@ -254,6 +246,10 @@ fn parse_node_id_from_header(line: &str) -> Option<String> {
 mod tests {
     use super::{kgindex_path, lookup_node_line, rebuild_kgindex};
 
+    fn fingerprint(path: &std::path::Path) -> String {
+        crate::fingerprint::content_fingerprint(&std::fs::read(path).expect("read graph"))
+    }
+
     #[test]
     fn rebuild_kgindex_indexes_node_headers_only() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -281,13 +277,20 @@ mod tests {
         )
         .expect("write graph");
         rebuild_kgindex(&graph_path).expect("build index");
+        let fingerprint = fingerprint(&graph_path);
 
         assert_eq!(
-            lookup_node_line(&graph_path, "concept:refrigerator"),
+            lookup_node_line(&graph_path, "concept:refrigerator", &fingerprint),
             Some(1)
         );
-        assert_eq!(lookup_node_line(&graph_path, "process:cooling"), Some(4));
-        assert_eq!(lookup_node_line(&graph_path, "concept:missing"), None);
+        assert_eq!(
+            lookup_node_line(&graph_path, "process:cooling", &fingerprint),
+            Some(4)
+        );
+        assert_eq!(
+            lookup_node_line(&graph_path, "concept:missing", &fingerprint),
+            None
+        );
     }
 
     #[test]
@@ -301,11 +304,15 @@ mod tests {
         .expect("write graph");
 
         rebuild_kgindex(&graph_path).expect("build index");
+        let fingerprint = fingerprint(&graph_path);
         assert_eq!(
-            lookup_node_line(&graph_path, "concept:refrigerator"),
+            lookup_node_line(&graph_path, "concept:refrigerator", &fingerprint),
             Some(1)
         );
-        assert_eq!(lookup_node_line(&graph_path, "process:cooling"), Some(4));
+        assert_eq!(
+            lookup_node_line(&graph_path, "process:cooling", &fingerprint),
+            Some(4)
+        );
     }
 
     #[test]
@@ -317,8 +324,9 @@ mod tests {
         std::fs::write(&graph_path, "@ K:concept:refrigerator\nN Lodowka\nD Desc\n")
             .expect("write graph");
         rebuild_kgindex(&graph_path).expect("build index");
+        let first = fingerprint(&graph_path);
         assert_eq!(
-            lookup_node_line(&graph_path, "concept:refrigerator"),
+            lookup_node_line(&graph_path, "concept:refrigerator", &first),
             Some(1)
         );
 
@@ -327,16 +335,22 @@ mod tests {
             "@ K:concept:added\nN Added\nD Desc\n@ K:concept:refrigerator\nN Lodowka\nD Desc\n",
         )
         .expect("rewrite graph");
+        let second = fingerprint(&graph_path);
 
         assert_eq!(
-            lookup_node_line(&graph_path, "concept:refrigerator"),
+            lookup_node_line(&graph_path, "concept:refrigerator", &second),
             None,
             "offsets from another graph version must not be used"
+        );
+        assert_eq!(
+            lookup_node_line(&graph_path, "concept:refrigerator", &first),
+            Some(1),
+            "a caller holding snapshot A may still use the index built for A"
         );
 
         ensure_kgindex_fresh(&graph_path).expect("refresh index");
         assert_eq!(
-            lookup_node_line(&graph_path, "concept:refrigerator"),
+            lookup_node_line(&graph_path, "concept:refrigerator", &second),
             Some(4)
         );
         let raw = std::fs::read_to_string(kgindex_path(&graph_path).expect("index path"))

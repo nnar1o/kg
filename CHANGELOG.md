@@ -26,6 +26,12 @@
 - align BM25 retrieval to one deterministic implementation for persisted and in-memory indexes, with canonical-id tie-breaking and interned document tokens
 - reuse the persisted BM25 index on save when the indexed content is unchanged; stale, corrupt or older-format caches fall back to a rebuild
 - graph writes now serialize on an OS-held, per-graph lock that is released on process death; `KG_GRAPH_LOCK_TIMEOUT_MS` is unchanged
+- graph saves are lossless for generated records: source references, confidence, importance, provenance, domain, validity dates and edge bidirectionality survive every save and export
+- one canonical path identity is used for load, lock, save, backup and caches; writes through a supported symlink update the target without replacing the link, and dangling or hard-link aliases are refused
+- reads are non-destructive: legacy JSON and `.kg` graphs are normalized in memory and migrate only on the next successful explicit mutation, with a required exact-snapshot backup and retained source JSON
+- search indexes are bound to the exact loaded snapshot plus the effective normalization/build identity; metadata-only saves reuse the token body and a different `KG_SCORE_SYNONYMS` map never reuses another process's index
+- storage returns typed `committed`/`durability_uncertain` outcomes with coded warnings for backup, directory-sync, index, event-log and migration-report failures
+- custom schema discovery distinguishes a missing schema from an unreadable one, and explicit export/split destinations cannot overwrite an existing primary graph
 - `kg` now requires Rust 1.89 or newer (declared `clippy.toml` MSRV); it uses the standard library's file locking instead of a hand-rolled lock file
 - every mutation validates the final candidate graph (built-in structural checks plus the discovered `.kg.schema.toml`) before persisting through a single commit boundary
 - malformed or unreadable custom schemas fail the write with the schema path instead of being ignored

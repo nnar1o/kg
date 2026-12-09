@@ -29,7 +29,9 @@ cargo run --bin kg-mcp -- --help
 
 ## I cannot find my graph file after migration
 
-Default runtime prefers `.kg`. If you started with `.json`, a side-by-side `.kg` may have been created.
+Default runtime prefers `.kg`. If you started with `.json`, the original stays
+readable and is converted to a side-by-side `.kg` only on the next successful
+explicit mutation; reads never create or rewrite it.
 
 Check both files:
 
@@ -53,10 +55,10 @@ They are sidecar files for `.kg` graphs:
 They are expected and managed automatically.
 
 Both sidecars are versioned and carry a fingerprint of the graph bytes they
-were built from. When the graph changes, or the sidecar was written by another
-`kg` version, or the file is damaged, the cache is ignored and rebuilt instead
-of returning stale line offsets or search hits. Deleting a sidecar is always
-safe.
+were built from. A successful mutation republishes them; reads never rewrite
+them. A stale, mismatching, corrupt or older-version sidecar is ignored, and a
+read falls back to a linear lookup or an in-memory index. Deleting a sidecar is
+always safe.
 
 ## A write says the graph is locked
 
@@ -80,6 +82,14 @@ KG_GRAPH_LOCK_TIMEOUT_MS=60000 kg graph <graph-name> node add ...
 The default is 30 seconds. A lock file left on disk is normal; only its
 in-process OS lock means anything.
 
+## What happens when the graph path is a symlink?
+
+An existing symlink resolves once to its target for load, lock, save, backup
+and cache identity. A write through the alias updates the target and leaves the
+symlink itself intact. A dangling symlink is rejected instead of being treated
+as a new graph. Hard-link aliases are refused on platforms that expose link
+counts; independent hard-linked "graphs" are not a supported write identity.
+
 ## A write reports "committed but ..."
 
 The graph replace (JSON/`.kg`) or the redb transaction is the commit point.
@@ -100,6 +110,17 @@ data:
 Failures *before* the commit point keep the previous graph readable and are
 reported as normal errors.
 
+## What are the durability limits per platform?
+
+The primary write is a synced temp file followed by an atomic rename, then a
+best-effort sync of the containing directory. On Unix the directory is fsynced,
+so a committed write is durable across a power loss once the command reports
+success. On Windows `std` cannot fsync a directory handle; the file contents are
+synced before the rename, but the directory entry itself has a weaker guarantee.
+Specialized filesystems that do not honor file or directory sync inherit their
+own limits. A `dir_sync` fault or a platform that rejects directory sync reports
+`durability_uncertain` instead of claiming rollback.
+
 ## A custom schema blocks a write
 
 `.kg.schema.toml` is discovered from the current directory upwards. A schema
@@ -117,30 +138,39 @@ warnings and orphan notes) stays advisory: it describes existing data rather
 than a broken candidate and does not block writes.
 
 To test the recovery paths deterministically, `KG_FAULT_INJECT` accepts
-`pre_commit`, `post_commit`, `index_write`, `backup` and `event_log`. It is a
-diagnostic hook for tests, not for normal use.
+`pre_commit`, `post_commit`, `index_write`, `backup`, `dir_sync`, `event_log`
+and `schema_read`. It is a diagnostic hook for tests, not for normal use.
 
 ## `kg` reports a failed migration
 
-Before a legacy `.json` graph is converted, `kg` writes a required backup to
-`.kg/cache/<graph>.json.pre-migration.bak`. If that backup cannot be written the
-migration is refused and the source graph stays untouched. The migration runs
-under the target graph's writer lock and never overwrites an existing `.kg`
-that another process created first.
+Before a legacy `.json` graph is converted, `kg` writes a required, synced
+backup of the exact source snapshot to
+`.kg/cache/<graph>.json.pre-migration.bak`. If that backup cannot be written
+the mutation is refused and the source graph stays untouched. The mutation
+validates the normalized candidate, holds the source and target writer locks,
+rechecks that no other writer published a `.kg` in the meantime, and only then
+publishes the target. The original JSON is retained.
 
 The BM25 index sidecar (`.kg/cache/<graph>.index.db`) follows the same rule:
-it stores a format version and the fingerprint of the graph bytes it was built
-from, a save reuses it when those bytes are unchanged, and it is rebuilt in
-memory when missing, stale, corrupt or from an older format.
+it stores its format version, the exact source fingerprint, the indexed-content
+fingerprint, the effective normalization fingerprint and the build identity.
+An index is reused only for the snapshot and build that created it; missing,
+stale, corrupt, mismatching or older-format indexes are ignored and evaluated
+in memory. A save whose indexed fields did not change refreshes only the source
+fingerprint and reuses the token body verbatim.
 
 ## Why is a `<graph>.index.db` file in `.kg/cache`?
 
 It is the derived BM25 index used by `--mode bm25` and `--mode hybrid` on the
 redb backend:
 
-- it stores interned document tokens and a content fingerprint, not graph data
-- a save reuses it when the indexed content (ids, names, descriptions, aliases,
-  facts and notes) did not change
+- it stores interned document tokens plus the exact source, indexed-content,
+  normalization and build identities
+- a save reuses the token body when the indexed content (ids, names,
+  descriptions, aliases, facts and notes) and build inputs did not change; a
+  metadata-only save refreshes only the source fingerprint
+- a different `KG_SCORE_SYNONYMS` map, another build/version, or a graph
+  snapshot mismatch is a cache miss, never primary corruption
 - a stale, corrupt or older-format file is ignored and rebuilt in memory, so it
   is always safe to delete
 - `find` still replays the same scoring for persisted and freshly built indexes,

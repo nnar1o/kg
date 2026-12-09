@@ -11,11 +11,17 @@ pub struct ExportHtmlOptions<'a> {
     pub title: Option<&'a str>,
 }
 
-pub fn export_html(graph: &GraphFile, graph_name: &str, opts: ExportHtmlOptions) -> Result<String> {
+pub fn export_html(
+    graph: &GraphFile,
+    graph_name: &str,
+    opts: ExportHtmlOptions,
+    source_path: &Path,
+) -> Result<String> {
     let output_path = match opts.output {
         Some(p) => p.to_string(),
         None => format!("{graph_name}.html"),
     };
+    crate::ensure_export_destination_safe(Path::new(&output_path), source_path)?;
     let title = opts
         .title
         .unwrap_or(&graph.metadata.name)
