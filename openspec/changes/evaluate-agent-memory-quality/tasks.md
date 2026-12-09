@@ -5,7 +5,7 @@
 ## 2. Evaluation
 - [x] 11.4 Extend retrieval_eval with recall/precision tests, fixture schema/coverage validator and per-mode/category report; fail on missing, duplicate or invalid expectations. Freeze fixture hash and record pre-tuning baseline.
 - [x] 11.5 Evaluate actual CLI/MCP output size and evidence coverage, compare compact/full/export, include duplicated wire fields; record bytes, no unsupported token claims.
-- [ ] 11.6 Add deterministic offline gate for thresholds and existing fixtures. If thresholds fail, add targeted deterministic fixes with failing tests first; preserve oracle and no removed features. Document per-case failure and remaining issue rather than changing expected data.
+- [x] 11.6 Add deterministic offline gate for thresholds and existing fixtures. If thresholds fail, add targeted deterministic fixes with failing tests first; preserve oracle and no removed features. Document per-case failure and remaining issue rather than changing expected data.
 ## 3. Search contract corpus
 - [ ] 11.7 Freeze >=32 machine-readable explicit-search cases including all search-contract.md oracle rows, technical/Unicode tokens, numeric/phrase/synonym/exclusions, missing metadata/validity and independent groups. Validate fixture schema and expected sets independently of scoring.
 - [ ] 11.8 Run oracle for all lexical algorithms and CLI/stdio MCP parity, score invariance under filters/sort/paging, deterministic order/ties, rule origins, evidence budget and explain-on/off. Record per-case expected/actual sets, counts and explanation bytes; fail on incorrect eligibility/exclusion.

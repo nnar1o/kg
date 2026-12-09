@@ -1783,11 +1783,11 @@ fn find_all_matches_with_index<'a>(
     } else {
         rewritten_query
     };
-    let mut scored: Vec<ScoredNode<'a>> = match mode {
+    let mut candidates: Vec<RawCandidate<'a>> = match mode {
         FindMode::Fuzzy => {
             let pattern = Pattern::parse(&fuzzy_query, CaseMatching::Ignore, Normalization::Smart);
             let mut matcher = Matcher::new(Config::DEFAULT);
-            let candidates = graph
+            graph
                 .nodes
                 .iter()
                 .filter(|node| node_is_searchable(node, include_features, include_metadata))
@@ -1800,18 +1800,17 @@ fn find_all_matches_with_index<'a>(
                         }
                     })
                 })
-                .collect();
-            compose_scores(candidates)
+                .collect()
         }
-        FindMode::Bm25 => compose_scores(score_bm25_raw(
+        FindMode::Bm25 => score_bm25_raw(
             graph,
             &context,
             &fuzzy_query,
             include_features,
             include_metadata,
             index,
-        )),
-        FindMode::Hybrid => compose_scores(score_hybrid_raw(
+        ),
+        FindMode::Hybrid => score_hybrid_raw(
             graph,
             &context,
             &fuzzy_query,
@@ -1819,8 +1818,10 @@ fn find_all_matches_with_index<'a>(
             include_metadata,
             index,
             tune.copied().unwrap_or_default(),
-        )),
+        ),
     };
+    boost_exact_id_candidate(&mut candidates, query);
+    let mut scored: Vec<ScoredNode<'a>> = compose_scores(candidates);
 
     scored.sort_by(|left, right| {
         right
@@ -1834,6 +1835,37 @@ fn find_all_matches_with_index<'a>(
         seen_ids.insert(key)
     });
     scored
+}
+
+/// Ranked-find exact-ID separation (task 11.6 gate failure).
+///
+/// When the trimmed query is exactly one candidate's stored ID (or its
+/// normalized legacy-prefix equivalent), lift that candidate's raw score
+/// well above the corpus max. `compose_scores` ln-normalizes against the
+/// max, so this keeps the exact hit at normalized 1000 while near-max
+/// neighbours (whose authority/importance boost could otherwise edge past
+/// a lower-importance exact hit by a few points) drop clearly below.
+/// Ambiguous normalized matches get no boost. Score composition
+/// (`normalized + authority_applied`) is unchanged.
+fn boost_exact_id_candidate(candidates: &mut [RawCandidate<'_>], query: &str) {
+    let q = query.trim();
+    if q.is_empty() || !q.contains(':') {
+        return;
+    }
+    let normalized_q = crate::validate::normalize_node_id(q);
+    let mut matches = candidates.iter().enumerate().filter(|(_, c)| {
+        c.node.id == q || crate::validate::normalize_node_id(&c.node.id) == normalized_q
+    });
+    let Some((idx, _)) = matches.next() else { return };
+    if matches.next().is_some() {
+        return;
+    }
+    let max_raw = candidates
+        .iter()
+        .map(|c| c.raw_relevance)
+        .fold(0.0f64, f64::max);
+    let boosted = (max_raw * 8.0).max(candidates[idx].raw_relevance * 8.0) + 1000.0;
+    candidates[idx].raw_relevance = boosted;
 }
 
 fn compose_scores<'a>(candidates: Vec<RawCandidate<'a>>) -> Vec<ScoredNode<'a>> {
@@ -2301,6 +2333,53 @@ mod tests {
             relation: relation.to_owned(),
             target_id: target_id.to_owned(),
             properties: crate::graph::EdgeProperties::default(),
+        }
+    }
+
+    #[test]
+    fn exact_id_query_ranks_exact_node_first_despite_authority_gap() {
+        // Regression (11.6): hybrid ranked find for a stored ID ranked a
+        // high-importance neighbour 1027 above the exact node 1026.
+        let exact = make_node(
+            "datastore:dead_letter_queue",
+            "Dead Letter Queue",
+            "Parking lot",
+            &["Messages kept fourteen days"],
+            &[],
+            0.7,
+        );
+        let neighbour = make_node(
+            "process:dlq_replay",
+            "Dead Letter Replay",
+            "Reprocessing parked messages",
+            &["Replay dead letter queue messages"],
+            &[],
+            0.8,
+        );
+        let mut graph = GraphFile::new("test");
+        graph.nodes.push(exact);
+        graph.nodes.push(neighbour);
+        graph.edges.push(make_edge(
+            "process:dlq_replay",
+            "USES",
+            "datastore:dead_letter_queue",
+        ));
+        for mode in [FindMode::Fuzzy, FindMode::Bm25, FindMode::Hybrid] {
+            let results = find_all_matches_with_index(
+                &graph,
+                "datastore:dead_letter_queue",
+                false,
+                false,
+                mode,
+                None,
+                None,
+            );
+            assert_eq!(
+                results.first().map(|r| r.node.id.as_str()),
+                Some("datastore:dead_letter_queue"),
+                "{mode:?}: {:?}",
+                results.iter().map(|r| (r.node.id.clone(), r.score)).collect::<Vec<_>>()
+            );
         }
     }
 
