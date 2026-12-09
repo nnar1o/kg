@@ -1,0 +1,435 @@
+{
+  "samples_per_query": 30,
+  "queries": [
+    "cache",
+    "storage index"
+  ],
+  "modes": [
+    "fuzzy",
+    "bm25",
+    "hybrid"
+  ],
+  "sizes": [
+    1000,
+    10000,
+    20000
+  ],
+  "edges_per_node": 5,
+  "notes_per_node": 0,
+  "limit": 5,
+  "cli": {
+    "1000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 24.857,
+        "p95_ms": 25.421,
+        "min_ms": 23.919,
+        "max_ms": 25.941,
+        "first_run_ms": 807.302,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4691,
+        "peak_child_rss_kb": 10289152
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 30.378,
+        "p95_ms": 30.68,
+        "min_ms": 29.314,
+        "max_ms": 30.799,
+        "first_run_ms": 30.77,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4699,
+        "peak_child_rss_kb": 10338304
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 23.103,
+        "p95_ms": 23.291,
+        "min_ms": 22.198,
+        "max_ms": 23.993,
+        "first_run_ms": 22.886,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4691,
+        "peak_child_rss_kb": 11452416
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 23.043,
+        "p95_ms": 23.337,
+        "min_ms": 22.218,
+        "max_ms": 23.345,
+        "first_run_ms": 23.038,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4699,
+        "peak_child_rss_kb": 11485184
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 38.798,
+        "p95_ms": 40.924,
+        "min_ms": 37.032,
+        "max_ms": 40.99,
+        "first_run_ms": 37.454,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4691,
+        "peak_child_rss_kb": 11780096
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 44.245,
+        "p95_ms": 44.69,
+        "min_ms": 42.852,
+        "max_ms": 44.726,
+        "first_run_ms": 44.207,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4699,
+        "peak_child_rss_kb": 11780096
+      }
+    },
+    "10000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 204.922,
+        "p95_ms": 209.05,
+        "min_ms": 201.299,
+        "max_ms": 210.374,
+        "first_run_ms": 215.977,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4725,
+        "peak_child_rss_kb": 55869440
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 260.835,
+        "p95_ms": 264.133,
+        "min_ms": 255.594,
+        "max_ms": 264.153,
+        "first_run_ms": 261.942,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4733,
+        "peak_child_rss_kb": 56033280
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 190.04,
+        "p95_ms": 214.455,
+        "min_ms": 184.798,
+        "max_ms": 218.776,
+        "first_run_ms": 189.939,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4725,
+        "peak_child_rss_kb": 67796992
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 192.316,
+        "p95_ms": 194.973,
+        "min_ms": 185.612,
+        "max_ms": 210.884,
+        "first_run_ms": 192.831,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4733,
+        "peak_child_rss_kb": 67895296
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 343.359,
+        "p95_ms": 347.101,
+        "min_ms": 338.069,
+        "max_ms": 347.275,
+        "first_run_ms": 345.353,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4725,
+        "peak_child_rss_kb": 69566464
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 401.165,
+        "p95_ms": 404.311,
+        "min_ms": 390.961,
+        "max_ms": 405.109,
+        "first_run_ms": 391.055,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4733,
+        "peak_child_rss_kb": 69844992
+      }
+    },
+    "20000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 406.094,
+        "p95_ms": 432.939,
+        "min_ms": 398.384,
+        "max_ms": 442.996,
+        "first_run_ms": 409.964,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4750,
+        "peak_child_rss_kb": 105889792
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 522.295,
+        "p95_ms": 532.394,
+        "min_ms": 516.922,
+        "max_ms": 534.399,
+        "first_run_ms": 526.397,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4758,
+        "peak_child_rss_kb": 105988096
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 383.791,
+        "p95_ms": 387.984,
+        "min_ms": 374.353,
+        "max_ms": 399.033,
+        "first_run_ms": 382.729,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4750,
+        "peak_child_rss_kb": 128385024
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 381.937,
+        "p95_ms": 395.693,
+        "min_ms": 377.887,
+        "max_ms": 395.811,
+        "first_run_ms": 391.927,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4758,
+        "peak_child_rss_kb": 128532480
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 679.937,
+        "p95_ms": 717.075,
+        "min_ms": 676.677,
+        "max_ms": 722.291,
+        "first_run_ms": 677.216,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4750,
+        "peak_child_rss_kb": 132939776
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 800.254,
+        "p95_ms": 818.327,
+        "min_ms": 792.834,
+        "max_ms": 833.94,
+        "first_run_ms": 794.883,
+        "cold_definition": "first invocation after binary start (process spawn + graph load + query)",
+        "output_bytes": 4758,
+        "peak_child_rss_kb": 133054464
+      }
+    }
+  },
+  "mcp": {
+    "1000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 21.118,
+        "p95_ms": 24.059,
+        "min_ms": 20.224,
+        "max_ms": 30.046,
+        "first_request_ms": 48.125,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4739,
+        "errors": 0
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 30.12,
+        "p95_ms": 33.236,
+        "min_ms": 30.031,
+        "max_ms": 33.242,
+        "first_request_ms": 30.036,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9402,
+        "errors": 0
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 18.083,
+        "p95_ms": 18.115,
+        "min_ms": 18.019,
+        "max_ms": 19.613,
+        "first_request_ms": 18.006,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4738,
+        "errors": 0
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 21.095,
+        "p95_ms": 21.157,
+        "min_ms": 20.769,
+        "max_ms": 21.161,
+        "first_request_ms": 21.053,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9401,
+        "errors": 0
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 33.149,
+        "p95_ms": 36.185,
+        "min_ms": 33.049,
+        "max_ms": 36.207,
+        "first_request_ms": 33.04,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4740,
+        "errors": 0
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 45.173,
+        "p95_ms": 48.223,
+        "min_ms": 44.97,
+        "max_ms": 48.245,
+        "first_request_ms": 45.202,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9403,
+        "errors": 0
+      },
+      "_server_rss_kb": 17920
+    },
+    "10000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 195.729,
+        "p95_ms": 198.718,
+        "min_ms": 194.151,
+        "max_ms": 199.579,
+        "first_request_ms": 201.607,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4773,
+        "errors": 0
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 300.918,
+        "p95_ms": 305.896,
+        "min_ms": 297.407,
+        "max_ms": 312.87,
+        "first_request_ms": 300.75,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9469,
+        "errors": 0
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 180.458,
+        "p95_ms": 190.462,
+        "min_ms": 177.522,
+        "max_ms": 206.945,
+        "first_request_ms": 186.598,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4772,
+        "errors": 0
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 198.7,
+        "p95_ms": 213.694,
+        "min_ms": 195.57,
+        "max_ms": 227.953,
+        "first_request_ms": 227.048,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9468,
+        "errors": 0
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 327.883,
+        "p95_ms": 330.863,
+        "min_ms": 326.136,
+        "max_ms": 333.975,
+        "first_request_ms": 327.865,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4774,
+        "errors": 0
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 456.29,
+        "p95_ms": 460.303,
+        "min_ms": 452.813,
+        "max_ms": 469.277,
+        "first_request_ms": 451.248,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9470,
+        "errors": 0
+      },
+      "_server_rss_kb": 592768
+    },
+    "20000": {
+      "fuzzy:cache": {
+        "n": 29,
+        "median_ms": 393.383,
+        "p95_ms": 398.526,
+        "min_ms": 390.923,
+        "max_ms": 400.16,
+        "first_request_ms": 396.822,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4798,
+        "errors": 0
+      },
+      "fuzzy:storage index": {
+        "n": 29,
+        "median_ms": 606.293,
+        "p95_ms": 609.489,
+        "min_ms": 602.753,
+        "max_ms": 609.873,
+        "first_request_ms": 607.462,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9519,
+        "errors": 0
+      },
+      "bm25:cache": {
+        "n": 29,
+        "median_ms": 368.223,
+        "p95_ms": 392.918,
+        "min_ms": 364.308,
+        "max_ms": 411.114,
+        "first_request_ms": 382.157,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4797,
+        "errors": 0
+      },
+      "bm25:storage index": {
+        "n": 29,
+        "median_ms": 415.382,
+        "p95_ms": 422.652,
+        "min_ms": 412.079,
+        "max_ms": 424.237,
+        "first_request_ms": 421.399,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9518,
+        "errors": 0
+      },
+      "hybrid:cache": {
+        "n": 29,
+        "median_ms": 681.747,
+        "p95_ms": 688.837,
+        "min_ms": 668.019,
+        "max_ms": 692.304,
+        "first_request_ms": 674.769,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 4799,
+        "errors": 0
+      },
+      "hybrid:storage index": {
+        "n": 29,
+        "median_ms": 947.625,
+        "p95_ms": 967.077,
+        "min_ms": 930.833,
+        "max_ms": 1010.815,
+        "first_request_ms": 952.428,
+        "cold_definition": "first tools/call after spawn (includes any graph load/index build)",
+        "output_bytes": 9520,
+        "errors": 0
+      },
+      "_server_rss_kb": 378480
+    }
+  }
+}

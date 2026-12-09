@@ -12,7 +12,7 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 
 use crate::annotate;
 use crate::facts;
-use crate::graph::{Edge, GraphFile, Node, Note};
+use crate::graph::{Edge, GraphFile, Node};
 use crate::index::Bm25Index;
 use crate::text_norm;
 
@@ -127,67 +127,142 @@ struct RawCandidate<'a> {
     lexical_boost: i64,
 }
 
-struct FindQueryContext<'a> {
-    notes_by_node: HashMap<&'a str, Vec<&'a Note>>,
-    neighbors_by_node: HashMap<&'a str, Vec<&'a Node>>,
+/// Snapshot-scoped lookup structure for find evaluation and rendering.
+///
+/// Built once per loaded graph snapshot and shared by every query of a
+/// multi-query request (and by one search session). Stores owned graph
+/// indices only — no borrows of the graph — so a session can own the graph
+/// and its context side by side without a self-referential struct. All
+/// lists preserve graph order; neighbor lists are sorted by node id and
+/// deduplicated by id, exactly like the previous per-query context.
+#[derive(Debug)]
+pub struct FindContext {
+    /// Node id -> first node index with that id (matches `GraphFile::node_by_id`).
+    node_index: HashMap<String, usize>,
+    /// Node index -> note indices into `graph.notes`, in graph order.
+    notes_by_node: Vec<Vec<usize>>,
+    /// Node index -> neighbor node indices, sorted by id, deduped by id.
+    neighbors_by_node: Vec<Vec<usize>>,
+    /// Node index -> incident edge indices (both directions), graph order.
+    /// A self-loop edge appears once.
+    incident_edges: Vec<Vec<usize>>,
+    /// Node index -> outgoing edge indices, graph order.
+    outgoing_edges: Vec<Vec<usize>>,
+    /// Node index -> incoming edge indices, graph order.
+    incoming_edges: Vec<Vec<usize>>,
+    /// Per-node fact-volume normalizer, precomputed at build.
+    fact_volume: Vec<f64>,
 }
 
-impl<'a> FindQueryContext<'a> {
-    fn build(graph: &'a GraphFile) -> Self {
-        let node_by_id: HashMap<&'a str, &'a Node> = graph
-            .nodes
-            .iter()
-            .map(|node| (node.id.as_str(), node))
-            .collect();
+impl FindContext {
+    /// Build the lookup structure for one graph snapshot.
+    pub fn build(graph: &GraphFile) -> Self {
+        #[cfg(test)]
+        context_counter::record();
 
-        let mut notes_by_node: HashMap<&'a str, Vec<&'a Note>> = HashMap::new();
-        for note in &graph.notes {
-            notes_by_node
-                .entry(note.node_id.as_str())
-                .or_default()
-                .push(note);
+        let node_count = graph.nodes.len();
+        let mut node_index: HashMap<String, usize> = HashMap::with_capacity(node_count);
+        for (idx, node) in graph.nodes.iter().enumerate() {
+            // First occurrence wins so lookups match `node_by_id`.
+            node_index.entry(node.id.clone()).or_insert(idx);
         }
 
-        let mut neighbors_by_node: HashMap<&'a str, Vec<&'a Node>> = HashMap::new();
-        for edge in &graph.edges {
-            if let (Some(source), Some(target)) = (
-                node_by_id.get(edge.source_id.as_str()),
-                node_by_id.get(edge.target_id.as_str()),
-            ) {
-                neighbors_by_node
-                    .entry(source.id.as_str())
-                    .or_default()
-                    .push(*target);
-                neighbors_by_node
-                    .entry(target.id.as_str())
-                    .or_default()
-                    .push(*source);
+        let mut notes_by_node = vec![Vec::new(); node_count];
+        for (idx, note) in graph.notes.iter().enumerate() {
+            if let Some(&node_idx) = node_index.get(&note.node_id) {
+                notes_by_node[node_idx].push(idx);
             }
         }
 
-        for neighbors in neighbors_by_node.values_mut() {
-            neighbors.sort_by(|left, right| left.id.cmp(&right.id));
-            neighbors.dedup_by(|left, right| left.id == right.id);
+        let mut neighbors_by_node = vec![Vec::new(); node_count];
+        let mut incident_edges = vec![Vec::new(); node_count];
+        let mut outgoing_edges = vec![Vec::new(); node_count];
+        let mut incoming_edges = vec![Vec::new(); node_count];
+        for (idx, edge) in graph.edges.iter().enumerate() {
+            let source_idx = node_index.get(&edge.source_id).copied();
+            let target_idx = node_index.get(&edge.target_id).copied();
+            if let Some(source_idx) = source_idx {
+                outgoing_edges[source_idx].push(idx);
+                incident_edges[source_idx].push(idx);
+            }
+            if let Some(target_idx) = target_idx {
+                incoming_edges[target_idx].push(idx);
+                if Some(target_idx) != source_idx {
+                    incident_edges[target_idx].push(idx);
+                }
+            }
+            if let (Some(source_idx), Some(target_idx)) = (source_idx, target_idx) {
+                neighbors_by_node[source_idx].push(target_idx);
+                neighbors_by_node[target_idx].push(source_idx);
+            }
         }
+
+        for neighbors in &mut neighbors_by_node {
+            neighbors.sort_by(|&left, &right| graph.nodes[left].id.cmp(&graph.nodes[right].id));
+            neighbors.dedup_by(|left, right| graph.nodes[*left].id == graph.nodes[*right].id);
+        }
+
+        let fact_volume = graph.nodes.iter().map(fact_volume_normalizer).collect();
 
         Self {
+            node_index,
             notes_by_node,
             neighbors_by_node,
+            incident_edges,
+            outgoing_edges,
+            incoming_edges,
+            fact_volume,
         }
     }
 
-    fn notes_for(&self, node_id: &str) -> &[&'a Note] {
+    /// First node index with this id, if the snapshot contains it.
+    pub fn node_index(&self, node_id: &str) -> Option<usize> {
+        self.node_index.get(node_id).copied()
+    }
+
+    /// Note indices attached to a node, in graph order.
+    pub fn note_indices(&self, node_idx: usize) -> &[usize] {
         self.notes_by_node
-            .get(node_id)
+            .get(node_idx)
             .map(Vec::as_slice)
             .unwrap_or(&[])
     }
 
-    fn neighbors_for(&self, node_id: &str) -> &[&'a Node] {
+    /// Neighbor node indices: sorted by neighbor id, deduplicated by id.
+    pub fn neighbor_indices(&self, node_idx: usize) -> &[usize] {
         self.neighbors_by_node
-            .get(node_id)
+            .get(node_idx)
             .map(Vec::as_slice)
             .unwrap_or(&[])
+    }
+
+    /// Incident edge indices (outgoing and incoming), in graph order.
+    pub fn incident_edge_indices(&self, node_idx: usize) -> &[usize] {
+        self.incident_edges
+            .get(node_idx)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Outgoing edge indices for a node, in graph order.
+    pub fn outgoing_edge_indices(&self, node_idx: usize) -> &[usize] {
+        self.outgoing_edges
+            .get(node_idx)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Incoming edge indices for a node, in graph order.
+    pub fn incoming_edge_indices(&self, node_idx: usize) -> &[usize] {
+        self.incoming_edges
+            .get(node_idx)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Precomputed fact-volume normalizer for a node.
+    pub fn fact_volume(&self, node_idx: usize) -> f64 {
+        self.fact_volume.get(node_idx).copied().unwrap_or(1.0)
     }
 }
 
@@ -223,6 +298,9 @@ pub struct FindEvaluation {
 }
 
 /// Evaluate one find query exactly once.
+///
+/// Builds a fresh snapshot context; multi-query callers should prefer
+/// [`evaluate_find_with_context`] with one shared context.
 pub fn evaluate_find(
     graph: &GraphFile,
     query: &str,
@@ -233,8 +311,35 @@ pub fn evaluate_find(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> FindEvaluation {
+    let context = FindContext::build(graph);
+    evaluate_find_with_context(
+        graph,
+        &context,
+        query,
+        limit,
+        include_features,
+        include_metadata,
+        mode,
+        index,
+        tune,
+    )
+}
+
+/// Evaluate one find query against a shared snapshot context.
+pub(crate) fn evaluate_find_with_context(
+    graph: &GraphFile,
+    context: &FindContext,
+    query: &str,
+    limit: usize,
+    include_features: bool,
+    include_metadata: bool,
+    mode: FindMode,
+    index: Option<&Bm25Index>,
+    tune: Option<&FindTune>,
+) -> FindEvaluation {
     let matches = find_all_matches_with_index(
         graph,
+        context,
         query,
         include_features,
         include_metadata,
@@ -270,6 +375,24 @@ pub(crate) mod evaluation_counter {
     }
 
     /// Number of queries evaluated on this thread since the last reset.
+    pub(crate) fn take() -> usize {
+        COUNT.with(|count| count.replace(0))
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod context_counter {
+    use std::cell::Cell;
+
+    thread_local! {
+        static COUNT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn record() {
+        COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    /// Number of find contexts built on this thread since the last reset.
     pub(crate) fn take() -> usize {
         COUNT.with(|count| count.replace(0))
     }
@@ -334,11 +457,13 @@ pub fn render_find_with_index_tuned(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> String {
+    let context = FindContext::build(graph);
     let evaluations: Vec<FindEvaluation> = queries
         .iter()
         .map(|query| {
-            evaluate_find(
+            evaluate_find_with_context(
                 graph,
+                &context,
                 query,
                 limit,
                 include_features,
@@ -349,7 +474,7 @@ pub fn render_find_with_index_tuned(
             )
         })
         .collect();
-    render_find_evaluations(graph, &evaluations, full, debug_score)
+    render_find_evaluations_ctx(graph, &evaluations, full, debug_score, &context)
 }
 
 /// Render evaluated queries as text; exact and full output share one evaluation.
@@ -358,6 +483,18 @@ pub fn render_find_evaluations(
     evaluations: &[FindEvaluation],
     full: bool,
     debug_score: bool,
+) -> String {
+    let ctx = FindContext::build(graph);
+    render_find_evaluations_ctx(graph, evaluations, full, debug_score, &ctx)
+}
+
+/// Render evaluated queries using a pre-built snapshot context (no graph rescans).
+pub fn render_find_evaluations_ctx(
+    graph: &GraphFile,
+    evaluations: &[FindEvaluation],
+    full: bool,
+    debug_score: bool,
+    ctx: &FindContext,
 ) -> String {
     let mut sections = Vec::new();
     for evaluation in evaluations {
@@ -368,12 +505,13 @@ pub fn render_find_evaluations(
             evaluation.total,
         )];
         for scored in &evaluation.rows {
-            lines.push(render_scored_node_block(
+            lines.push(render_scored_node_block_ctx(
                 graph,
                 scored,
                 full,
                 debug_score,
                 Some(evaluation.query.as_str()),
+                ctx,
             ));
         }
         push_limit_omission_line(&mut lines, shown, evaluation.total);
@@ -463,8 +601,10 @@ pub fn find_nodes_and_total_with_index(
     mode: FindMode,
     index: Option<&Bm25Index>,
 ) -> (usize, Vec<Node>) {
+    let context = FindContext::build(graph);
     let matches = find_all_matches_with_index(
         graph,
+        &context,
         query,
         include_features,
         include_metadata,
@@ -512,8 +652,10 @@ pub fn find_scored_nodes_and_total_with_index_tuned(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> (usize, Vec<ScoredNodeResult>) {
+    let context = FindContext::build(graph);
     let matches = find_all_matches_with_index(
         graph,
+        &context,
         query,
         include_features,
         include_metadata,
@@ -570,10 +712,12 @@ pub fn count_find_results_with_index(
     mode: FindMode,
     index: Option<&Bm25Index>,
 ) -> usize {
+    let context = FindContext::build(graph);
     let mut total = 0;
     for query in queries {
         total += find_all_matches_with_index(
             graph,
+            &context,
             query,
             include_features,
             include_metadata,
@@ -587,11 +731,16 @@ pub fn count_find_results_with_index(
 }
 
 pub fn render_node(graph: &GraphFile, node: &Node, full: bool) -> String {
-    format!("{}\n", render_node_block(graph, node, full))
+    let ctx = FindContext::build(graph);
+    format!(
+        "{}\n",
+        render_node_block_with_query_ctx(graph, node, full, None, &ctx)
+    )
 }
 
 pub fn render_node_adaptive(graph: &GraphFile, node: &Node, target_chars: Option<usize>) -> String {
     let target = clamp_target_chars(target_chars);
+    let ctx = FindContext::build(graph);
     let mut candidates = Vec::new();
     for (depth, detail, edge_cap) in [
         (0usize, DetailLevel::Rich, 8usize),
@@ -600,7 +749,7 @@ pub fn render_node_adaptive(graph: &GraphFile, node: &Node, target_chars: Option
         (2usize, DetailLevel::Compact, 6usize),
         (2usize, DetailLevel::Minimal, 2usize),
     ] {
-        let rendered = render_single_node_candidate(graph, node, depth, detail, edge_cap);
+        let rendered = render_single_node_candidate_ctx(graph, node, depth, detail, edge_cap, &ctx);
         candidates.push(Candidate {
             rendered,
             depth,
@@ -648,11 +797,13 @@ pub fn render_find_adaptive_with_index_tuned(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> String {
+    let context = FindContext::build(graph);
     let evaluations: Vec<FindEvaluation> = queries
         .iter()
         .map(|query| {
-            evaluate_find(
+            evaluate_find_with_context(
                 graph,
+                &context,
                 query,
                 limit,
                 include_features,
@@ -663,7 +814,7 @@ pub fn render_find_adaptive_with_index_tuned(
             )
         })
         .collect();
-    render_find_adaptive_evaluations(graph, &evaluations, target_chars, debug_score)
+    render_find_adaptive_evaluations_ctx(graph, &evaluations, target_chars, debug_score, &context)
 }
 
 /// Render evaluated queries with adaptive detail, reusing one evaluation per query.
@@ -673,26 +824,40 @@ pub fn render_find_adaptive_evaluations(
     target_chars: Option<usize>,
     debug_score: bool,
 ) -> String {
+    let ctx = FindContext::build(graph);
+    render_find_adaptive_evaluations_ctx(graph, evaluations, target_chars, debug_score, &ctx)
+}
+
+/// Render evaluated queries with adaptive detail using a pre-built context.
+pub fn render_find_adaptive_evaluations_ctx(
+    graph: &GraphFile,
+    evaluations: &[FindEvaluation],
+    target_chars: Option<usize>,
+    debug_score: bool,
+    ctx: &FindContext,
+) -> String {
     let target = clamp_target_chars(target_chars);
     let mut sections = Vec::new();
     for evaluation in evaluations {
         let section = if evaluation.rows.len() == 1 {
-            render_single_result_section(
+            render_single_result_section_ctx(
                 graph,
                 &evaluation.query,
                 &evaluation.rows[0],
                 evaluation.total,
                 target,
                 debug_score,
+                ctx,
             )
         } else {
-            render_multi_result_section(
+            render_multi_result_section_ctx(
                 graph,
                 &evaluation.query,
                 &evaluation.rows,
                 evaluation.total,
                 target,
                 debug_score,
+                ctx,
             )
         };
         sections.push(section);
@@ -787,6 +952,7 @@ fn clamp_target_chars(target_chars: Option<usize>) -> usize {
         .clamp(MIN_TARGET_CHARS, MAX_TARGET_CHARS)
 }
 
+#[allow(dead_code)]
 fn render_single_result_section(
     graph: &GraphFile,
     query: &str,
@@ -794,6 +960,27 @@ fn render_single_result_section(
     total_available: usize,
     target: usize,
     debug_score: bool,
+) -> String {
+    let ctx = FindContext::build(graph);
+    render_single_result_section_ctx(
+        graph,
+        query,
+        node,
+        total_available,
+        target,
+        debug_score,
+        &ctx,
+    )
+}
+
+fn render_single_result_section_ctx(
+    graph: &GraphFile,
+    query: &str,
+    node: &ScoredNodeResult,
+    total_available: usize,
+    target: usize,
+    debug_score: bool,
+    ctx: &FindContext,
 ) -> String {
     let header = render_result_header(query, 1, total_available);
     let mut candidates = Vec::new();
@@ -805,7 +992,7 @@ fn render_single_result_section(
         (2usize, DetailLevel::Minimal, 2usize),
     ] {
         candidates.push(Candidate {
-            rendered: render_single_result_candidate(
+            rendered: render_single_result_candidate_ctx(
                 graph,
                 query,
                 &header,
@@ -816,6 +1003,7 @@ fn render_single_result_section(
                 edge_cap,
                 false,
                 debug_score,
+                ctx,
             ),
             depth,
             detail,
@@ -827,6 +1015,7 @@ fn render_single_result_section(
         .to_owned()
 }
 
+#[allow(dead_code)]
 fn render_multi_result_section(
     graph: &GraphFile,
     query: &str,
@@ -834,6 +1023,27 @@ fn render_multi_result_section(
     total_available: usize,
     target: usize,
     debug_score: bool,
+) -> String {
+    let ctx = FindContext::build(graph);
+    render_multi_result_section_ctx(
+        graph,
+        query,
+        nodes,
+        total_available,
+        target,
+        debug_score,
+        &ctx,
+    )
+}
+
+fn render_multi_result_section_ctx(
+    graph: &GraphFile,
+    query: &str,
+    nodes: &[ScoredNodeResult],
+    total_available: usize,
+    target: usize,
+    debug_score: bool,
+    ctx: &FindContext,
 ) -> String {
     let visible_total = nodes.len();
     let mut candidates = Vec::new();
@@ -853,7 +1063,7 @@ fn render_multi_result_section(
         let shown = result_cap.min(nodes.len());
         let mut lines = vec![render_result_header(query, shown, total_available)];
         for node in nodes.iter().take(shown) {
-            lines.extend(render_scored_node_candidate_lines(
+            lines.extend(render_scored_node_candidate_lines_ctx(
                 graph,
                 query,
                 node,
@@ -861,9 +1071,12 @@ fn render_multi_result_section(
                 detail,
                 edge_cap,
                 debug_score,
+                ctx,
             ));
             if depth > 0 {
-                lines.extend(render_neighbor_layers(graph, &node.node, depth, detail));
+                lines.extend(render_neighbor_layers_ctx(
+                    graph, &node.node, depth, detail, ctx,
+                ));
             }
         }
         if visible_total > shown {
@@ -937,6 +1150,7 @@ fn push_limit_omission_line(lines: &mut Vec<String>, shown: usize, total: usize)
     }
 }
 
+#[allow(dead_code)]
 fn render_single_node_candidate(
     graph: &GraphFile,
     node: &Node,
@@ -944,10 +1158,24 @@ fn render_single_node_candidate(
     detail: DetailLevel,
     edge_cap: usize,
 ) -> String {
-    let lines = render_single_node_candidate_lines(graph, node, depth, detail, edge_cap, None);
+    let ctx = FindContext::build(graph);
+    render_single_node_candidate_ctx(graph, node, depth, detail, edge_cap, &ctx)
+}
+
+fn render_single_node_candidate_ctx(
+    graph: &GraphFile,
+    node: &Node,
+    depth: usize,
+    detail: DetailLevel,
+    edge_cap: usize,
+    ctx: &FindContext,
+) -> String {
+    let lines =
+        render_single_node_candidate_lines_ctx(graph, node, depth, detail, edge_cap, None, ctx);
     format!("{}\n", lines.join("\n"))
 }
 
+#[allow(dead_code)]
 fn render_single_result_candidate(
     graph: &GraphFile,
     query: &str,
@@ -960,17 +1188,47 @@ fn render_single_result_candidate(
     full: bool,
     debug_score: bool,
 ) -> String {
+    let ctx = FindContext::build(graph);
+    render_single_result_candidate_ctx(
+        graph,
+        query,
+        header,
+        node,
+        total_available,
+        depth,
+        detail,
+        edge_cap,
+        full,
+        debug_score,
+        &ctx,
+    )
+}
+
+fn render_single_result_candidate_ctx(
+    graph: &GraphFile,
+    query: &str,
+    header: &str,
+    node: &ScoredNodeResult,
+    total_available: usize,
+    depth: usize,
+    detail: DetailLevel,
+    edge_cap: usize,
+    full: bool,
+    debug_score: bool,
+    ctx: &FindContext,
+) -> String {
     let mut lines = vec![header.to_owned()];
     if full {
-        lines.push(render_scored_node_block(
+        lines.push(render_scored_node_block_ctx(
             graph,
             node,
             true,
             debug_score,
             Some(query),
+            ctx,
         ));
     } else {
-        lines.extend(render_scored_node_candidate_lines(
+        lines.extend(render_scored_node_candidate_lines_ctx(
             graph,
             query,
             node,
@@ -978,12 +1236,14 @@ fn render_single_result_candidate(
             detail,
             edge_cap,
             debug_score,
+            ctx,
         ));
     }
     push_limit_omission_line(&mut lines, 1, total_available);
     format!("{}\n", lines.join("\n"))
 }
 
+#[allow(dead_code)]
 fn render_single_node_candidate_lines(
     graph: &GraphFile,
     node: &Node,
@@ -992,13 +1252,27 @@ fn render_single_node_candidate_lines(
     edge_cap: usize,
     query: Option<&str>,
 ) -> Vec<String> {
-    let mut lines = render_node_lines_with_edges(graph, node, detail, edge_cap, query);
+    let ctx = FindContext::build(graph);
+    render_single_node_candidate_lines_ctx(graph, node, depth, detail, edge_cap, query, &ctx)
+}
+
+fn render_single_node_candidate_lines_ctx(
+    graph: &GraphFile,
+    node: &Node,
+    depth: usize,
+    detail: DetailLevel,
+    edge_cap: usize,
+    query: Option<&str>,
+    ctx: &FindContext,
+) -> Vec<String> {
+    let mut lines = render_node_lines_with_edges_ctx(graph, node, detail, edge_cap, query, ctx);
     if depth > 0 {
-        lines.extend(render_neighbor_layers(graph, node, depth, detail));
+        lines.extend(render_neighbor_layers_ctx(graph, node, depth, detail, ctx));
     }
     lines
 }
 
+#[allow(dead_code)]
 fn render_scored_node_candidate_lines(
     graph: &GraphFile,
     query: &str,
@@ -1008,21 +1282,70 @@ fn render_scored_node_candidate_lines(
     edge_cap: usize,
     debug_score: bool,
 ) -> Vec<String> {
+    let ctx = FindContext::build(graph);
+    render_scored_node_candidate_lines_ctx(
+        graph,
+        query,
+        node,
+        depth,
+        detail,
+        edge_cap,
+        debug_score,
+        &ctx,
+    )
+}
+
+fn render_scored_node_candidate_lines_ctx(
+    graph: &GraphFile,
+    query: &str,
+    node: &ScoredNodeResult,
+    depth: usize,
+    detail: DetailLevel,
+    edge_cap: usize,
+    debug_score: bool,
+    ctx: &FindContext,
+) -> Vec<String> {
     let mut lines = vec![format!("score: {}", node.score)];
     if debug_score {
         lines.push(render_score_debug_line(node));
     }
-    lines.extend(render_single_node_candidate_lines(
+    lines.extend(render_single_node_candidate_lines_ctx(
         graph,
         &node.node,
         depth,
         detail,
         edge_cap,
         Some(query),
+        ctx,
     ));
     lines
 }
 
+fn render_scored_node_block_ctx(
+    graph: &GraphFile,
+    node: &ScoredNodeResult,
+    full: bool,
+    debug_score: bool,
+    query: Option<&str>,
+    ctx: &FindContext,
+) -> String {
+    if debug_score {
+        format!(
+            "score: {}\n{}\n{}",
+            node.score,
+            render_score_debug_line(node),
+            render_node_block_with_query_ctx(graph, &node.node, full, query, ctx)
+        )
+    } else {
+        format!(
+            "score: {}\n{}",
+            node.score,
+            render_node_block_with_query_ctx(graph, &node.node, full, query, ctx)
+        )
+    }
+}
+
+#[allow(dead_code)]
 fn render_scored_node_block(
     graph: &GraphFile,
     node: &ScoredNodeResult,
@@ -1030,20 +1353,8 @@ fn render_scored_node_block(
     debug_score: bool,
     query: Option<&str>,
 ) -> String {
-    if debug_score {
-        format!(
-            "score: {}\n{}\n{}",
-            node.score,
-            render_score_debug_line(node),
-            render_node_block_with_query(graph, &node.node, full, query)
-        )
-    } else {
-        format!(
-            "score: {}\n{}",
-            node.score,
-            render_node_block_with_query(graph, &node.node, full, query)
-        )
-    }
+    let ctx = FindContext::build(graph);
+    render_scored_node_block_ctx(graph, node, full, debug_score, query, &ctx)
 }
 
 fn render_score_debug_line(node: &ScoredNodeResult) -> String {
@@ -1059,11 +1370,24 @@ fn render_score_debug_line(node: &ScoredNodeResult) -> String {
     )
 }
 
+#[allow(dead_code)]
 fn render_neighbor_layers(
     graph: &GraphFile,
     root: &Node,
     max_depth: usize,
     detail: DetailLevel,
+) -> Vec<String> {
+    // Legacy wrapper: build a one-shot context (hot paths use _ctx with a shared one).
+    let ctx = FindContext::build(graph);
+    render_neighbor_layers_ctx(graph, root, max_depth, detail, &ctx)
+}
+
+fn render_neighbor_layers_ctx(
+    graph: &GraphFile,
+    root: &Node,
+    max_depth: usize,
+    detail: DetailLevel,
+    ctx: &FindContext,
 ) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen: HashSet<String> = HashSet::from([root.id.clone()]);
@@ -1074,7 +1398,7 @@ fn render_neighbor_layers(
         if depth >= max_depth {
             continue;
         }
-        for incident in incident_edges(graph, &node_id) {
+        for incident in incident_edges_ctx(graph, &node_id, ctx) {
             if seen.insert(incident.related.id.clone()) {
                 let next_depth = depth + 1;
                 if next_depth <= max_depth {
@@ -1113,6 +1437,7 @@ fn render_neighbor_layers(
     out
 }
 
+#[allow(dead_code)]
 fn render_node_lines_with_edges(
     graph: &GraphFile,
     node: &Node,
@@ -1120,8 +1445,22 @@ fn render_node_lines_with_edges(
     edge_cap: usize,
     query: Option<&str>,
 ) -> Vec<String> {
+    let ctx = FindContext::build(graph);
+    render_node_lines_with_edges_ctx(graph, node, detail, edge_cap, query, &ctx)
+}
+
+fn render_node_lines_with_edges_ctx(
+    graph: &GraphFile,
+    node: &Node,
+    detail: DetailLevel,
+    edge_cap: usize,
+    query: Option<&str>,
+    ctx: &FindContext,
+) -> Vec<String> {
     let mut lines = render_node_identity_lines(node, detail);
-    lines.extend(render_node_link_lines(graph, node, edge_cap, query));
+    lines.extend(render_node_link_lines_ctx(
+        graph, node, edge_cap, query, ctx,
+    ));
     lines
 }
 
@@ -1230,13 +1569,14 @@ fn unescape_generated_name(value: &str) -> String {
     out
 }
 
-fn render_node_link_lines(
+fn render_node_link_lines_ctx(
     graph: &GraphFile,
     node: &Node,
     edge_cap: usize,
     query: Option<&str>,
+    ctx: &FindContext,
 ) -> Vec<String> {
-    let mut incident = incident_edges(graph, &node.id);
+    let mut incident = incident_edges_ctx(graph, &node.id, ctx);
     if let Some(query) = query {
         let query_terms = text_norm::expand_query_terms(query);
         if !query_terms.is_empty() {
@@ -1266,19 +1606,33 @@ fn render_node_link_lines(
     }
 
     let shown = incident.len().min(edge_cap);
+    let total_incident = incident.len();
     for edge in incident.into_iter().take(shown) {
         let prefix = if edge.incoming { "<-" } else { "->" };
         lines.extend(render_edge_lines(prefix, edge.edge, edge.related, false));
     }
-    if edge_cap > 0 && incident_count(graph, &node.id) > shown {
-        lines.push(format!(
-            "... {} more links omitted",
-            incident_count(graph, &node.id) - shown
-        ));
+    if edge_cap > 0 && total_incident > shown {
+        lines.push(format!("... {} more links omitted", total_incident - shown));
     }
     lines
 }
 
+#[allow(dead_code)]
+fn render_node_link_lines(
+    graph: &GraphFile,
+    node: &Node,
+    edge_cap: usize,
+    query: Option<&str>,
+) -> Vec<String> {
+    // Build a temporary context only when needed - normally callers provide one
+    let ctx = FindContext::build(graph);
+    render_node_link_lines_ctx(graph, node, edge_cap, query, &ctx)
+}
+
+/// Legacy incident-count via full graph scan. Fast path uses
+/// `ctx.incident_edge_indices(...).len()` in render; this remains for tests
+/// and as a documented fallback reference.
+#[allow(dead_code)]
 fn incident_count(graph: &GraphFile, node_id: &str) -> usize {
     graph
         .edges
@@ -1389,15 +1743,17 @@ fn join_relation_counts(counts: &std::collections::BTreeMap<String, usize>) -> S
         .join(", ")
 }
 
+#[allow(dead_code)]
 fn render_node_block(graph: &GraphFile, node: &Node, full: bool) -> String {
     render_node_block_with_query(graph, node, full, None)
 }
 
-fn render_node_block_with_query(
+fn render_node_block_with_query_ctx(
     graph: &GraphFile,
     node: &Node,
     full: bool,
     query: Option<&str>,
+    ctx: &FindContext,
 ) -> String {
     let mut lines = Vec::new();
     let display_name = node_display_name(node);
@@ -1479,30 +1835,52 @@ fn render_node_block_with_query(
         ));
     }
 
-    let attached_notes: Vec<_> = graph
-        .notes
-        .iter()
-        .filter(|note| note.node_id == node.id)
-        .collect();
-    if full && !attached_notes.is_empty() {
-        lines.push(format!("notes: {}", attached_notes.len()));
-        for note in attached_notes {
-            lines.extend(render_attached_note_lines(note));
+    // Notes: O(1) via context note_indices (falls back to scan when node absent).
+    if full {
+        let attached_notes: Vec<&crate::graph::Note> =
+            if let Some(node_idx) = ctx.node_index(&node.id) {
+                ctx.note_indices(node_idx)
+                    .iter()
+                    .map(|&note_idx| &graph.notes[note_idx])
+                    .collect()
+            } else {
+                graph
+                    .notes
+                    .iter()
+                    .filter(|note| note.node_id == node.id)
+                    .collect()
+            };
+        if !attached_notes.is_empty() {
+            lines.push(format!("notes: {}", attached_notes.len()));
+            for note in attached_notes {
+                lines.extend(render_attached_note_lines(note));
+            }
         }
     }
 
-    for edge in outgoing_edges(graph, &node.id, full, query) {
+    for edge in outgoing_edges_ctx(graph, &node.id, full, query, ctx) {
         if let Some(target) = graph.node_by_id(&edge.target_id) {
             lines.extend(render_edge_lines("->", edge, target, full));
         }
     }
-    for edge in incoming_edges(graph, &node.id, full, query) {
+    for edge in incoming_edges_ctx(graph, &node.id, full, query, ctx) {
         if let Some(source) = graph.node_by_id(&edge.source_id) {
             lines.extend(render_edge_lines("<-", edge, source, full));
         }
     }
 
     lines.join("\n")
+}
+
+#[allow(dead_code)]
+fn render_node_block_with_query(
+    graph: &GraphFile,
+    node: &Node,
+    full: bool,
+    query: Option<&str>,
+) -> String {
+    let ctx = FindContext::build(graph);
+    render_node_block_with_query_ctx(graph, node, full, query, &ctx)
 }
 
 fn outgoing_edges<'a>(
@@ -1754,8 +2132,10 @@ fn find_matches_with_index<'a>(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> Vec<ScoredNode<'a>> {
+    let context = FindContext::build(graph);
     let mut matches = find_all_matches_with_index(
         graph,
+        &context,
         query,
         include_features,
         include_metadata,
@@ -1769,6 +2149,7 @@ fn find_matches_with_index<'a>(
 
 fn find_all_matches_with_index<'a>(
     graph: &'a GraphFile,
+    context: &FindContext,
     query: &str,
     include_features: bool,
     include_metadata: bool,
@@ -1776,7 +2157,6 @@ fn find_all_matches_with_index<'a>(
     index: Option<&Bm25Index>,
     tune: Option<&FindTune>,
 ) -> Vec<ScoredNode<'a>> {
-    let context = FindQueryContext::build(graph);
     let rewritten_query = rewrite_query(query);
     let fuzzy_query = if rewritten_query.is_empty() {
         query.to_owned()
@@ -1790,14 +2170,21 @@ fn find_all_matches_with_index<'a>(
             let candidates = graph
                 .nodes
                 .iter()
-                .filter(|node| node_is_searchable(node, include_features, include_metadata))
-                .filter_map(|node| {
-                    score_node(&context, node, &fuzzy_query, &pattern, &mut matcher).map(|score| {
-                        RawCandidate {
-                            node,
-                            raw_relevance: score as f64,
-                            lexical_boost: 0,
-                        }
+                .enumerate()
+                .filter(|(_, node)| node_is_searchable(node, include_features, include_metadata))
+                .filter_map(|(node_idx, node)| {
+                    score_node(
+                        context,
+                        graph,
+                        node_idx,
+                        &fuzzy_query,
+                        &pattern,
+                        &mut matcher,
+                    )
+                    .map(|score| RawCandidate {
+                        node,
+                        raw_relevance: score as f64,
+                        lexical_boost: 0,
                     })
                 })
                 .collect();
@@ -1805,7 +2192,7 @@ fn find_all_matches_with_index<'a>(
         }
         FindMode::Bm25 => compose_scores(score_bm25_raw(
             graph,
-            &context,
+            context,
             &fuzzy_query,
             include_features,
             include_metadata,
@@ -1813,7 +2200,7 @@ fn find_all_matches_with_index<'a>(
         )),
         FindMode::Hybrid => compose_scores(score_hybrid_raw(
             graph,
-            &context,
+            context,
             &fuzzy_query,
             include_features,
             include_metadata,
@@ -1893,7 +2280,7 @@ fn importance_boost(node: &Node) -> i64 {
 
 fn score_bm25_raw<'a>(
     graph: &'a GraphFile,
-    context: &FindQueryContext<'a>,
+    context: &FindContext,
     query: &str,
     include_features: bool,
     include_metadata: bool,
@@ -1928,7 +2315,11 @@ fn score_bm25_raw<'a>(
         .collect();
     let seeds: Vec<&str> = candidate_ids.iter().copied().collect();
     for seed in seeds {
-        for neighbor in context.neighbors_for(seed) {
+        let Some(seed_idx) = context.node_index(seed) else {
+            continue;
+        };
+        for &neighbor_idx in context.neighbor_indices(seed_idx) {
+            let neighbor = &graph.nodes[neighbor_idx];
             if crate::index::node_is_searchable(
                 &neighbor.r#type,
                 include_features,
@@ -1940,13 +2331,19 @@ fn score_bm25_raw<'a>(
     }
 
     let mut scored = Vec::with_capacity(candidate_ids.len());
+    // Neighbor scores repeat across candidates sharing a neighbor (hubs);
+    // cache each neighbor's score once per evaluation.
+    let mut neighbor_cache: HashMap<usize, f64> = HashMap::new();
     for node_id in candidate_ids {
-        let Some(node) = graph.node_by_id(node_id) else {
+        let Some(node_idx) = context.node_index(node_id) else {
             continue;
         };
+        let node = &graph.nodes[node_idx];
         let self_score = index.self_score(node_id, &stats);
-        let neighbor_score = best_neighbor_bm25_score(context, node, index, &stats);
-        let base_score = combine_bm25_components(node, self_score, neighbor_score);
+        let neighbor_score =
+            best_neighbor_bm25_score(context, graph, node_idx, index, &stats, &mut neighbor_cache);
+        let base_score =
+            combine_bm25_components(context.fact_volume(node_idx), self_score, neighbor_score);
         if base_score <= 0.0 {
             continue;
         }
@@ -1964,7 +2361,7 @@ fn score_bm25_raw<'a>(
 
 fn score_hybrid_raw<'a>(
     graph: &'a GraphFile,
-    context: &FindQueryContext<'a>,
+    context: &FindContext,
     query: &str,
     include_features: bool,
     include_metadata: bool,
@@ -1975,12 +2372,13 @@ fn score_hybrid_raw<'a>(
     let mut matcher = Matcher::new(Config::DEFAULT);
 
     let mut fuzzy_raw = HashMap::new();
-    for node in graph
+    for (node_idx, node) in graph
         .nodes
         .iter()
-        .filter(|node| node_is_searchable(node, include_features, include_metadata))
+        .enumerate()
+        .filter(|(_, node)| node_is_searchable(node, include_features, include_metadata))
     {
-        if let Some(score) = score_node(context, node, query, &pattern, &mut matcher) {
+        if let Some(score) = score_node(context, graph, node_idx, query, &pattern, &mut matcher) {
             fuzzy_raw.insert(node.id.as_str(), score as f64);
         }
     }
@@ -2058,22 +2456,28 @@ fn fact_volume_normalizer(node: &Node) -> f64 {
 }
 
 fn best_neighbor_bm25_score(
-    context: &FindQueryContext<'_>,
-    node: &Node,
+    context: &FindContext,
+    graph: &GraphFile,
+    node_idx: usize,
     index: &Bm25Index,
     stats: &crate::index::CorpusStats,
+    neighbor_cache: &mut HashMap<usize, f64>,
 ) -> f64 {
     context
-        .neighbors_for(&node.id)
+        .neighbor_indices(node_idx)
         .iter()
-        .map(|neighbor| index.neighbor_score(&neighbor.id, stats))
+        .map(|&neighbor_idx| {
+            *neighbor_cache
+                .entry(neighbor_idx)
+                .or_insert_with(|| index.neighbor_score(&graph.nodes[neighbor_idx].id, stats))
+        })
         .fold(0.0f64, f64::max)
 }
 
-fn combine_bm25_components(node: &Node, self_score: f64, neighbor_score: f64) -> f64 {
+fn combine_bm25_components(fact_volume: f64, self_score: f64, neighbor_score: f64) -> f64 {
     let combined =
         BM25_SELF_CONTEXT_WEIGHT * self_score + BM25_NEIGHBOR_CONTEXT_WEIGHT * neighbor_score;
-    combined * fact_volume_normalizer(node)
+    combined * fact_volume
 }
 
 fn tokenize(text: &str) -> Vec<String> {
@@ -2085,12 +2489,14 @@ fn rewrite_query(query: &str) -> String {
 }
 
 fn score_node(
-    context: &FindQueryContext<'_>,
-    node: &Node,
+    context: &FindContext,
+    graph: &GraphFile,
+    node_idx: usize,
     query: &str,
     pattern: &Pattern,
     matcher: &mut Matcher,
 ) -> Option<u32> {
+    let node = &graph.nodes[node_idx];
     let mut primary_score = 0;
     let mut primary_hits = 0;
 
@@ -2125,12 +2531,13 @@ fn score_node(
     for fact in &node.properties.key_facts {
         facts_score += score_secondary_field(query, pattern, matcher, fact, FUZZY_FACT_WEIGHT);
     }
-    let facts_factor = fact_volume_normalizer(node);
+    let facts_factor = context.fact_volume(node_idx);
     contextual_score += ((facts_score as f64) * facts_factor).round() as u32;
-    contextual_score += score_notes_context(context, node, query, pattern, matcher);
+    contextual_score += score_notes_context(context, graph, node_idx, query, pattern, matcher);
 
-    let neighbor_context = score_neighbor_context(context, node, query, pattern, matcher)
-        .min(FUZZY_NEIGHBOR_CONTEXT_CAP);
+    let neighbor_context =
+        score_neighbor_context(context, graph, node_idx, query, pattern, matcher)
+            .min(FUZZY_NEIGHBOR_CONTEXT_CAP);
     contextual_score += neighbor_context / FUZZY_NEIGHBOR_CONTEXT_DIVISOR;
 
     if primary_hits == 0 {
@@ -2142,14 +2549,16 @@ fn score_node(
 }
 
 fn score_notes_context(
-    context: &FindQueryContext<'_>,
-    node: &Node,
+    context: &FindContext,
+    graph: &GraphFile,
+    node_idx: usize,
     query: &str,
     pattern: &Pattern,
     matcher: &mut Matcher,
 ) -> u32 {
     let mut total = 0;
-    for note in context.notes_for(&node.id) {
+    for &note_idx in context.note_indices(node_idx) {
+        let note = &graph.notes[note_idx];
         total += score_secondary_field(query, pattern, matcher, &note.body, FUZZY_NOTE_BODY_WEIGHT);
         for tag in &note.tags {
             total += score_secondary_field(query, pattern, matcher, tag, FUZZY_NOTE_TAG_WEIGHT);
@@ -2159,15 +2568,17 @@ fn score_notes_context(
 }
 
 fn score_neighbor_context(
-    context: &FindQueryContext<'_>,
-    node: &Node,
+    context: &FindContext,
+    graph: &GraphFile,
+    node_idx: usize,
     query: &str,
     pattern: &Pattern,
     matcher: &mut Matcher,
 ) -> u32 {
     let mut best = 0;
 
-    for neighbor in context.neighbors_for(&node.id) {
+    for &neighbor_idx in context.neighbor_indices(node_idx) {
+        let neighbor = &graph.nodes[neighbor_idx];
         let mut score = score_secondary_field(query, pattern, matcher, &neighbor.id, 1)
             + score_secondary_field(query, pattern, matcher, &neighbor.name, 1)
             + score_secondary_field(query, pattern, matcher, &neighbor.properties.description, 1);
@@ -2352,23 +2763,310 @@ mod tests {
             CaseMatching::Ignore,
             Normalization::Smart,
         );
-        let context = FindQueryContext::build(&graph);
+        let context = FindContext::build(&graph);
         let mut matcher = Matcher::new(Config::DEFAULT);
-        let score = score_node(&context, &node, "oauth2 producenta", &pattern, &mut matcher);
+        let score = score_node(
+            &context,
+            &graph,
+            0,
+            "oauth2 producenta",
+            &pattern,
+            &mut matcher,
+        );
         assert!(score.is_some_and(|value| value > 0));
 
-        let empty_graph = GraphFile::new("empty");
-        let empty_node = make_node("concept:gateway", "Gateway", "", &[], &[], 0.5);
-        let empty_context = FindQueryContext::build(&empty_graph);
+        let mut empty_graph = GraphFile::new("empty");
+        empty_graph
+            .nodes
+            .push(make_node("concept:gateway", "Gateway", "", &[], &[], 0.5));
+        let empty_context = FindContext::build(&empty_graph);
         let mut matcher = Matcher::new(Config::DEFAULT);
         let empty_score = score_node(
             &empty_context,
-            &empty_node,
+            &empty_graph,
+            0,
             "oauth2 producenta",
             &pattern,
             &mut matcher,
         );
         assert!(empty_score.is_none());
+    }
+
+    fn counter_graph() -> GraphFile {
+        let mut graph = GraphFile::new("counter");
+        for i in 0..6 {
+            graph.nodes.push(make_node(
+                &format!("concept:n{i}"),
+                &format!("Node {i} cache"),
+                "cache storage index behavior",
+                &["fact about cache"],
+                &[],
+                0.5,
+            ));
+        }
+        graph
+            .edges
+            .push(make_edge("concept:n0", "USES", "concept:n1"));
+        graph
+            .edges
+            .push(make_edge("concept:n1", "USES", "concept:n2"));
+        graph
+            .edges
+            .push(make_edge("concept:n2", "USES", "concept:n3"));
+        graph.notes.push(crate::graph::Note {
+            id: "note:n0".to_owned(),
+            node_id: "concept:n0".to_owned(),
+            body: "cache note".to_owned(),
+            tags: vec!["cache".to_owned()],
+            ..Default::default()
+        });
+        graph
+    }
+
+    #[test]
+    fn multi_query_find_builds_one_context_and_evaluates_once_per_query() {
+        let graph = counter_graph();
+        let queries = vec![
+            "cache".to_owned(),
+            "storage index".to_owned(),
+            "node 3".to_owned(),
+        ];
+
+        context_counter::take();
+        evaluation_counter::take();
+        let _ = render_find_with_index_tuned(
+            &graph,
+            &queries,
+            5,
+            true,
+            false,
+            FindMode::Fuzzy,
+            false,
+            false,
+            None,
+            None,
+        );
+        assert_eq!(
+            context_counter::take(),
+            1,
+            "one context per multi-query request"
+        );
+        assert_eq!(evaluation_counter::take(), 3, "one evaluation per query");
+
+        context_counter::take();
+        evaluation_counter::take();
+        let _ =
+            count_find_results_with_index(&graph, &queries, 5, true, false, FindMode::Bm25, None);
+        assert_eq!(
+            context_counter::take(),
+            1,
+            "one context per counting request"
+        );
+    }
+
+    #[test]
+    fn shared_context_preserves_per_query_results() {
+        let graph = counter_graph();
+        let queries = vec![
+            "cache".to_owned(),
+            "storage index".to_owned(),
+            "node 3".to_owned(),
+        ];
+        for mode in [FindMode::Fuzzy, FindMode::Bm25, FindMode::Hybrid] {
+            let context = FindContext::build(&graph);
+            for query in &queries {
+                let shared = evaluate_find_with_context(
+                    &graph, &context, query, 5, true, false, mode, None, None,
+                );
+                let single = evaluate_find(&graph, query, 5, true, false, mode, None, None);
+                assert_eq!(
+                    shared.total, single.total,
+                    "total drift for {query} in {mode:?}"
+                );
+                let shared_rows: Vec<(String, i64)> = shared
+                    .rows
+                    .iter()
+                    .map(|row| (row.node.id.clone(), row.score))
+                    .collect();
+                let single_rows: Vec<(String, i64)> = single
+                    .rows
+                    .iter()
+                    .map(|row| (row.node.id.clone(), row.score))
+                    .collect();
+                assert_eq!(
+                    shared_rows, single_rows,
+                    "row drift for {query} in {mode:?}"
+                );
+            }
+        }
+    }
+
+    fn evaluation_rows(evaluation: &FindEvaluation) -> Vec<(String, i64, f64, i64)> {
+        evaluation
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.node.id.clone(),
+                    row.score,
+                    row.breakdown.raw_relevance,
+                    row.breakdown.lexical_boost,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bm25_indexed_matches_uncached_scores() {
+        let graph = counter_graph();
+        let index = Bm25Index::build(&graph);
+        let context = FindContext::build(&graph);
+        for mode in [FindMode::Bm25, FindMode::Hybrid] {
+            for query in ["cache", "storage index", "node 3 cache"] {
+                let indexed = evaluate_find_with_context(
+                    &graph,
+                    &context,
+                    query,
+                    10,
+                    true,
+                    false,
+                    mode,
+                    Some(&index),
+                    None,
+                );
+                let uncached = evaluate_find_with_context(
+                    &graph, &context, query, 10, true, false, mode, None, None,
+                );
+                assert_eq!(
+                    indexed.total, uncached.total,
+                    "total drift {query} {mode:?}"
+                );
+                assert_eq!(
+                    evaluation_rows(&indexed),
+                    evaluation_rows(&uncached),
+                    "score drift {query} {mode:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bm25_high_degree_hub_matches_between_indexed_and_uncached() {
+        let mut graph = GraphFile::new("hub");
+        graph.nodes.push(make_node(
+            "concept:hub",
+            "Hub",
+            "plain connector node",
+            &[],
+            &[],
+            0.5,
+        ));
+        for i in 0..200 {
+            graph.nodes.push(make_node(
+                &format!("concept:leaf{i}"),
+                &format!("Leaf {i}"),
+                "cache storage widget",
+                &[],
+                &[],
+                0.5,
+            ));
+            graph
+                .edges
+                .push(make_edge("concept:hub", "HAS", &format!("concept:leaf{i}")));
+        }
+        let context = FindContext::build(&graph);
+        let index = Bm25Index::build(&graph);
+        for use_index in [true, false] {
+            // Limit covers every leaf so the neighbor-only hub row is visible.
+            let evaluation = evaluate_find_with_context(
+                &graph,
+                &context,
+                "cache storage",
+                250,
+                true,
+                false,
+                FindMode::Bm25,
+                use_index.then_some(&index),
+                None,
+            );
+            let hub = evaluation
+                .rows
+                .iter()
+                .find(|row| row.node.id == "concept:hub")
+                .expect("hub matches through neighbor context");
+            assert!(hub.score > 0, "hub score via neighbors must be positive");
+        }
+        let indexed = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache storage",
+            250,
+            true,
+            false,
+            FindMode::Bm25,
+            Some(&index),
+            None,
+        );
+        let uncached = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache storage",
+            250,
+            true,
+            false,
+            FindMode::Bm25,
+            None,
+            None,
+        );
+        assert_eq!(evaluation_rows(&indexed), evaluation_rows(&uncached));
+    }
+
+    #[test]
+    fn find_results_stable_under_concurrent_writer() {
+        let graph = counter_graph();
+        let index = Bm25Index::build(&graph);
+        let context = FindContext::build(&graph);
+        let baseline = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache",
+            10,
+            true,
+            false,
+            FindMode::Bm25,
+            Some(&index),
+            None,
+        );
+
+        let mut writer_graph = graph.clone();
+        let writer = std::thread::spawn(move || {
+            for round in 0..50 {
+                if let Some(node) = writer_graph
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == "concept:n0")
+                {
+                    node.properties.description = format!("mutated {round} cache");
+                }
+                let _ = Bm25Index::build(&writer_graph);
+            }
+        });
+
+        for _ in 0..25 {
+            let current = evaluate_find_with_context(
+                &graph,
+                &context,
+                "cache",
+                10,
+                true,
+                false,
+                FindMode::Bm25,
+                Some(&index),
+                None,
+            );
+            assert_eq!(evaluation_rows(&current), evaluation_rows(&baseline));
+        }
+        writer.join().expect("writer thread panics");
     }
 
     #[test]
@@ -2488,8 +3186,10 @@ mod tests {
             0.0,
         ));
 
+        let context = FindContext::build(&graph);
         let results = find_all_matches_with_index(
             &graph,
+            &context,
             "smart home api",
             true,
             false,
@@ -2533,8 +3233,10 @@ mod tests {
             .edges
             .push(make_edge("concept:hub", "HAS", "concept:neighbor_hit"));
 
+        let context = FindContext::build(&graph);
         let results = find_all_matches_with_index(
             &graph,
+            &context,
             "BatchPlugin OUTPUT_DIR WebLogic",
             true,
             false,
@@ -2660,8 +3362,10 @@ mod tests {
             0.5,
         ));
 
+        let context = FindContext::build(&graph);
         let results = find_all_matches_with_index(
             &graph,
+            &context,
             "business rule",
             true,
             false,
@@ -2688,8 +3392,10 @@ mod tests {
             0.5,
         ));
 
+        let context = FindContext::build(&graph);
         let with_vector = find_all_matches_with_index(
             &graph,
+            &context,
             "authentication rule",
             true,
             false,
@@ -2703,6 +3409,7 @@ mod tests {
         );
         let no_vector = find_all_matches_with_index(
             &graph,
+            &context,
             "authentication rule",
             true,
             false,
@@ -2739,8 +3446,10 @@ mod tests {
             meta.r#type = "^".to_owned();
         }
 
+        let context = FindContext::build(&graph);
         let hidden = find_all_matches_with_index(
             &graph,
+            &context,
             "graph uuid",
             true,
             false,
@@ -2752,6 +3461,7 @@ mod tests {
 
         let shown = find_all_matches_with_index(
             &graph,
+            &context,
             "graph uuid",
             true,
             true,
@@ -2884,6 +3594,116 @@ mod tests {
         assert!(!rendered.contains("sources:"));
     }
 
+    fn incident_signature(edges: &[IncidentEdge<'_>]) -> Vec<(String, String, bool)> {
+        edges
+            .iter()
+            .map(|e| (e.edge.relation.clone(), e.related.id.clone(), e.incoming))
+            .collect()
+    }
+
+    fn edge_signature(edges: &[&Edge]) -> Vec<(String, String, String)> {
+        edges
+            .iter()
+            .map(|e| (e.source_id.clone(), e.target_id.clone(), e.relation.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn ctx_edge_scanners_match_legacy_scanners() {
+        let mut graph = counter_graph();
+        for i in 0..16 {
+            graph.nodes.push(make_node(
+                &format!("concept:leaf{i}"),
+                &format!("Leaf {i}"),
+                "leaf cache",
+                &[],
+                &[],
+                0.4,
+            ));
+            graph
+                .edges
+                .push(make_edge("concept:n1", "HAS", &format!("concept:leaf{i}")));
+        }
+        // self-loop + incoming edge for branch coverage
+        graph
+            .edges
+            .push(make_edge("concept:n2", "SELF", "concept:n2"));
+        graph
+            .edges
+            .push(make_edge("concept:n4", "INTO", "concept:n1"));
+        let ctx = FindContext::build(&graph);
+
+        for node in &graph.nodes {
+            let legacy_inc = incident_edges(&graph, &node.id);
+            let ctx_inc = incident_edges_ctx(&graph, &node.id, &ctx);
+            assert_eq!(
+                incident_signature(&legacy_inc),
+                incident_signature(&ctx_inc),
+                "incident drift for {}",
+                node.id
+            );
+
+            let legacy_out: Vec<&Edge> = outgoing_edges(&graph, &node.id, true, None);
+            let ctx_out: Vec<&Edge> = outgoing_edges_ctx(&graph, &node.id, true, None, &ctx);
+            assert_eq!(
+                edge_signature(&legacy_out),
+                edge_signature(&ctx_out),
+                "outgoing drift for {}",
+                node.id
+            );
+
+            let legacy_in: Vec<&Edge> = incoming_edges(&graph, &node.id, true, None);
+            let ctx_in: Vec<&Edge> = incoming_edges_ctx(&graph, &node.id, true, None, &ctx);
+            assert_eq!(
+                edge_signature(&legacy_in),
+                edge_signature(&ctx_in),
+                "incoming drift for {}",
+                node.id
+            );
+
+            // with query ordering as well
+            let legacy_out_q = outgoing_edges(&graph, &node.id, false, Some("cache"));
+            let ctx_out_q = outgoing_edges_ctx(&graph, &node.id, false, Some("cache"), &ctx);
+            assert_eq!(
+                edge_signature(&legacy_out_q),
+                edge_signature(&ctx_out_q),
+                "outgoing-query drift for {}",
+                node.id
+            );
+        }
+
+        // render parity: ctx path equals public path output for full + adaptive
+        let eval = evaluate_find_with_context(
+            &graph,
+            &ctx,
+            "cache",
+            5,
+            true,
+            false,
+            FindMode::Bm25,
+            None,
+            None,
+        );
+        let legacy_full = render_find_evaluations(&graph, std::slice::from_ref(&eval), true, false);
+        let ctx_full =
+            render_find_evaluations_ctx(&graph, std::slice::from_ref(&eval), true, false, &ctx);
+        assert_eq!(legacy_full, ctx_full, "full render drift");
+        let legacy_ad = render_find_adaptive_evaluations(
+            &graph,
+            std::slice::from_ref(&eval),
+            Some(2000),
+            false,
+        );
+        let ctx_ad = render_find_adaptive_evaluations_ctx(
+            &graph,
+            std::slice::from_ref(&eval),
+            Some(2000),
+            false,
+            &ctx,
+        );
+        assert_eq!(legacy_ad, ctx_ad, "adaptive render drift");
+    }
+
     #[test]
     fn full_render_keeps_non_redundant_domain_area() {
         let mut graph = GraphFile::new("test");
@@ -2957,4 +3777,138 @@ mod tests {
         };
         assert_eq!(summarize(&with_stale), summarize(&uncached));
     }
+}
+
+/// Incident edges using precomputed context indices (avoids graph scans).
+fn incident_edges_ctx<'a>(
+    graph: &'a GraphFile,
+    node_id: &str,
+    ctx: &'a FindContext,
+) -> Vec<IncidentEdge<'a>> {
+    if let Some(node_idx) = ctx.node_index(node_id) {
+        let mut edges = Vec::new();
+        for &edge_idx in ctx.incident_edge_indices(node_idx) {
+            let edge = &graph.edges[edge_idx];
+            if edge.source_id == node_id {
+                if let Some(related) = graph.node_by_id(&edge.target_id) {
+                    edges.push(IncidentEdge {
+                        edge,
+                        related,
+                        incoming: false,
+                    });
+                }
+            } else if edge.target_id == node_id
+                && let Some(related) = graph.node_by_id(&edge.source_id)
+            {
+                edges.push(IncidentEdge {
+                    edge,
+                    related,
+                    incoming: true,
+                });
+            }
+        }
+        edges.sort_by(incident_edge_default_cmp);
+        edges
+    } else {
+        incident_edges(graph, node_id)
+    }
+}
+
+/// Outgoing edges using precomputed context indices.
+pub fn outgoing_edges_ctx<'a>(
+    graph: &'a GraphFile,
+    node_id: &str,
+    full: bool,
+    query: Option<&str>,
+    ctx: &'a FindContext,
+) -> Vec<&'a Edge> {
+    if let Some(node_idx) = ctx.node_index(node_id) {
+        let mut edges: Vec<&Edge> = ctx
+            .outgoing_edge_indices(node_idx)
+            .iter()
+            .filter_map(|&edge_idx| {
+                let edge = &graph.edges[edge_idx];
+                if edge.source_id == node_id {
+                    Some(edge)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        sort_directed_edges(graph, &mut edges, false, query);
+        if !full {
+            edges.truncate(3);
+        }
+        edges
+    } else {
+        outgoing_edges(graph, node_id, full, query)
+    }
+}
+
+/// Incoming edges using precomputed context indices.
+pub fn incoming_edges_ctx<'a>(
+    graph: &'a GraphFile,
+    node_id: &str,
+    full: bool,
+    query: Option<&str>,
+    ctx: &'a FindContext,
+) -> Vec<&'a Edge> {
+    if let Some(node_idx) = ctx.node_index(node_id) {
+        let mut edges: Vec<&Edge> = ctx
+            .incoming_edge_indices(node_idx)
+            .iter()
+            .filter_map(|&edge_idx| {
+                let edge = &graph.edges[edge_idx];
+                if edge.target_id == node_id {
+                    Some(edge)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        sort_directed_edges(graph, &mut edges, true, query);
+        if !full {
+            edges.truncate(3);
+        }
+        edges
+    } else {
+        incoming_edges(graph, node_id, full, query)
+    }
+}
+
+fn sort_directed_edges(
+    graph: &GraphFile,
+    edges: &mut [&Edge],
+    incoming: bool,
+    query: Option<&str>,
+) {
+    if let Some(query) = query {
+        let query_terms = text_norm::expand_query_terms(query);
+        if !query_terms.is_empty() {
+            edges.sort_by(|left, right| {
+                let right_score =
+                    directed_edge_query_relevance(graph, right, incoming, &query_terms);
+                let left_score = directed_edge_query_relevance(graph, left, incoming, &query_terms);
+                right_score.cmp(&left_score).then_with(|| {
+                    if incoming {
+                        left.relation
+                            .cmp(&right.relation)
+                            .then_with(|| left.source_id.cmp(&right.source_id))
+                    } else {
+                        left.relation
+                            .cmp(&right.relation)
+                            .then_with(|| left.target_id.cmp(&right.target_id))
+                    }
+                })
+            });
+            return;
+        }
+    }
+    edges.sort_by_key(|edge| {
+        if incoming {
+            (edge.relation.as_str(), edge.source_id.as_str())
+        } else {
+            (edge.relation.as_str(), edge.target_id.as_str())
+        }
+    });
 }

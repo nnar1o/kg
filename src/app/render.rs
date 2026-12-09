@@ -13,19 +13,38 @@ pub(crate) fn render_result(graph: Option<&GraphFile>, result: &ApplicationResul
             if find.json {
                 crate::find_render::render_find_json(&find.evaluations, find.debug_score)
             } else if find.full {
-                crate::output::render_find_evaluations(
-                    graph,
-                    &find.evaluations,
-                    true,
-                    find.debug_score,
-                )
+                // Reuse the evaluation snapshot context when available.
+                match &find.context {
+                    Some(ctx) => crate::output::render_find_evaluations_ctx(
+                        graph,
+                        &find.evaluations,
+                        true,
+                        find.debug_score,
+                        ctx,
+                    ),
+                    None => crate::output::render_find_evaluations(
+                        graph,
+                        &find.evaluations,
+                        true,
+                        find.debug_score,
+                    ),
+                }
             } else {
-                crate::output::render_find_adaptive_evaluations(
-                    graph,
-                    &find.evaluations,
-                    find.output_size,
-                    find.debug_score,
-                )
+                match &find.context {
+                    Some(ctx) => crate::output::render_find_adaptive_evaluations_ctx(
+                        graph,
+                        &find.evaluations,
+                        find.output_size,
+                        find.debug_score,
+                        ctx,
+                    ),
+                    None => crate::output::render_find_adaptive_evaluations(
+                        graph,
+                        &find.evaluations,
+                        find.output_size,
+                        find.debug_score,
+                    ),
+                }
             }
         }
         ResultData::Get(get) => {
@@ -315,6 +334,7 @@ mod tests {
                     }],
                 }],
                 evaluations: Vec::new(),
+                context: None,
                 full: false,
                 output_size: None,
                 debug_score: false,

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::app::contract::{AppError, AppResult};
 use crate::graph::{GraphFile, Node, Note};
-use crate::output::{ScoreBreakdownResult, evaluate_find};
+use crate::output::{FindContext, ScoreBreakdownResult, evaluate_find_with_context};
 
 use super::explain::{
     ByteRange, Evidence, EvidenceKind, EvidenceScope, FieldKind, HitExplanation, ModeTrace,
@@ -19,6 +19,24 @@ use super::{
     SortKey,
 };
 
+/// Test-only counter for lazy BM25 index builds per session snapshot.
+#[cfg(test)]
+pub(crate) mod index_counter {
+    use std::cell::Cell;
+
+    thread_local! {
+        static COUNT: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(crate) fn record() {
+        COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    pub(crate) fn take() -> usize {
+        COUNT.with(|count| count.replace(0))
+    }
+}
+
 /// Immutable snapshot: owned graph plus lookup indices.
 pub struct SnapshotView {
     id: SnapshotId,
@@ -26,6 +44,9 @@ pub struct SnapshotView {
     node_index: HashMap<String, usize>,
     incident: HashMap<String, Vec<usize>>,
     note_index: HashMap<String, Vec<usize>>,
+    /// Snapshot-owned find context (ID/edge/note indices) built once and
+    /// shared by every search/evaluation on this snapshot.
+    find_context: FindContext,
 }
 
 impl SnapshotView {
@@ -62,17 +83,24 @@ impl SnapshotView {
                 .or_default()
                 .push(idx);
         }
+        let find_context = FindContext::build(&graph);
         Self {
             id,
             graph,
             node_index,
             incident,
             note_index,
+            find_context,
         }
     }
 
     pub fn id(&self) -> &SnapshotId {
         &self.id
+    }
+
+    /// Snapshot-owned find context shared across searches on this snapshot.
+    pub fn find_context(&self) -> &FindContext {
+        &self.find_context
     }
 
     pub fn graph(&self) -> &GraphFile {
@@ -96,6 +124,36 @@ impl SnapshotView {
             .iter()
             .map(|idx| &self.graph.notes[*idx])
             .collect()
+    }
+
+    /// Neighbor nodes for `id` (read-only, for TUI/details), deduplicated
+    /// and sorted by node id via the snapshot find context.
+    pub fn relations(&self, id: &str) -> Vec<&Node> {
+        match self.find_context.node_index(id) {
+            Some(node_idx) => self
+                .find_context
+                .neighbor_indices(node_idx)
+                .iter()
+                .map(|&idx| &self.graph.nodes[idx])
+                .collect(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Outgoing edge indices for `id` (read-only).
+    pub fn outgoing_edges(&self, id: &str) -> &[usize] {
+        match self.find_context.node_index(id) {
+            Some(node_idx) => self.find_context.outgoing_edge_indices(node_idx),
+            None => &[],
+        }
+    }
+
+    /// Incoming edge indices for `id` (read-only).
+    pub fn incoming_edges(&self, id: &str) -> &[usize] {
+        match self.find_context.node_index(id) {
+            Some(node_idx) => self.find_context.incoming_edge_indices(node_idx),
+            None => &[],
+        }
     }
 }
 
@@ -212,8 +270,20 @@ impl SearchSession {
         warnings: &mut Vec<SearchWarning>,
     ) -> AppResult<SearchPage> {
         let terms = prepare_terms(&query.text, &options.exclude, options.match_mode);
-        let evaluation = evaluate_find(
+        // Build the BM25 index lazily once per snapshot and reuse it across
+        // searches and mode/filter changes (never rebuilt per query).
+        if matches!(
+            options.mode,
+            crate::output::FindMode::Bm25 | crate::output::FindMode::Hybrid
+        ) && self.index.is_none()
+        {
+            #[cfg(test)]
+            index_counter::record();
+            self.index = Some(crate::index::Bm25Index::build(self.snapshot.graph()));
+        }
+        let evaluation = evaluate_find_with_context(
             self.snapshot.graph(),
+            self.snapshot.find_context(),
             &query.text,
             usize::MAX,
             options.include_features,
@@ -567,4 +637,205 @@ fn excerpt(text: &str, span: ByteRange) -> String {
     let begin = start_chars.saturating_sub(40);
     let slice: String = chars.iter().skip(begin).take(200).collect();
     slice
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::NodeProperties;
+    use crate::output::FindMode;
+
+    fn node(id: &str, name: &str, description: &str) -> Node {
+        Node {
+            id: id.to_owned(),
+            r#type: "Concept".to_owned(),
+            name: name.to_owned(),
+            properties: NodeProperties {
+                description: description.to_owned(),
+                ..Default::default()
+            },
+            source_files: Vec::new(),
+        }
+    }
+
+    fn session_graph() -> GraphFile {
+        let mut g = GraphFile::new("session-test");
+        g.nodes = (0..8)
+            .map(|i| {
+                node(
+                    &format!("concept:n{i}"),
+                    &format!("Node {i} cache"),
+                    "cache storage index behavior",
+                )
+            })
+            .collect();
+        g.edges = (0..7)
+            .map(|i| crate::graph::Edge {
+                source_id: format!("concept:n{i}"),
+                target_id: format!("concept:n{}", i + 1),
+                relation: "USES".to_owned(),
+                properties: Default::default(),
+            })
+            .collect();
+        g.notes = vec![Note {
+            id: "note:n0".to_owned(),
+            node_id: "concept:n0".to_owned(),
+            body: "cache note".to_owned(),
+            tags: vec!["cache".to_owned()],
+            ..Default::default()
+        }];
+        g
+    }
+
+    fn options(mode: FindMode) -> SearchOptions {
+        SearchOptions {
+            mode,
+            match_mode: MatchMode::Ranked,
+            limit: 50,
+            ..Default::default()
+        }
+    }
+
+    fn request(text: &str, mode: FindMode) -> SearchRequest {
+        SearchRequest {
+            queries: vec![QuerySpec {
+                text: text.to_owned(),
+                offset: 0,
+            }],
+            options: options(mode),
+        }
+    }
+
+    #[test]
+    fn ten_sequential_searches_reuse_one_context_and_one_index_build() {
+        let graph = session_graph();
+        let mut session = SearchSession::from_graph(PathBuf::from("t.kg"), graph);
+        // SnapshotView::build already built the shared FindContext once;
+        // searches must not rebuild it. Verify via output context counter.
+        crate::output::context_counter::take();
+        index_counter::take();
+
+        let queries = [
+            "cache",
+            "storage index",
+            "node 3",
+            "cache storage",
+            "index behavior",
+            "node 7",
+            "missing-term-xyz",
+            "USES cache",
+            "concept:n2",
+            "cache",
+        ];
+        let modes = [FindMode::Fuzzy, FindMode::Bm25, FindMode::Hybrid];
+        for (i, query) in queries.iter().enumerate() {
+            let mode = modes[i % modes.len()];
+            let response = session.search(&request(query, mode)).expect("search");
+            assert_eq!(response.pages.len(), 1);
+        }
+
+        // No new FindContext built during searches (snapshot's is reused).
+        assert_eq!(
+            crate::output::context_counter::take(),
+            0,
+            "searches must reuse the snapshot FindContext"
+        );
+        // BM25 index built at most once across all mode switches.
+        assert_eq!(
+            index_counter::take(),
+            1,
+            "BM25 index must be built exactly once per snapshot"
+        );
+    }
+
+    #[test]
+    fn mode_and_filter_changes_do_not_rebuild_index() {
+        let graph = session_graph();
+        let mut session = SearchSession::from_graph(PathBuf::from("t.kg"), graph);
+        index_counter::take();
+
+        let _ = session
+            .search(&request("cache", FindMode::Bm25))
+            .expect("bm25 search");
+        let mut hybrid = request("cache", FindMode::Hybrid);
+        hybrid.options.include_features = false;
+        let _ = session.search(&hybrid).expect("hybrid search");
+        let mut fuzzy = request("cache", FindMode::Fuzzy);
+        fuzzy.options.include_metadata = true;
+        let _ = session.search(&fuzzy).expect("fuzzy search");
+
+        assert_eq!(
+            index_counter::take(),
+            1,
+            "one index build across mode/filter changes"
+        );
+    }
+
+    #[test]
+    fn reload_with_same_count_external_edit_invalidates_snapshot() {
+        let graph_a = session_graph();
+        let mut session_a = SearchSession::from_graph(PathBuf::from("t.kg"), graph_a.clone());
+        let snapshot_a = session_a.snapshot().id().clone();
+        let page_a = session_a
+            .search(&request("cache", FindMode::Bm25))
+            .expect("search a")
+            .pages
+            .remove(0);
+        assert!(page_a.total > 0);
+
+        // Same node count, different content (external edit).
+        let mut graph_b = graph_a.clone();
+        for node in &mut graph_b.nodes {
+            node.properties.description = "completely different zebra topic".to_owned();
+        }
+        let mut session_b = SearchSession::from_graph(PathBuf::from("t.kg"), graph_b);
+        let snapshot_b = session_b.snapshot().id().clone();
+        assert_ne!(
+            snapshot_a.source_fingerprint, snapshot_b.source_fingerprint,
+            "same-count edit must change the snapshot fingerprint"
+        );
+
+        index_counter::take();
+        let page_b = session_b
+            .search(&request("zebra", FindMode::Bm25))
+            .expect("search b")
+            .pages
+            .remove(0);
+        assert!(
+            page_b.total > 0,
+            "new snapshot must serve the edited content"
+        );
+        assert_eq!(
+            index_counter::take(),
+            1,
+            "reloaded snapshot builds its own index once"
+        );
+
+        // Old session is immutable: still serves the original snapshot.
+        let page_a2 = session_a
+            .search(&request("cache", FindMode::Bm25))
+            .expect("search a again")
+            .pages
+            .remove(0);
+        assert_eq!(
+            page_a.total, page_a2.total,
+            "old snapshot results must not drift"
+        );
+    }
+
+    #[test]
+    fn search_does_not_mutate_primary_graph() {
+        let graph = session_graph();
+        let before = serde_json::to_vec(&graph).expect("serialize");
+        let mut session = SearchSession::from_graph(PathBuf::from("t.kg"), graph.clone());
+        let _ = session
+            .search(&request("cache", FindMode::Bm25))
+            .expect("search");
+        let _ = session.browse(&options(FindMode::Bm25), 0).expect("browse");
+        let after = serde_json::to_vec(session.snapshot().graph()).expect("serialize");
+        assert_eq!(
+            before, after,
+            "search/browse must not mutate the snapshot graph"
+        );
+    }
 }

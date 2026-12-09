@@ -341,6 +341,11 @@ pub struct FindResult {
     /// Reused by the renderer so a query is scored once per request.
     #[serde(skip)]
     pub evaluations: Vec<FindEvaluation>,
+    /// Snapshot context shared with the renderer so adjacency/ID lookups
+    /// are built once per request. Rendering falls back to building its
+    /// own when absent (e.g. results constructed by hand).
+    #[serde(skip)]
+    pub context: Option<std::sync::Arc<crate::output::FindContext>>,
     #[serde(skip)]
     pub full: bool,
     #[serde(skip)]
@@ -378,6 +383,7 @@ impl FindResult {
         Self {
             queries,
             evaluations,
+            context: None,
             full,
             output_size,
             debug_score,

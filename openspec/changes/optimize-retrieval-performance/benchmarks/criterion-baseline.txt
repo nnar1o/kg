@@ -1,0 +1,244 @@
+   Compiling kg-cli v0.3.0 (/Volumes/extssd/projects/kg-optimize-retrieval-performance)
+    Finished `bench` profile [optimized] target(s) in 18.60s
+     Running benches/large_graph.rs (target/release/deps/large_graph-ba746e12c5502a75)
+Gnuplot not found, using plotters backend
+Benchmarking large_graph/serialize_pretty/1000
+Benchmarking large_graph/serialize_pretty/1000: Warming up for 1.0000 s
+Benchmarking large_graph/serialize_pretty/1000: Collecting 100 samples in estimated 5.3896 s (1300 iterations)
+Benchmarking large_graph/serialize_pretty/1000: Analyzing
+large_graph/serialize_pretty/1000
+                        time:   [3.3623 ms 3.5430 ms 3.7415 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  1 (1.00%) high mild
+  2 (2.00%) high severe
+Benchmarking large_graph/parse_json/1000
+Benchmarking large_graph/parse_json/1000: Warming up for 1.0000 s
+Benchmarking large_graph/parse_json/1000: Collecting 100 samples in estimated 5.1877 s (2100 iterations)
+Benchmarking large_graph/parse_json/1000: Analyzing
+large_graph/parse_json/1000
+                        time:   [2.8975 ms 3.2260 ms 3.6136 ms]
+Found 18 outliers among 100 measurements (18.00%)
+  1 (1.00%) high mild
+  17 (17.00%) high severe
+Benchmarking large_graph/node_by_id_worst_case/1000
+Benchmarking large_graph/node_by_id_worst_case/1000: Warming up for 1.0000 s
+Benchmarking large_graph/node_by_id_worst_case/1000: Collecting 100 samples in estimated 5.0055 s (4.5M iterations)
+Benchmarking large_graph/node_by_id_worst_case/1000: Analyzing
+large_graph/node_by_id_worst_case/1000
+                        time:   [728.46 ns 746.49 ns 770.50 ns]
+Found 22 outliers among 100 measurements (22.00%)
+  7 (7.00%) high mild
+  15 (15.00%) high severe
+Benchmarking large_graph/find_fuzzy/1000
+Benchmarking large_graph/find_fuzzy/1000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 5.6s, or reduce sample count to 80.
+Benchmarking large_graph/find_fuzzy/1000: Collecting 100 samples in estimated 5.6459 s (100 iterations)
+Benchmarking large_graph/find_fuzzy/1000: Analyzing
+large_graph/find_fuzzy/1000
+                        time:   [53.516 ms 54.063 ms 54.741 ms]
+Found 4 outliers among 100 measurements (4.00%)
+  1 (1.00%) high mild
+  3 (3.00%) high severe
+Benchmarking large_graph/find_bm25_no_index/1000
+Benchmarking large_graph/find_bm25_no_index/1000: Warming up for 1.0000 s
+Benchmarking large_graph/find_bm25_no_index/1000: Collecting 100 samples in estimated 9.8276 s (200 iterations)
+Benchmarking large_graph/find_bm25_no_index/1000: Analyzing
+large_graph/find_bm25_no_index/1000
+                        time:   [64.988 ms 72.377 ms 80.438 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  2 (2.00%) high mild
+  1 (1.00%) high severe
+Benchmarking large_graph/find_bm25_with_index/1000
+Benchmarking large_graph/find_bm25_with_index/1000: Warming up for 1.0000 s
+Benchmarking large_graph/find_bm25_with_index/1000: Collecting 100 samples in estimated 6.5248 s (200 iterations)
+Benchmarking large_graph/find_bm25_with_index/1000: Analyzing
+large_graph/find_bm25_with_index/1000
+                        time:   [26.723 ms 30.154 ms 34.282 ms]
+Found 11 outliers among 100 measurements (11.00%)
+  6 (6.00%) high mild
+  5 (5.00%) high severe
+Benchmarking large_graph/find_bm25_cache_miss/1000
+Benchmarking large_graph/find_bm25_cache_miss/1000: Warming up for 1.0000 s
+Benchmarking large_graph/find_bm25_cache_miss/1000: Collecting 100 samples in estimated 8.1296 s (200 iterations)
+Benchmarking large_graph/find_bm25_cache_miss/1000: Analyzing
+large_graph/find_bm25_cache_miss/1000
+                        time:   [60.278 ms 71.102 ms 83.407 ms]
+Found 9 outliers among 100 measurements (9.00%)
+  4 (4.00%) high mild
+  5 (5.00%) high severe
+Benchmarking large_graph/render_find_adaptive/1000
+Benchmarking large_graph/render_find_adaptive/1000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 10.5s, or reduce sample count to 40.
+Benchmarking large_graph/render_find_adaptive/1000: Collecting 100 samples in estimated 10.512 s (100 iterations)
+Benchmarking large_graph/render_find_adaptive/1000: Analyzing
+large_graph/render_find_adaptive/1000
+                        time:   [76.382 ms 81.605 ms 87.755 ms]
+Found 8 outliers among 100 measurements (8.00%)
+  4 (4.00%) high mild
+  4 (4.00%) high severe
+
+Benchmarking large_graph/serialize_pretty/10000
+Benchmarking large_graph/serialize_pretty/10000: Warming up for 1.0000 s
+Benchmarking large_graph/serialize_pretty/10000: Collecting 100 samples in estimated 5.2850 s (200 iterations)
+Benchmarking large_graph/serialize_pretty/10000: Analyzing
+large_graph/serialize_pretty/10000
+                        time:   [21.607 ms 22.152 ms 22.815 ms]
+Found 8 outliers among 100 measurements (8.00%)
+  3 (3.00%) high mild
+  5 (5.00%) high severe
+Benchmarking large_graph/parse_json/10000
+Benchmarking large_graph/parse_json/10000: Warming up for 1.0000 s
+Benchmarking large_graph/parse_json/10000: Collecting 100 samples in estimated 9.2572 s (200 iterations)
+Benchmarking large_graph/parse_json/10000: Analyzing
+large_graph/parse_json/10000
+                        time:   [40.608 ms 43.519 ms 46.543 ms]
+Benchmarking large_graph/node_by_id_worst_case/10000
+Benchmarking large_graph/node_by_id_worst_case/10000: Warming up for 1.0000 s
+Benchmarking large_graph/node_by_id_worst_case/10000: Collecting 100 samples in estimated 5.0379 s (646k iterations)
+Benchmarking large_graph/node_by_id_worst_case/10000: Analyzing
+large_graph/node_by_id_worst_case/10000
+                        time:   [7.8038 µs 7.8154 µs 7.8283 µs]
+Found 4 outliers among 100 measurements (4.00%)
+  3 (3.00%) high mild
+  1 (1.00%) high severe
+Benchmarking large_graph/find_fuzzy/10000
+Benchmarking large_graph/find_fuzzy/10000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 55.7s, or reduce sample count to 10.
+Benchmarking large_graph/find_fuzzy/10000: Collecting 100 samples in estimated 55.681 s (100 iterations)
+Benchmarking large_graph/find_fuzzy/10000: Analyzing
+large_graph/find_fuzzy/10000
+                        time:   [534.84 ms 566.25 ms 606.01 ms]
+Found 15 outliers among 100 measurements (15.00%)
+  4 (4.00%) high mild
+  11 (11.00%) high severe
+Benchmarking large_graph/find_bm25_no_index/10000
+Benchmarking large_graph/find_bm25_no_index/10000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 69.6s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_no_index/10000: Collecting 100 samples in estimated 69.554 s (100 iterations)
+Benchmarking large_graph/find_bm25_no_index/10000: Analyzing
+large_graph/find_bm25_no_index/10000
+                        time:   [749.38 ms 784.09 ms 827.00 ms]
+Found 6 outliers among 100 measurements (6.00%)
+  3 (3.00%) high mild
+  3 (3.00%) high severe
+Benchmarking large_graph/find_bm25_with_index/10000
+Benchmarking large_graph/find_bm25_with_index/10000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 44.2s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_with_index/10000: Collecting 100 samples in estimated 44.189 s (100 iterations)
+Benchmarking large_graph/find_bm25_with_index/10000: Analyzing
+large_graph/find_bm25_with_index/10000
+                        time:   [347.38 ms 366.34 ms 388.83 ms]
+Found 8 outliers among 100 measurements (8.00%)
+  1 (1.00%) high mild
+  7 (7.00%) high severe
+Benchmarking large_graph/find_bm25_cache_miss/10000
+Benchmarking large_graph/find_bm25_cache_miss/10000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 41.2s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_cache_miss/10000: Collecting 100 samples in estimated 41.244 s (100 iterations)
+Benchmarking large_graph/find_bm25_cache_miss/10000: Analyzing
+large_graph/find_bm25_cache_miss/10000
+                        time:   [483.19 ms 548.24 ms 624.84 ms]
+Found 15 outliers among 100 measurements (15.00%)
+  2 (2.00%) high mild
+  13 (13.00%) high severe
+Benchmarking large_graph/render_find_adaptive/10000
+Benchmarking large_graph/render_find_adaptive/10000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 101.6s, or reduce sample count to 10.
+Benchmarking large_graph/render_find_adaptive/10000: Collecting 100 samples in estimated 101.58 s (100 iterations)
+Benchmarking large_graph/render_find_adaptive/10000: Analyzing
+large_graph/render_find_adaptive/10000
+                        time:   [357.05 ms 385.06 ms 414.63 ms]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+
+Benchmarking large_graph/serialize_pretty/20000
+Benchmarking large_graph/serialize_pretty/20000: Warming up for 1.0000 s
+Benchmarking large_graph/serialize_pretty/20000: Collecting 100 samples in estimated 8.3607 s (200 iterations)
+Benchmarking large_graph/serialize_pretty/20000: Analyzing
+large_graph/serialize_pretty/20000
+                        time:   [43.408 ms 44.798 ms 46.657 ms]
+Found 7 outliers among 100 measurements (7.00%)
+  4 (4.00%) high mild
+  3 (3.00%) high severe
+Benchmarking large_graph/parse_json/20000
+Benchmarking large_graph/parse_json/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 5.7s, or reduce sample count to 80.
+Benchmarking large_graph/parse_json/20000: Collecting 100 samples in estimated 5.7288 s (100 iterations)
+Benchmarking large_graph/parse_json/20000: Analyzing
+large_graph/parse_json/20000
+                        time:   [62.305 ms 64.811 ms 67.534 ms]
+Found 3 outliers among 100 measurements (3.00%)
+  3 (3.00%) high mild
+Benchmarking large_graph/node_by_id_worst_case/20000
+Benchmarking large_graph/node_by_id_worst_case/20000: Warming up for 1.0000 s
+Benchmarking large_graph/node_by_id_worst_case/20000: Collecting 100 samples in estimated 5.0441 s (247k iterations)
+Benchmarking large_graph/node_by_id_worst_case/20000: Analyzing
+large_graph/node_by_id_worst_case/20000
+                        time:   [18.865 µs 19.203 µs 19.596 µs]
+Found 12 outliers among 100 measurements (12.00%)
+  7 (7.00%) high mild
+  5 (5.00%) high severe
+Benchmarking large_graph/find_fuzzy/20000
+Benchmarking large_graph/find_fuzzy/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 130.8s, or reduce sample count to 10.
+Benchmarking large_graph/find_fuzzy/20000: Collecting 100 samples in estimated 130.79 s (100 iterations)
+Benchmarking large_graph/find_fuzzy/20000: Analyzing
+large_graph/find_fuzzy/20000
+                        time:   [1.1051 s 1.1527 s 1.2184 s]
+Found 11 outliers among 100 measurements (11.00%)
+  5 (5.00%) high mild
+  6 (6.00%) high severe
+Benchmarking large_graph/find_bm25_no_index/20000
+Benchmarking large_graph/find_bm25_no_index/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 239.8s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_no_index/20000: Collecting 100 samples in estimated 239.78 s (100 iterations)
+Benchmarking large_graph/find_bm25_no_index/20000: Analyzing
+large_graph/find_bm25_no_index/20000
+                        time:   [2.0553 s 2.2776 s 2.5428 s]
+Found 10 outliers among 100 measurements (10.00%)
+  2 (2.00%) high mild
+  8 (8.00%) high severe
+Benchmarking large_graph/find_bm25_with_index/20000
+Benchmarking large_graph/find_bm25_with_index/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 107.1s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_with_index/20000: Collecting 100 samples in estimated 107.10 s (100 iterations)
+Benchmarking large_graph/find_bm25_with_index/20000: Analyzing
+large_graph/find_bm25_with_index/20000
+                        time:   [1.0467 s 1.1039 s 1.1767 s]
+Found 5 outliers among 100 measurements (5.00%)
+  3 (3.00%) high mild
+  2 (2.00%) high severe
+Benchmarking large_graph/find_bm25_cache_miss/20000
+Benchmarking large_graph/find_bm25_cache_miss/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 131.3s, or reduce sample count to 10.
+Benchmarking large_graph/find_bm25_cache_miss/20000: Collecting 100 samples in estimated 131.31 s (100 iterations)
+Benchmarking large_graph/find_bm25_cache_miss/20000: Analyzing
+large_graph/find_bm25_cache_miss/20000
+                        time:   [1.3153 s 1.4088 s 1.5176 s]
+Found 9 outliers among 100 measurements (9.00%)
+  3 (3.00%) high mild
+  6 (6.00%) high severe
+Benchmarking large_graph/render_find_adaptive/20000
+Benchmarking large_graph/render_find_adaptive/20000: Warming up for 1.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 61.9s, or reduce sample count to 10.
+Benchmarking large_graph/render_find_adaptive/20000: Collecting 100 samples in estimated 61.917 s (100 iterations)
+Benchmarking large_graph/render_find_adaptive/20000: Analyzing
+large_graph/render_find_adaptive/20000
+                        time:   [591.92 ms 636.18 ms 687.76 ms]
+Found 7 outliers among 100 measurements (7.00%)
+  6 (6.00%) high mild
+  1 (1.00%) high severe
+

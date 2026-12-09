@@ -204,11 +204,15 @@ pub(crate) fn execute_node(
 
             let find_mode = crate::map_find_mode(mode);
             let timer = access_log::Timer::new();
+            // One snapshot context serves every query of this request and is
+            // handed to the renderer through the typed result.
+            let find_context = std::sync::Arc::new(output::FindContext::build(context.graph_file));
             let evaluations: Vec<output::FindEvaluation> = queries
                 .iter()
                 .map(|query| {
-                    output::evaluate_find(
+                    output::evaluate_find_with_context(
                         context.graph_file,
+                        &find_context,
                         query,
                         limit,
                         true,
@@ -243,13 +247,10 @@ pub(crate) fn execute_node(
                 }
             }
 
-            Ok(ResultData::Find(FindResult::from_evaluations(
-                evaluations,
-                full,
-                output_size,
-                debug_score,
-                json,
-            )))
+            let mut find_result =
+                FindResult::from_evaluations(evaluations, full, output_size, debug_score, json);
+            find_result.context = Some(find_context);
+            Ok(ResultData::Find(find_result))
         }
 
         NodeCommand::Get {
