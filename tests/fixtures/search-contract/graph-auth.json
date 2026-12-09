@@ -1,0 +1,82 @@
+{
+ "metadata": {
+  "name": "sc-auth",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-auth",
+  "node_count": 4,
+  "edge_count": 0
+ },
+ "nodes": [
+  {
+   "id": "concept:a",
+   "type": "Concept",
+   "name": "login",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:b",
+   "type": "Concept",
+   "name": "auth",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:c",
+   "type": "Concept",
+   "name": "authentication",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:d",
+   "type": "Concept",
+   "name": "unrelated",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [],
+ "notes": []
+}

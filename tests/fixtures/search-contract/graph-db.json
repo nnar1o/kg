@@ -1,0 +1,97 @@
+{
+ "metadata": {
+  "name": "sc-db",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-db",
+  "node_count": 4,
+  "edge_count": 1
+ },
+ "nodes": [
+  {
+   "id": "concept:a",
+   "type": "Concept",
+   "name": "db",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "migration"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:b",
+   "type": "Concept",
+   "name": "database",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:c",
+   "type": "Concept",
+   "name": "migration",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:d",
+   "type": "Concept",
+   "name": "unrelated",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [
+  {
+   "source_id": "concept:d",
+   "relation": "LINKED_TO",
+   "target_id": "concept:a",
+   "properties": {
+    "detail": "",
+    "valid_from": "",
+    "valid_to": "",
+    "bidirectional": false,
+    "score_components": {}
+   }
+  }
+ ],
+ "notes": []
+}

@@ -1,0 +1,74 @@
+{
+ "metadata": {
+  "name": "sc-note",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "search-contract fixture sc-note",
+  "node_count": 2,
+  "edge_count": 1
+ },
+ "nodes": [
+  {
+   "id": "concept:a",
+   "type": "Concept",
+   "name": "Alpha",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:b",
+   "type": "Concept",
+   "name": "Beta",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [
+  {
+   "source_id": "concept:b",
+   "relation": "LINKED_TO",
+   "target_id": "concept:a",
+   "properties": {
+    "detail": "",
+    "valid_from": "",
+    "valid_to": "",
+    "bidirectional": false,
+    "score_components": {}
+   }
+  }
+ ],
+ "notes": [
+  {
+   "id": "note:mig",
+   "node_id": "concept:a",
+   "body": "migration playbook notes",
+   "tags": [
+    "ops"
+   ],
+   "author": "",
+   "created_at": "",
+   "provenance": "",
+   "source_files": []
+  }
+ ]
+}
