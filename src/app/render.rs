@@ -315,6 +315,7 @@ mod tests {
                     }],
                 }],
                 evaluations: Vec::new(),
+                context: None,
                 full: false,
                 output_size: None,
                 debug_score: false,

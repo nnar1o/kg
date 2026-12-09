@@ -4,8 +4,8 @@
 //! Modes: fuzzy | bm25-indexed | bm25-uncached | render | hybrid
 use std::time::Instant;
 
-use kg::{Bm25Index, GraphFile};
 use kg::output::{self, FindMode};
+use kg::{Bm25Index, GraphFile};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -31,7 +31,18 @@ fn main() {
     if mode == "render" {
         let evaluations: Vec<_> = queries
             .iter()
-            .map(|q| output::evaluate_find(&graph, q, 50, true, false, FindMode::Bm25, Some(&index), None))
+            .map(|q| {
+                output::evaluate_find(
+                    &graph,
+                    q,
+                    50,
+                    true,
+                    false,
+                    FindMode::Bm25,
+                    Some(&index),
+                    None,
+                )
+            })
             .collect();
         let t = Instant::now();
         let mut total = 0usize;
@@ -39,7 +50,10 @@ fn main() {
             let s = output::render_find_adaptive_evaluations(&graph, &evaluations, None, false);
             total += s.len();
         }
-        eprintln!("render_find_adaptive x{iters}: {:?} per iter, bytes={total}", t.elapsed() / iters as u32);
+        eprintln!(
+            "render_find_adaptive x{iters}: {:?} per iter, bytes={total}",
+            t.elapsed() / iters as u32
+        );
         return;
     }
 
