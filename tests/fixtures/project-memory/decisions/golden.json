@@ -221,6 +221,16 @@
         "decision:single_page_checkout"
       ],
       "rationale": "Obsolete wizard plus current checkout."
+    },
+    {
+      "id": "multi_db_migration",
+      "kind": "multi",
+      "query": "database migration legacy current orders record",
+      "expected": [
+        "decision:mysql_orders_db",
+        "decision:postgres_orders_db"
+      ],
+      "rationale": "Obsolete MySQL plus current PostgreSQL decision."
     }
   ],
   "no_match": [

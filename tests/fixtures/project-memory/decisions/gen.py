@@ -187,6 +187,7 @@ cases = [
  ("multi_mobile","multi","mobile app cross platform native shared code",["decision:react_native_mobile","decision:kotlin_multiplatform_mobile"],"Obsolete RN plus current KMP."),
  ("multi_events","multi","event queue streaming broker topics ordering",["decision:sqs_event_queue","decision:kafka_event_streaming"],"Obsolete SQS plus current Kafka."),
  ("multi_checkout","multi","checkout page wizard conversion abandonment",["decision:multi_step_checkout","decision:single_page_checkout"],"Obsolete wizard plus current checkout."),
+ ("multi_db_migration","multi","database migration legacy current orders record",["decision:mysql_orders_db","decision:postgres_orders_db"],"Obsolete MySQL plus current PostgreSQL decision."),
 ]
 
 DECISIONS = [d[0] for d in D]
