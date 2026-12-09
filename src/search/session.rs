@@ -120,6 +120,22 @@ impl SearchSession {
         Ok(Self::from_graph(path, graph_file))
     }
 
+    /// Open a session without any write side effects: no JSON->kg migration,
+    /// no in-place legacy upgrade and no derived sidecar refresh. The redb
+    /// handle is released as soon as the graph is loaded into memory.
+    pub fn open_readonly(cwd: &Path, graph: &str, force_legacy_json: bool) -> AppResult<Self> {
+        let graph_root = crate::default_graph_root(cwd);
+        let store = crate::storage::graph_store(cwd, &graph_root, force_legacy_json)
+            .map_err(|error| AppError::graph_required(format!("{error:#}")))?;
+        let path = store
+            .resolve_graph_path_readonly(graph)
+            .map_err(|error| AppError::not_found(format!("{error:#}")))?;
+        let graph_file = store
+            .load_graph_readonly(&path)
+            .map_err(|error| AppError::io(format!("{error:#}")))?;
+        Ok(Self::from_graph(path, graph_file))
+    }
+
     /// Build a session from an already loaded graph (app dispatch / tests).
     pub fn from_graph(path: PathBuf, graph: GraphFile) -> Self {
         Self {

@@ -16,8 +16,23 @@ pub trait GraphStore {
     fn create_graph_path(&self, graph_name: &str) -> PathBuf;
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf>;
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf>;
+    /// Resolve without any migration/write side effects (read-only callers).
+    fn resolve_graph_path_readonly(&self, graph: &str) -> Result<PathBuf> {
+        self.resolve_graph_path(graph)
+    }
+    fn resolve_graph_path_inner(&self, graph: &str, allow_migration: bool) -> Result<PathBuf> {
+        if allow_migration {
+            self.resolve_graph_path(graph)
+        } else {
+            self.resolve_graph_path_readonly(graph)
+        }
+    }
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>>;
     fn load_graph(&self, path: &Path) -> Result<GraphFile>;
+    /// Load without upgrading/migrating or refreshing derived sidecars.
+    fn load_graph_readonly(&self, path: &Path) -> Result<GraphFile> {
+        self.load_graph(path)
+    }
     fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<()>;
 }
 
@@ -130,7 +145,12 @@ impl JsonGraphStore {
         Ok(())
     }
 
-    fn resolve_json_or_kg(&self, json_path: PathBuf, kg_path: PathBuf) -> Result<Option<PathBuf>> {
+    fn resolve_json_or_kg_mode(
+        &self,
+        json_path: PathBuf,
+        kg_path: PathBuf,
+        allow_migration: bool,
+    ) -> Result<Option<PathBuf>> {
         if self.force_legacy_json {
             if json_path.exists() {
                 return Ok(Some(json_path));
@@ -145,8 +165,11 @@ impl JsonGraphStore {
             return Ok(Some(kg_path));
         }
         if json_path.exists() {
-            self.migrate_json_to_kg(&json_path, &kg_path)?;
-            return Ok(Some(kg_path));
+            if allow_migration {
+                self.migrate_json_to_kg(&json_path, &kg_path)?;
+                return Ok(Some(kg_path));
+            }
+            return Ok(Some(json_path));
         }
         Ok(None)
     }
@@ -456,6 +479,18 @@ impl GraphStore for JsonGraphStore {
     }
 
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf> {
+        self.resolve_graph_path_inner(graph, true)
+    }
+
+    fn resolve_graph_path_readonly(&self, graph: &str) -> Result<PathBuf> {
+        self.resolve_graph_path_inner(graph, false)
+    }
+
+    fn load_graph_readonly(&self, path: &Path) -> Result<GraphFile> {
+        GraphFile::load(path)
+    }
+
+    fn resolve_graph_path_inner(&self, graph: &str, allow_migration: bool) -> Result<PathBuf> {
         if let Some(path) = self.config_graph_path(graph)
             && path.is_file()
         {
@@ -463,7 +498,9 @@ impl GraphStore for JsonGraphStore {
                 && path.extension().and_then(|ext| ext.to_str()) == Some("json")
             {
                 let kg_path = path.with_extension("kg");
-                if let Some(resolved) = self.resolve_json_or_kg(path.clone(), kg_path)? {
+                if let Some(resolved) =
+                    self.resolve_json_or_kg_mode(path.clone(), kg_path, allow_migration)?
+                {
                     return Ok(resolved);
                 }
             }
@@ -476,7 +513,7 @@ impl GraphStore for JsonGraphStore {
             if direct.is_file() {
                 return Ok(direct);
             }
-            if let Some(path) = self.resolve_json_or_kg(json, kg)? {
+            if let Some(path) = self.resolve_json_or_kg_mode(json, kg, allow_migration)? {
                 return Ok(path);
             }
         }
@@ -492,15 +529,17 @@ impl GraphStore for JsonGraphStore {
                 return Ok(candidate);
             }
         }
-        if let Some(path) = self.resolve_json_or_kg(
+        if let Some(path) = self.resolve_json_or_kg_mode(
             self.cwd.join(format!("{graph}.json")),
             self.cwd.join(format!("{graph}.kg")),
+            allow_migration,
         )? {
             return Ok(path);
         }
-        if let Some(path) = self.resolve_json_or_kg(
+        if let Some(path) = self.resolve_json_or_kg_mode(
             self.graph_root.join(format!("{graph}.json")),
             self.graph_root.join(format!("{graph}.kg")),
+            allow_migration,
         )? {
             return Ok(path);
         }
