@@ -12,7 +12,7 @@ Replace workflow_review_is_read_only_and_followed_by_explicit_edit's use of miss
 
 ## Documentation
 
-Roadmap lists only active changes and links historical archive for 1–6; status archived is not release-ready. Update docs/release-verification.md stale statement that quality review is absent; migration/read behavior follows sprint 7, not old changelog. Reconcile CHANGELOG Unreleased vs historical 0.3.0 with actual release tag/history; preserve historical feedback statement only in historical section, do not invent release dates. README/skill/MCP/SCL/help and examples accurately reflect supported scope and flags. Fix links; verify documented quickstart through actual binaries in temp directory. Document Rust MSRV, CI matrix and supported artifacts (Linux x86_64, macOS Intel/ARM; Windows test-only unless explicitly changed). No version bump or publishing until sprint 12.
+Roadmap lists only active changes and links historical archive for 1–6; status archived is not release-ready. Update docs/release-verification.md stale statement that quality review is absent; migration/read behavior follows sprint 7, not old changelog. Reconcile CHANGELOG Unreleased vs historical 0.3.0 with actual release tag/history; preserve historical feedback statement only in historical section, do not invent release dates. README/skill/MCP/SCL/help and examples accurately reflect supported scope and flags. Fix links; verify documented quickstart through actual binaries in temp directory. Document Rust MSRV, CI matrix and supported artifacts (Linux x86_64, macOS Intel/ARM; Windows test-only unless explicitly changed). No version bump before the prepare-stable-release change (sprint 13); publication always requires separate authorization.
 
 ## Ownership
 
