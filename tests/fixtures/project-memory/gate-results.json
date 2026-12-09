@@ -1,0 +1,4634 @@
+{
+ "note": "11.9 gate evidence: per-query ranked-find results (k=5) and baseline aggregates",
+ "kg": "/Users/mario/.local/share/opencode/worktree/bc9dceed26dd761460f41408f4fb6108e65d25ac/evaluate-agent-memory-quality/target/debug/kg",
+ "corpora": {
+  "architecture": {
+   "aggregate": {
+    "fuzzy": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/architecture/v1",
+     "hit_rate": 0.9545454545454546,
+     "hits_any": 21,
+     "k": 5,
+     "mode": "fuzzy",
+     "mrr": 0.8121212121212121,
+     "ndcg_at_k": 0.8452552156319743,
+     "no_match_cases": 5,
+     "precision_at_k": 0.24545454545454548,
+     "recall_at_k": 0.75,
+     "top1_hits": 16,
+     "top1_rate": 0.7272727272727273
+    },
+    "bm25": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/architecture/v1",
+     "hit_rate": 0.9090909090909091,
+     "hits_any": 20,
+     "k": 5,
+     "mode": "bm25",
+     "mrr": 0.856060606060606,
+     "ndcg_at_k": 0.8621451208885584,
+     "no_match_cases": 5,
+     "precision_at_k": 0.22727272727272732,
+     "recall_at_k": 0.7071428571428572,
+     "top1_hits": 18,
+     "top1_rate": 0.8181818181818182
+    },
+    "hybrid": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/architecture/v1",
+     "hit_rate": 0.9545454545454546,
+     "hits_any": 21,
+     "k": 5,
+     "mode": "hybrid",
+     "mrr": 0.8522727272727273,
+     "ndcg_at_k": 0.8676739298080176,
+     "no_match_cases": 5,
+     "precision_at_k": 0.23636363636363644,
+     "recall_at_k": 0.7380952380952381,
+     "top1_hits": 17,
+     "top1_rate": 0.7727272727272727
+    }
+   },
+   "per_query": [
+    {
+     "case": "exact_id_locker",
+     "kind": "exact",
+     "query": "service:locker_service",
+     "mode": "fuzzy",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "bug:locker_pin_race",
+      "service:order_service",
+      "service:payment_service",
+      "service:auth_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_orders_db",
+     "kind": "exact",
+     "query": "datastore:orders_db",
+     "mode": "fuzzy",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "service:order_service",
+      "decision:postgres_primary_db",
+      "concept:proof_of_delivery",
+      "decision:mongodb_prototype"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_gateway",
+     "kind": "exact",
+     "query": "API Gateway",
+     "mode": "fuzzy",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "interface:driver_api",
+      "interface:parcel_tracking_api",
+      "convention:error_codes"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_polish_locker",
+     "kind": "alias",
+     "query": "Paczkomaty",
+     "mode": "fuzzy",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "interface:api_gateway",
+      "service:notification_service",
+      "bug:locker_pin_race",
+      "concept:locker_compartment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_brama",
+     "kind": "alias",
+     "query": "Brama API",
+     "mode": "fuzzy",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "interface:driver_api",
+      "interface:parcel_tracking_api",
+      "convention:error_codes"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_magistrala",
+     "kind": "alias",
+     "query": "Magistrala zdarzen",
+     "mode": "fuzzy",
+     "expected": [
+      "interface:event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "datastore:tracking_event_store",
+      "convention:event_naming",
+      "service:order_service",
+      "service:payment_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_notification",
+     "kind": "typo",
+     "query": "notificaton servce",
+     "mode": "fuzzy",
+     "expected": [
+      "service:notification_service"
+     ],
+     "top": [
+      "service:notification_service",
+      "service:locker_service",
+      "service:order_service",
+      "service:payment_service",
+      "service:auth_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_geokoder",
+     "kind": "typo",
+     "query": "geokder",
+     "mode": "fuzzy",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [
+      "service:geocoder",
+      "service:payment_service",
+      "service:route_optimizer",
+      "datastore:redis_cache",
+      "service:address_validator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_idempotency",
+     "kind": "fact",
+     "query": "idempotency key charge payment",
+     "mode": "fuzzy",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "service:payment_service",
+      "decision:locker_first",
+      "service:label_service",
+      "interface:event_bus",
+      "decision:postgres_primary_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_rate_limit",
+     "kind": "fact",
+     "query": "rate limit 1000 requests JWT",
+     "mode": "fuzzy",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "rule:weight_limits",
+      "rule:cod_value_limit",
+      "decision:locker_first",
+      "rule:max_delivery_attempts",
+      "interface:api_gateway"
+     ],
+     "first_expected_rank": 5,
+     "reciprocal_rank": 0.2,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_gdpr",
+     "kind": "fact",
+     "query": "tracking identifiers anonymised 12 months",
+     "mode": "fuzzy",
+     "expected": [
+      "rule:gdpr_retention"
+     ],
+     "top": [
+      "service:tracking_service",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector",
+      "datastore:tracking_event_store",
+      "concept:tracking_status"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "note_firmware",
+     "kind": "note",
+     "query": "actuator firmware torque rollback",
+     "mode": "fuzzy",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "service:payment_service",
+      "concept:proof_of_delivery",
+      "decision:postgres_primary_db",
+      "process:courier_onboarding"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_partition",
+     "kind": "note",
+     "query": "monthly partitions reporting queries pruning",
+     "mode": "fuzzy",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "process:courier_onboarding",
+      "process:returns_flow",
+      "interface:api_gateway",
+      "service:payment_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_payment_bus",
+     "kind": "relationship",
+     "query": "payment idempotency publishes event bus",
+     "mode": "fuzzy",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "interface:event_bus",
+      "decision:kafka_event_bus",
+      "service:payment_service",
+      "decision:rabbitmq_event_bus",
+      "datastore:tracking_event_store"
+     ],
+     "first_expected_rank": 3,
+     "reciprocal_rank": 0.3333333333333333,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_tracking_event",
+     "kind": "relationship",
+     "query": "tracking read model event stream replay",
+     "mode": "fuzzy",
+     "expected": [
+      "service:tracking_projector"
+     ],
+     "top": [
+      "datastore:tracking_event_store",
+      "service:tracking_projector",
+      "service:tracking_service",
+      "interface:event_bus",
+      "decision:kafka_event_bus"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_geocoder_cache",
+     "kind": "relationship",
+     "query": "geocoder cache redis address coordinates",
+     "mode": "fuzzy",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [
+      "datastore:redis_cache",
+      "service:address_validator",
+      "service:geocoder",
+      "service:order_service",
+      "process:failed_delivery"
+     ],
+     "first_expected_rank": 3,
+     "reciprocal_rank": 0.3333333333333333,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_tracking",
+     "kind": "multi",
+     "query": "tracking",
+     "mode": "fuzzy",
+     "expected": [
+      "service:tracking_service",
+      "service:tracking_projector",
+      "interface:parcel_tracking_api",
+      "datastore:tracking_event_store",
+      "concept:tracking_status"
+     ],
+     "top": [
+      "service:tracking_service",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector",
+      "datastore:tracking_event_store",
+      "concept:tracking_status"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_delivery_fail",
+     "kind": "multi",
+     "query": "failed delivery attempts locker redirect",
+     "mode": "fuzzy",
+     "expected": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "process:delivery_attempt"
+     ],
+     "top": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "decision:locker_first",
+      "service:locker_service",
+      "process:delivery_attempt"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kafka",
+     "kind": "temporal",
+     "query": "Kafka event bus decision replay retention",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kafka_event_bus"
+     ],
+     "top": [
+      "decision:kafka_event_bus",
+      "interface:event_bus",
+      "decision:rabbitmq_event_bus",
+      "datastore:tracking_event_store",
+      "rule:gdpr_retention"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_rabbitmq",
+     "kind": "temporal",
+     "query": "RabbitMQ event bus replaced",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:rabbitmq_event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "decision:rabbitmq_event_bus",
+      "decision:kafka_event_bus",
+      "datastore:tracking_event_store",
+      "convention:event_naming"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_cod_limit",
+     "kind": "fact",
+     "query": "COD max declared value prepayment",
+     "mode": "fuzzy",
+     "expected": [
+      "rule:cod_value_limit"
+     ],
+     "top": [
+      "rule:cod_value_limit",
+      "rule:max_delivery_attempts",
+      "concept:cod_shipment",
+      "convention:error_codes",
+      "service:geocoder"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pobranie",
+     "kind": "alias",
+     "query": "Pobranie",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:cod_shipment"
+     ],
+     "top": [
+      "concept:cod_shipment",
+      "rule:cod_value_limit",
+      "concept:proof_of_delivery",
+      "rule:max_delivery_attempts",
+      "process:delivery_attempt"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_linguistics",
+     "kind": "no_match",
+     "query": "onomatopoeia sesquipedalian",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_locker",
+     "kind": "exact",
+     "query": "service:locker_service",
+     "mode": "bm25",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "bug:locker_pin_race",
+      "service:route_optimizer",
+      "service:returns_service",
+      "concept:parcel_locker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_orders_db",
+     "kind": "exact",
+     "query": "datastore:orders_db",
+     "mode": "bm25",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "service:order_service",
+      "decision:postgres_primary_db",
+      "datastore:tracking_event_store",
+      "rule:gdpr_retention"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_gateway",
+     "kind": "exact",
+     "query": "API Gateway",
+     "mode": "bm25",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "service:auth_service",
+      "convention:error_codes",
+      "interface:driver_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_polish_locker",
+     "kind": "alias",
+     "query": "Paczkomaty",
+     "mode": "bm25",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "interface:api_gateway",
+      "service:notification_service",
+      "bug:locker_pin_race",
+      "concept:locker_compartment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_brama",
+     "kind": "alias",
+     "query": "Brama API",
+     "mode": "bm25",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "service:auth_service",
+      "convention:error_codes",
+      "interface:driver_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_magistrala",
+     "kind": "alias",
+     "query": "Magistrala zdarzen",
+     "mode": "bm25",
+     "expected": [
+      "interface:event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "convention:event_naming",
+      "datastore:tracking_event_store",
+      "service:order_service",
+      "service:payment_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_notification",
+     "kind": "typo",
+     "query": "notificaton servce",
+     "mode": "bm25",
+     "expected": [
+      "service:notification_service"
+     ],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "typo_geokoder",
+     "kind": "typo",
+     "query": "geokder",
+     "mode": "bm25",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "fact_idempotency",
+     "kind": "fact",
+     "query": "idempotency key charge payment",
+     "mode": "bm25",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "service:payment_service",
+      "decision:postgres_primary_db",
+      "interface:event_bus",
+      "concept:cod_shipment",
+      "interface:api_gateway"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_rate_limit",
+     "kind": "fact",
+     "query": "rate limit 1000 requests JWT",
+     "mode": "bm25",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "datastore:redis_cache",
+      "rule:cod_value_limit",
+      "rule:weight_limits",
+      "rule:max_delivery_attempts"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_gdpr",
+     "kind": "fact",
+     "query": "tracking identifiers anonymised 12 months",
+     "mode": "bm25",
+     "expected": [
+      "rule:gdpr_retention"
+     ],
+     "top": [
+      "rule:gdpr_retention",
+      "service:tracking_service",
+      "datastore:tracking_event_store",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_firmware",
+     "kind": "note",
+     "query": "actuator firmware torque rollback",
+     "mode": "bm25",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "service:label_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_partition",
+     "kind": "note",
+     "query": "monthly partitions reporting queries pruning",
+     "mode": "bm25",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "concept:parcel_locker",
+      "decision:postgres_primary_db",
+      "rule:gdpr_retention",
+      "decision:api_versioning"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_payment_bus",
+     "kind": "relationship",
+     "query": "payment idempotency publishes event bus",
+     "mode": "bm25",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "interface:event_bus",
+      "service:payment_service",
+      "decision:kafka_event_bus",
+      "decision:rabbitmq_event_bus",
+      "service:tracking_projector"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_tracking_event",
+     "kind": "relationship",
+     "query": "tracking read model event stream replay",
+     "mode": "bm25",
+     "expected": [
+      "service:tracking_projector"
+     ],
+     "top": [
+      "service:tracking_projector",
+      "interface:event_bus",
+      "datastore:tracking_event_store",
+      "decision:kafka_event_bus",
+      "service:tracking_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_geocoder_cache",
+     "kind": "relationship",
+     "query": "geocoder cache redis address coordinates",
+     "mode": "bm25",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [
+      "service:geocoder",
+      "datastore:redis_cache",
+      "service:route_optimizer",
+      "service:address_validator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_tracking",
+     "kind": "multi",
+     "query": "tracking",
+     "mode": "bm25",
+     "expected": [
+      "service:tracking_service",
+      "service:tracking_projector",
+      "interface:parcel_tracking_api",
+      "datastore:tracking_event_store",
+      "concept:tracking_status"
+     ],
+     "top": [
+      "service:tracking_service",
+      "datastore:tracking_event_store",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector",
+      "rule:gdpr_retention"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_delivery_fail",
+     "kind": "multi",
+     "query": "failed delivery attempts locker redirect",
+     "mode": "bm25",
+     "expected": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "process:delivery_attempt"
+     ],
+     "top": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "decision:locker_first",
+      "process:delivery_attempt",
+      "service:route_optimizer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kafka",
+     "kind": "temporal",
+     "query": "Kafka event bus decision replay retention",
+     "mode": "bm25",
+     "expected": [
+      "decision:kafka_event_bus"
+     ],
+     "top": [
+      "decision:kafka_event_bus",
+      "interface:event_bus",
+      "decision:rabbitmq_event_bus",
+      "service:tracking_projector",
+      "service:payment_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_rabbitmq",
+     "kind": "temporal",
+     "query": "RabbitMQ event bus replaced",
+     "mode": "bm25",
+     "expected": [
+      "decision:rabbitmq_event_bus"
+     ],
+     "top": [
+      "decision:kafka_event_bus",
+      "interface:event_bus",
+      "decision:rabbitmq_event_bus",
+      "service:tracking_projector",
+      "convention:event_naming"
+     ],
+     "first_expected_rank": 3,
+     "reciprocal_rank": 0.3333333333333333,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_cod_limit",
+     "kind": "fact",
+     "query": "COD max declared value prepayment",
+     "mode": "bm25",
+     "expected": [
+      "rule:cod_value_limit"
+     ],
+     "top": [
+      "rule:cod_value_limit",
+      "concept:cod_shipment",
+      "service:pricing_service",
+      "rule:max_delivery_attempts",
+      "rule:weight_limits"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pobranie",
+     "kind": "alias",
+     "query": "Pobranie",
+     "mode": "bm25",
+     "expected": [
+      "concept:cod_shipment"
+     ],
+     "top": [
+      "concept:cod_shipment",
+      "rule:cod_value_limit"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_linguistics",
+     "kind": "no_match",
+     "query": "onomatopoeia sesquipedalian",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_locker",
+     "kind": "exact",
+     "query": "service:locker_service",
+     "mode": "hybrid",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "service:order_service",
+      "service:payment_service",
+      "concept:parcel_locker",
+      "service:auth_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_orders_db",
+     "kind": "exact",
+     "query": "datastore:orders_db",
+     "mode": "hybrid",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "service:order_service",
+      "decision:postgres_primary_db",
+      "datastore:tracking_event_store",
+      "interface:event_bus"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_gateway",
+     "kind": "exact",
+     "query": "API Gateway",
+     "mode": "hybrid",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "interface:driver_api",
+      "interface:parcel_tracking_api",
+      "service:order_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_polish_locker",
+     "kind": "alias",
+     "query": "Paczkomaty",
+     "mode": "hybrid",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "interface:api_gateway",
+      "service:notification_service",
+      "bug:locker_pin_race",
+      "concept:locker_compartment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_brama",
+     "kind": "alias",
+     "query": "Brama API",
+     "mode": "hybrid",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "decision:api_versioning",
+      "interface:driver_api",
+      "interface:parcel_tracking_api",
+      "service:locker_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_magistrala",
+     "kind": "alias",
+     "query": "Magistrala zdarzen",
+     "mode": "hybrid",
+     "expected": [
+      "interface:event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "datastore:tracking_event_store",
+      "service:order_service",
+      "service:payment_service",
+      "convention:event_naming"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_notification",
+     "kind": "typo",
+     "query": "notificaton servce",
+     "mode": "hybrid",
+     "expected": [
+      "service:notification_service"
+     ],
+     "top": [
+      "service:notification_service",
+      "service:locker_service",
+      "service:order_service",
+      "service:payment_service",
+      "service:auth_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_geokoder",
+     "kind": "typo",
+     "query": "geokder",
+     "mode": "hybrid",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [
+      "service:geocoder",
+      "service:payment_service",
+      "service:route_optimizer",
+      "datastore:redis_cache",
+      "service:address_validator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_idempotency",
+     "kind": "fact",
+     "query": "idempotency key charge payment",
+     "mode": "hybrid",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "service:payment_service",
+      "interface:event_bus",
+      "decision:postgres_primary_db",
+      "interface:api_gateway",
+      "service:auth_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_rate_limit",
+     "kind": "fact",
+     "query": "rate limit 1000 requests JWT",
+     "mode": "hybrid",
+     "expected": [
+      "interface:api_gateway"
+     ],
+     "top": [
+      "interface:api_gateway",
+      "rule:max_delivery_attempts",
+      "rule:weight_limits",
+      "rule:cod_value_limit",
+      "datastore:redis_cache"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_gdpr",
+     "kind": "fact",
+     "query": "tracking identifiers anonymised 12 months",
+     "mode": "hybrid",
+     "expected": [
+      "rule:gdpr_retention"
+     ],
+     "top": [
+      "rule:gdpr_retention",
+      "service:tracking_service",
+      "datastore:tracking_event_store",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_firmware",
+     "kind": "note",
+     "query": "actuator firmware torque rollback",
+     "mode": "hybrid",
+     "expected": [
+      "service:locker_service"
+     ],
+     "top": [
+      "service:locker_service",
+      "service:label_service",
+      "service:payment_service",
+      "concept:proof_of_delivery",
+      "decision:postgres_primary_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_partition",
+     "kind": "note",
+     "query": "monthly partitions reporting queries pruning",
+     "mode": "hybrid",
+     "expected": [
+      "datastore:orders_db"
+     ],
+     "top": [
+      "datastore:orders_db",
+      "concept:parcel_locker",
+      "decision:postgres_primary_db",
+      "rule:gdpr_retention",
+      "decision:api_versioning"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_payment_bus",
+     "kind": "relationship",
+     "query": "payment idempotency publishes event bus",
+     "mode": "hybrid",
+     "expected": [
+      "service:payment_service"
+     ],
+     "top": [
+      "interface:event_bus",
+      "service:payment_service",
+      "decision:kafka_event_bus",
+      "datastore:tracking_event_store",
+      "service:tracking_projector"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_tracking_event",
+     "kind": "relationship",
+     "query": "tracking read model event stream replay",
+     "mode": "hybrid",
+     "expected": [
+      "service:tracking_projector"
+     ],
+     "top": [
+      "interface:event_bus",
+      "datastore:tracking_event_store",
+      "decision:kafka_event_bus",
+      "service:tracking_projector",
+      "service:tracking_service"
+     ],
+     "first_expected_rank": 4,
+     "reciprocal_rank": 0.25,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_geocoder_cache",
+     "kind": "relationship",
+     "query": "geocoder cache redis address coordinates",
+     "mode": "hybrid",
+     "expected": [
+      "service:geocoder"
+     ],
+     "top": [
+      "datastore:redis_cache",
+      "service:geocoder",
+      "service:address_validator",
+      "service:route_optimizer",
+      "service:order_service"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_tracking",
+     "kind": "multi",
+     "query": "tracking",
+     "mode": "hybrid",
+     "expected": [
+      "service:tracking_service",
+      "service:tracking_projector",
+      "interface:parcel_tracking_api",
+      "datastore:tracking_event_store",
+      "concept:tracking_status"
+     ],
+     "top": [
+      "service:tracking_service",
+      "datastore:tracking_event_store",
+      "interface:parcel_tracking_api",
+      "service:tracking_projector",
+      "concept:tracking_status"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_delivery_fail",
+     "kind": "multi",
+     "query": "failed delivery attempts locker redirect",
+     "mode": "hybrid",
+     "expected": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "process:delivery_attempt"
+     ],
+     "top": [
+      "process:failed_delivery",
+      "rule:max_delivery_attempts",
+      "decision:locker_first",
+      "service:locker_service",
+      "concept:parcel_locker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kafka",
+     "kind": "temporal",
+     "query": "Kafka event bus decision replay retention",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kafka_event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "decision:kafka_event_bus",
+      "service:payment_service",
+      "datastore:tracking_event_store",
+      "rule:gdpr_retention"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_rabbitmq",
+     "kind": "temporal",
+     "query": "RabbitMQ event bus replaced",
+     "mode": "hybrid",
+     "expected": [
+      "decision:rabbitmq_event_bus"
+     ],
+     "top": [
+      "interface:event_bus",
+      "decision:kafka_event_bus",
+      "datastore:tracking_event_store",
+      "service:payment_service",
+      "service:tracking_projector"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "fact_cod_limit",
+     "kind": "fact",
+     "query": "COD max declared value prepayment",
+     "mode": "hybrid",
+     "expected": [
+      "rule:cod_value_limit"
+     ],
+     "top": [
+      "rule:cod_value_limit",
+      "rule:max_delivery_attempts",
+      "concept:cod_shipment",
+      "convention:error_codes",
+      "service:pricing_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pobranie",
+     "kind": "alias",
+     "query": "Pobranie",
+     "mode": "hybrid",
+     "expected": [
+      "concept:cod_shipment"
+     ],
+     "top": [
+      "concept:cod_shipment",
+      "rule:cod_value_limit",
+      "concept:proof_of_delivery",
+      "rule:max_delivery_attempts",
+      "process:delivery_attempt"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_linguistics",
+     "kind": "no_match",
+     "query": "onomatopoeia sesquipedalian",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    }
+   ]
+  },
+  "debugging": {
+   "aggregate": {
+    "fuzzy": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/debugging/v1",
+     "hit_rate": 1.0,
+     "hits_any": 22,
+     "k": 5,
+     "mode": "fuzzy",
+     "mrr": 0.9431818181818182,
+     "ndcg_at_k": 0.9573457414384023,
+     "no_match_cases": 5,
+     "precision_at_k": 0.2545454545454546,
+     "recall_at_k": 0.7857142857142857,
+     "top1_hits": 20,
+     "top1_rate": 0.9090909090909091
+    },
+    "bm25": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/debugging/v1",
+     "hit_rate": 1.0,
+     "hits_any": 22,
+     "k": 5,
+     "mode": "bm25",
+     "mrr": 1.0,
+     "ndcg_at_k": 1.0,
+     "no_match_cases": 5,
+     "precision_at_k": 0.2545454545454546,
+     "recall_at_k": 0.7857142857142857,
+     "top1_hits": 22,
+     "top1_rate": 1.0
+    },
+    "hybrid": {
+     "cases": 22,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/debugging/v1",
+     "hit_rate": 1.0,
+     "hits_any": 22,
+     "k": 5,
+     "mode": "hybrid",
+     "mrr": 0.9772727272727273,
+     "ndcg_at_k": 0.9832240797077936,
+     "no_match_cases": 5,
+     "precision_at_k": 0.2545454545454546,
+     "recall_at_k": 0.7857142857142857,
+     "top1_hits": 21,
+     "top1_rate": 0.9545454545454546
+    }
+   },
+   "per_query": [
+    {
+     "case": "exact_id_dlq",
+     "kind": "exact",
+     "query": "datastore:dead_letter_queue",
+     "mode": "fuzzy",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "datastore:dead_letter_queue",
+      "process:db_failover",
+      "concept:queue_backlog",
+      "process:dlq_replay",
+      "datastore:metrics_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_runbook",
+     "kind": "exact",
+     "query": "process:invoice_duplicate_runbook",
+     "mode": "fuzzy",
+     "expected": [
+      "process:invoice_duplicate_runbook"
+     ],
+     "top": [
+      "process:invoice_duplicate_runbook",
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "bug:tz_dst_invoice",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_reconciler",
+     "kind": "exact",
+     "query": "Payment Reconciler",
+     "mode": "fuzzy",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "process:nightly_reconciliation",
+      "concept:circuit_breaker",
+      "concept:error_econnreset",
+      "service:pdf_renderer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_duplikaty",
+     "kind": "alias",
+     "query": "Duplikaty faktur",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "datastore:invoice_archive",
+      "process:invoice_duplicate_runbook",
+      "concept:stale_exchange_rates"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_kolejka",
+     "kind": "alias",
+     "query": "Zator kolejki",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:queue_backlog"
+     ],
+     "top": [
+      "concept:queue_backlog",
+      "concept:error_etimeout",
+      "datastore:metrics_store",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_czcionki",
+     "kind": "alias",
+     "query": "Brak czcionek",
+     "mode": "fuzzy",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "concept:circuit_breaker",
+      "concept:missing_tax_id",
+      "concept:pdf_corruption",
+      "service:email_dispatcher"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_dlq",
+     "kind": "typo",
+     "query": "dead leter replay batch",
+     "mode": "fuzzy",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "service:audit_logger",
+      "rule:dlq_retention",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_reconciler",
+     "kind": "typo",
+     "query": "paymnt reconciler nightly",
+     "mode": "fuzzy",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "process:nightly_reconciliation",
+      "concept:duplicate_invoices",
+      "concept:circuit_breaker",
+      "concept:error_etimeout"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_duplicate",
+     "kind": "symptom",
+     "query": "same invoice number issued twice",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "process:invoice_duplicate_runbook",
+      "bug:tz_dst_invoice",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_pdf",
+     "kind": "symptom",
+     "query": "blank pages garbled glyphs broken pdf",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:pdf_corruption"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "feature:status_page",
+      "process:db_failover"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_bounce",
+     "kind": "symptom",
+     "query": "sudden rise hard bounces stale addresses",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:email_bounce_spike"
+     ],
+     "top": [
+      "concept:email_bounce_spike",
+      "concept:stale_exchange_rates",
+      "datastore:metrics_store",
+      "concept:error_econnreset",
+      "datastore:dead_letter_queue"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_econnreset",
+     "kind": "fact",
+     "query": "upstream resets idle keepalive connections",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "process:invoice_duplicate_runbook",
+      "process:backup_restore_drill",
+      "service:audit_logger",
+      "process:certificate_rotation"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_etimeout",
+     "kind": "fact",
+     "query": "pool exhaustion peak reports sixty seconds",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:error_etimeout"
+     ],
+     "top": [
+      "concept:error_etimeout",
+      "service:report_exporter",
+      "process:invoice_duplicate_runbook",
+      "process:rollback_release",
+      "process:backup_restore_drill"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_sequences",
+     "kind": "fact",
+     "query": "invoice numbers unique tenant sequence database",
+     "mode": "fuzzy",
+     "expected": [
+      "service:invoice_generator"
+     ],
+     "top": [
+      "service:invoice_generator",
+      "process:invoice_duplicate_runbook",
+      "concept:duplicate_invoices",
+      "process:db_failover",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_keepalive",
+     "kind": "note",
+     "query": "load balancer idle timeout sixty seconds keepalive seventy five",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:load_balancer",
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "process:db_failover",
+      "process:invoice_duplicate_runbook"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_poison",
+     "kind": "note",
+     "query": "poison message corrupted tenant loops forever quarantine",
+     "mode": "fuzzy",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "service:tenant_provisioner",
+      "concept:pdf_corruption",
+      "concept:tenant_quota",
+      "datastore:dead_letter_queue",
+      "concept:error_etimeout"
+     ],
+     "first_expected_rank": 4,
+     "reciprocal_rank": 0.25,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pdf_fonts",
+     "kind": "relationship",
+     "query": "pdf glyphs empty boxes font bundle renderer",
+     "mode": "fuzzy",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "concept:pdf_corruption",
+      "process:db_failover",
+      "process:certificate_rotation"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_replay_dlq",
+     "kind": "relationship",
+     "query": "replay parked messages dead letter batch hundred",
+     "mode": "fuzzy",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "process:invoice_duplicate_runbook",
+      "service:audit_logger",
+      "rule:dlq_retention"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_fx_stale",
+     "kind": "relationship",
+     "query": "exchange rates older window fetcher alarm",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:stale_exchange_rates"
+     ],
+     "top": [
+      "concept:stale_exchange_rates",
+      "service:fx_rate_fetcher",
+      "service:invoice_generator",
+      "concept:rate_limiting",
+      "process:certificate_rotation"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_conn_errors",
+     "kind": "multi",
+     "query": "connection errors upstream refused timeout reset",
+     "mode": "fuzzy",
+     "expected": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "concept:error_econnrefused"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:error_econnrefused",
+      "concept:error_etimeout",
+      "service:report_exporter",
+      "process:invoice_duplicate_runbook"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pdf_cluster",
+     "kind": "multi",
+     "query": "pdf renderer fonts corruption glyphs",
+     "mode": "fuzzy",
+     "expected": [
+      "service:pdf_renderer",
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "process:db_failover",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_email_cluster",
+     "kind": "multi",
+     "query": "email dispatcher bounce retry",
+     "mode": "fuzzy",
+     "expected": [
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "bug:retry_storm"
+     ],
+     "top": [
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "bug:retry_storm",
+      "service:thumbnail_worker",
+      "concept:circuit_breaker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_sajgon",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_dlq",
+     "kind": "exact",
+     "query": "datastore:dead_letter_queue",
+     "mode": "bm25",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "datastore:dead_letter_queue",
+      "process:dlq_replay",
+      "datastore:metrics_store",
+      "rule:dlq_retention",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_runbook",
+     "kind": "exact",
+     "query": "process:invoice_duplicate_runbook",
+     "mode": "bm25",
+     "expected": [
+      "process:invoice_duplicate_runbook"
+     ],
+     "top": [
+      "process:invoice_duplicate_runbook",
+      "concept:duplicate_invoices",
+      "rule:escalation_policy",
+      "service:invoice_generator",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_reconciler",
+     "kind": "exact",
+     "query": "Payment Reconciler",
+     "mode": "bm25",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "process:nightly_reconciliation",
+      "concept:circuit_breaker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_duplikaty",
+     "kind": "alias",
+     "query": "Duplikaty faktur",
+     "mode": "bm25",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "datastore:invoice_archive",
+      "process:invoice_duplicate_runbook",
+      "service:pdf_renderer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_kolejka",
+     "kind": "alias",
+     "query": "Zator kolejki",
+     "mode": "bm25",
+     "expected": [
+      "concept:queue_backlog"
+     ],
+     "top": [
+      "concept:queue_backlog",
+      "concept:error_etimeout",
+      "datastore:metrics_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_czcionki",
+     "kind": "alias",
+     "query": "Brak czcionek",
+     "mode": "bm25",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "concept:missing_tax_id",
+      "concept:pdf_corruption"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_dlq",
+     "kind": "typo",
+     "query": "dead leter replay batch",
+     "mode": "bm25",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "rule:dlq_retention",
+      "service:invoice_generator",
+      "service:webhook_relayer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_reconciler",
+     "kind": "typo",
+     "query": "paymnt reconciler nightly",
+     "mode": "bm25",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "process:nightly_reconciliation",
+      "concept:duplicate_invoices",
+      "concept:circuit_breaker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_duplicate",
+     "kind": "symptom",
+     "query": "same invoice number issued twice",
+     "mode": "bm25",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "process:invoice_duplicate_runbook",
+      "bug:tz_dst_invoice",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_pdf",
+     "kind": "symptom",
+     "query": "blank pages garbled glyphs broken pdf",
+     "mode": "bm25",
+     "expected": [
+      "concept:pdf_corruption"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "rule:escalation_policy",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_bounce",
+     "kind": "symptom",
+     "query": "sudden rise hard bounces stale addresses",
+     "mode": "bm25",
+     "expected": [
+      "concept:email_bounce_spike"
+     ],
+     "top": [
+      "concept:email_bounce_spike",
+      "service:email_dispatcher",
+      "concept:stale_exchange_rates",
+      "service:fx_rate_fetcher"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_econnreset",
+     "kind": "fact",
+     "query": "upstream resets idle keepalive connections",
+     "mode": "bm25",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:load_balancer",
+      "concept:error_econnrefused",
+      "concept:error_etimeout",
+      "concept:tenant_quota"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_etimeout",
+     "kind": "fact",
+     "query": "pool exhaustion peak reports sixty seconds",
+     "mode": "bm25",
+     "expected": [
+      "concept:error_etimeout"
+     ],
+     "top": [
+      "concept:error_etimeout",
+      "process:nightly_reconciliation",
+      "concept:error_econnreset",
+      "service:report_exporter",
+      "rule:change_freeze"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_sequences",
+     "kind": "fact",
+     "query": "invoice numbers unique tenant sequence database",
+     "mode": "bm25",
+     "expected": [
+      "service:invoice_generator"
+     ],
+     "top": [
+      "service:invoice_generator",
+      "concept:duplicate_invoices",
+      "datastore:metrics_store",
+      "process:invoice_duplicate_runbook",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_keepalive",
+     "kind": "note",
+     "query": "load balancer idle timeout sixty seconds keepalive seventy five",
+     "mode": "bm25",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:load_balancer",
+      "concept:error_etimeout",
+      "service:session_service",
+      "datastore:metrics_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_poison",
+     "kind": "note",
+     "query": "poison message corrupted tenant loops forever quarantine",
+     "mode": "bm25",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "datastore:dead_letter_queue",
+      "process:dlq_replay",
+      "service:invoice_generator",
+      "concept:tenant_quota",
+      "service:file_scanner"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pdf_fonts",
+     "kind": "relationship",
+     "query": "pdf glyphs empty boxes font bundle renderer",
+     "mode": "bm25",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "concept:pdf_corruption",
+      "service:pdf_renderer",
+      "datastore:invoice_archive",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_replay_dlq",
+     "kind": "relationship",
+     "query": "replay parked messages dead letter batch hundred",
+     "mode": "bm25",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "rule:dlq_retention",
+      "service:invoice_generator",
+      "service:webhook_relayer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_fx_stale",
+     "kind": "relationship",
+     "query": "exchange rates older window fetcher alarm",
+     "mode": "bm25",
+     "expected": [
+      "concept:stale_exchange_rates"
+     ],
+     "top": [
+      "concept:stale_exchange_rates",
+      "service:fx_rate_fetcher",
+      "service:invoice_generator",
+      "concept:queue_backlog",
+      "service:tax_calculator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_conn_errors",
+     "kind": "multi",
+     "query": "connection errors upstream refused timeout reset",
+     "mode": "bm25",
+     "expected": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "concept:error_econnrefused"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "concept:error_econnrefused",
+      "concept:load_balancer",
+      "concept:queue_backlog"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pdf_cluster",
+     "kind": "multi",
+     "query": "pdf renderer fonts corruption glyphs",
+     "mode": "bm25",
+     "expected": [
+      "service:pdf_renderer",
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "datastore:invoice_archive",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_email_cluster",
+     "kind": "multi",
+     "query": "email dispatcher bounce retry",
+     "mode": "bm25",
+     "expected": [
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "bug:retry_storm"
+     ],
+     "top": [
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "bug:retry_storm",
+      "concept:circuit_breaker",
+      "concept:rate_limiting"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_sajgon",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_dlq",
+     "kind": "exact",
+     "query": "datastore:dead_letter_queue",
+     "mode": "hybrid",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "datastore:dead_letter_queue",
+      "process:dlq_replay",
+      "concept:queue_backlog",
+      "process:db_failover",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_runbook",
+     "kind": "exact",
+     "query": "process:invoice_duplicate_runbook",
+     "mode": "hybrid",
+     "expected": [
+      "process:invoice_duplicate_runbook"
+     ],
+     "top": [
+      "process:invoice_duplicate_runbook",
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "bug:tz_dst_invoice",
+      "service:pdf_renderer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_name_reconciler",
+     "kind": "exact",
+     "query": "Payment Reconciler",
+     "mode": "hybrid",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "process:nightly_reconciliation",
+      "concept:circuit_breaker",
+      "concept:error_econnreset",
+      "service:pdf_renderer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_duplikaty",
+     "kind": "alias",
+     "query": "Duplikaty faktur",
+     "mode": "hybrid",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "process:invoice_duplicate_runbook",
+      "datastore:invoice_archive",
+      "service:pdf_renderer",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_kolejka",
+     "kind": "alias",
+     "query": "Zator kolejki",
+     "mode": "hybrid",
+     "expected": [
+      "concept:queue_backlog"
+     ],
+     "top": [
+      "concept:queue_backlog",
+      "concept:error_etimeout",
+      "datastore:metrics_store",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_czcionki",
+     "kind": "alias",
+     "query": "Brak czcionek",
+     "mode": "hybrid",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "concept:missing_tax_id",
+      "concept:pdf_corruption",
+      "concept:circuit_breaker",
+      "process:rollback_release"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_dlq",
+     "kind": "typo",
+     "query": "dead leter replay batch",
+     "mode": "hybrid",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "rule:dlq_retention",
+      "service:invoice_generator",
+      "service:webhook_relayer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_reconciler",
+     "kind": "typo",
+     "query": "paymnt reconciler nightly",
+     "mode": "hybrid",
+     "expected": [
+      "service:payment_reconciler"
+     ],
+     "top": [
+      "service:payment_reconciler",
+      "concept:duplicate_invoices",
+      "process:nightly_reconciliation",
+      "concept:circuit_breaker",
+      "concept:error_etimeout"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_duplicate",
+     "kind": "symptom",
+     "query": "same invoice number issued twice",
+     "mode": "hybrid",
+     "expected": [
+      "concept:duplicate_invoices"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "process:invoice_duplicate_runbook",
+      "service:invoice_generator",
+      "bug:tz_dst_invoice",
+      "service:pdf_renderer"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_pdf",
+     "kind": "symptom",
+     "query": "blank pages garbled glyphs broken pdf",
+     "mode": "hybrid",
+     "expected": [
+      "concept:pdf_corruption"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "rule:escalation_policy",
+      "service:invoice_generator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "symptom_bounce",
+     "kind": "symptom",
+     "query": "sudden rise hard bounces stale addresses",
+     "mode": "hybrid",
+     "expected": [
+      "concept:email_bounce_spike"
+     ],
+     "top": [
+      "concept:email_bounce_spike",
+      "concept:stale_exchange_rates",
+      "service:email_dispatcher",
+      "service:fx_rate_fetcher",
+      "concept:error_econnreset"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_econnreset",
+     "kind": "fact",
+     "query": "upstream resets idle keepalive connections",
+     "mode": "hybrid",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:error_econnrefused",
+      "concept:error_etimeout",
+      "concept:load_balancer",
+      "concept:queue_backlog"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_etimeout",
+     "kind": "fact",
+     "query": "pool exhaustion peak reports sixty seconds",
+     "mode": "hybrid",
+     "expected": [
+      "concept:error_etimeout"
+     ],
+     "top": [
+      "concept:error_etimeout",
+      "process:rollback_release",
+      "process:nightly_reconciliation",
+      "concept:error_econnreset",
+      "service:report_exporter"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_sequences",
+     "kind": "fact",
+     "query": "invoice numbers unique tenant sequence database",
+     "mode": "hybrid",
+     "expected": [
+      "service:invoice_generator"
+     ],
+     "top": [
+      "concept:duplicate_invoices",
+      "service:invoice_generator",
+      "process:invoice_duplicate_runbook",
+      "process:db_failover",
+      "bug:tz_dst_invoice"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_keepalive",
+     "kind": "note",
+     "query": "load balancer idle timeout sixty seconds keepalive seventy five",
+     "mode": "hybrid",
+     "expected": [
+      "concept:error_econnreset"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "process:db_failover",
+      "concept:load_balancer",
+      "datastore:metrics_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_poison",
+     "kind": "note",
+     "query": "poison message corrupted tenant loops forever quarantine",
+     "mode": "hybrid",
+     "expected": [
+      "datastore:dead_letter_queue"
+     ],
+     "top": [
+      "datastore:dead_letter_queue",
+      "process:dlq_replay",
+      "service:invoice_generator",
+      "process:invoice_duplicate_runbook",
+      "service:tenant_provisioner"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pdf_fonts",
+     "kind": "relationship",
+     "query": "pdf glyphs empty boxes font bundle renderer",
+     "mode": "hybrid",
+     "expected": [
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "bug:pdf_font_missing",
+      "concept:pdf_corruption",
+      "service:pdf_renderer",
+      "service:invoice_generator",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_replay_dlq",
+     "kind": "relationship",
+     "query": "replay parked messages dead letter batch hundred",
+     "mode": "hybrid",
+     "expected": [
+      "process:dlq_replay"
+     ],
+     "top": [
+      "process:dlq_replay",
+      "datastore:dead_letter_queue",
+      "service:invoice_generator",
+      "concept:queue_backlog",
+      "rule:dlq_retention"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_fx_stale",
+     "kind": "relationship",
+     "query": "exchange rates older window fetcher alarm",
+     "mode": "hybrid",
+     "expected": [
+      "concept:stale_exchange_rates"
+     ],
+     "top": [
+      "concept:stale_exchange_rates",
+      "service:invoice_generator",
+      "service:fx_rate_fetcher",
+      "service:tax_calculator",
+      "concept:queue_backlog"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_conn_errors",
+     "kind": "multi",
+     "query": "connection errors upstream refused timeout reset",
+     "mode": "hybrid",
+     "expected": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "concept:error_econnrefused"
+     ],
+     "top": [
+      "concept:error_econnreset",
+      "concept:error_etimeout",
+      "concept:error_econnrefused",
+      "concept:queue_backlog",
+      "service:report_exporter"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pdf_cluster",
+     "kind": "multi",
+     "query": "pdf renderer fonts corruption glyphs",
+     "mode": "hybrid",
+     "expected": [
+      "service:pdf_renderer",
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing"
+     ],
+     "top": [
+      "concept:pdf_corruption",
+      "bug:pdf_font_missing",
+      "service:pdf_renderer",
+      "service:invoice_generator",
+      "datastore:invoice_archive"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_email_cluster",
+     "kind": "multi",
+     "query": "email dispatcher bounce retry",
+     "mode": "hybrid",
+     "expected": [
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "bug:retry_storm"
+     ],
+     "top": [
+      "bug:retry_storm",
+      "service:email_dispatcher",
+      "concept:email_bounce_spike",
+      "concept:circuit_breaker",
+      "concept:rate_limiting"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "xylem phloem cambium",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_sajgon",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    }
+   ]
+  },
+  "decisions": {
+   "aggregate": {
+    "fuzzy": {
+     "cases": 25,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.2,
+     "false_positives": 1,
+     "fixture_version": "project-memory/decisions/v1",
+     "hit_rate": 0.96,
+     "hits_any": 24,
+     "k": 5,
+     "mode": "fuzzy",
+     "mrr": 0.92,
+     "ndcg_at_k": 0.9272632118516441,
+     "no_match_cases": 5,
+     "precision_at_k": 0.2320000000000001,
+     "recall_at_k": 0.8,
+     "top1_hits": 22,
+     "top1_rate": 0.88
+    },
+    "bm25": {
+     "cases": 25,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.0,
+     "false_positives": 0,
+     "fixture_version": "project-memory/decisions/v1",
+     "hit_rate": 1.0,
+     "hits_any": 25,
+     "k": 5,
+     "mode": "bm25",
+     "mrr": 0.98,
+     "ndcg_at_k": 0.9820260217087857,
+     "no_match_cases": 5,
+     "precision_at_k": 0.2400000000000001,
+     "recall_at_k": 0.8333333333333334,
+     "top1_hits": 24,
+     "top1_rate": 0.96
+    },
+    "hybrid": {
+     "cases": 25,
+     "duplicate_returns": 0,
+     "evaluated": true,
+     "false_positive_rate": 0.2,
+     "false_positives": 1,
+     "fixture_version": "project-memory/decisions/v1",
+     "hit_rate": 0.96,
+     "hits_any": 24,
+     "k": 5,
+     "mode": "hybrid",
+     "mrr": 0.9,
+     "ndcg_at_k": 0.8780658396389618,
+     "no_match_cases": 5,
+     "precision_at_k": 0.21600000000000008,
+     "recall_at_k": 0.7666666666666667,
+     "top1_hits": 21,
+     "top1_rate": 0.84
+    }
+   },
+   "per_query": [
+    {
+     "case": "exact_id_postgres",
+     "kind": "exact",
+     "query": "decision:postgres_orders_db",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "decision:mysql_orders_db",
+      "process:order_picking",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kafka",
+     "kind": "exact",
+     "query": "decision:kafka_event_streaming",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "decision:sqs_event_queue",
+      "convention:event_schema_naming",
+      "decision:microservices_architecture",
+      "decision:postgres_orders_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kmp",
+     "kind": "exact",
+     "query": "decision:kotlin_multiplatform_mobile",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "decision:kafka_event_streaming",
+      "decision:microservices_architecture",
+      "decision:postgres_orders_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pg",
+     "kind": "alias",
+     "query": "Baza Postgres",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "datastore:catalog_store",
+      "decision:mysql_orders_db",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_mikro",
+     "kind": "alias",
+     "query": "Mikroserwisy",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_monolit",
+     "kind": "alias",
+     "query": "Monolit",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:monolith_architecture"
+     ],
+     "top": [
+      "decision:monolith_architecture",
+      "decision:microservices_architecture",
+      "decision:mysql_orders_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_graphql",
+     "kind": "typo",
+     "query": "GraphGL partner gateway",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "decision:graphql_partner_api",
+      "interface:partner_api",
+      "decision:rest_partner_api",
+      "concept:dark_store",
+      "decision:rule_based_pricing"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_kotln",
+     "kind": "typo",
+     "query": "kotln multiplatform mobile",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api",
+      "bug:slot_double_booking",
+      "decision:ml_pricing_engine"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_postgres_jsonb",
+     "kind": "fact",
+     "query": "JSONB flexible basket payloads system record orders",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "concept:grocery_basket",
+      "rule:minimum_basket_value"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_kafka_replay",
+     "kind": "fact",
+     "query": "replay window fourteen days retained topics",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "process:returns_handling",
+      "rule:delivery_slot_capacity",
+      "datastore:analytics_warehouse",
+      "concept:substitution_policy",
+      "concept:delivery_slot"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "fact_ml_guardrail",
+     "kind": "fact",
+     "query": "human approval threshold guardrail override price",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "service:catalog_service",
+      "rule:delivery_slot_capacity",
+      "rule:minimum_basket_value",
+      "datastore:catalog_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_sqs_ordering",
+     "kind": "note",
+     "query": "out of order events shipped items before payment confirmation",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:sqs_event_queue"
+     ],
+     "top": [
+      "decision:sqs_event_queue",
+      "service:payment_orchestrator",
+      "decision:kafka_event_streaming",
+      "service:checkout_service",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_lockup",
+     "kind": "note",
+     "query": "file sessions lockups two instances same user",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:file_sessions"
+     ],
+     "top": [
+      "decision:file_sessions",
+      "decision:redis_sessions",
+      "decision:kotlin_multiplatform_mobile",
+      "service:checkout_service",
+      "interface:customer_app_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_micro_monolith",
+     "kind": "relationship",
+     "query": "microservices replaces monolith scaling limits",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture",
+      "decision:kotlin_multiplatform_mobile",
+      "rule:delivery_slot_capacity",
+      "decision:react_native_mobile"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pg_mysql",
+     "kind": "relationship",
+     "query": "PostgreSQL replaces MySQL legacy orders",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:mysql_orders_db",
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_micro",
+     "kind": "temporal",
+     "query": "independent services deployed separately adopted",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "service:checkout_service",
+      "service:catalog_service",
+      "service:cart_service",
+      "service:delivery_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_redis",
+     "kind": "temporal",
+     "query": "sessions shared cache tier sliding expiry",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:redis_sessions"
+     ],
+     "top": [
+      "datastore:cache_tier",
+      "decision:redis_sessions",
+      "decision:file_sessions",
+      "decision:monolith_architecture",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_graphql",
+     "kind": "temporal",
+     "query": "partner queries GraphQL gateway schema quarterly",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "decision:graphql_partner_api",
+      "interface:partner_api",
+      "convention:event_schema_naming",
+      "decision:rest_partner_api",
+      "datastore:message_broker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kmp",
+     "kind": "temporal",
+     "query": "shared Kotlin code both mobile stores native screens",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "concept:dark_store",
+      "datastore:orders_store",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_ml",
+     "kind": "temporal",
+     "query": "learned model proposes promotion prices",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "decision:rule_based_pricing",
+      "rule:alcohol_age_verification",
+      "process:order_picking",
+      "process:driver_handover"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pricing",
+     "kind": "multi",
+     "query": "pricing engine rules promotions conflicts",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:rule_based_pricing",
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:rule_based_pricing",
+      "decision:ml_pricing_engine",
+      "service:recommendation_engine",
+      "rule:alcohol_age_verification",
+      "rule:minimum_basket_value"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_mobile",
+     "kind": "multi",
+     "query": "mobile app cross platform native shared code",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:react_native_mobile",
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api",
+      "decision:graphql_partner_api",
+      "decision:microservices_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_events",
+     "kind": "multi",
+     "query": "event queue streaming broker topics ordering",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:sqs_event_queue",
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "decision:sqs_event_queue",
+      "datastore:message_broker",
+      "decision:postgres_orders_db",
+      "datastore:orders_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_checkout",
+     "kind": "multi",
+     "query": "checkout page wizard conversion abandonment",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:multi_step_checkout",
+      "decision:single_page_checkout"
+     ],
+     "top": [
+      "decision:single_page_checkout",
+      "service:checkout_service",
+      "decision:multi_step_checkout",
+      "concept:parking_permits",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_db_migration",
+     "kind": "multi",
+     "query": "database migration legacy current orders record",
+     "mode": "fuzzy",
+     "expected": [
+      "decision:mysql_orders_db",
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "decision:mysql_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense2",
+     "kind": "no_match",
+     "query": "walrus kayak igloo",
+     "mode": "fuzzy",
+     "expected": [],
+     "top": [
+      "decision:monolith_architecture",
+      "service:delivery_service",
+      "concept:dark_store",
+      "rule:substitution_allowed_items",
+      "concept:parking_permits"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_postgres",
+     "kind": "exact",
+     "query": "decision:postgres_orders_db",
+     "mode": "bm25",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "decision:mysql_orders_db",
+      "datastore:analytics_warehouse",
+      "process:order_picking"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kafka",
+     "kind": "exact",
+     "query": "decision:kafka_event_streaming",
+     "mode": "bm25",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "datastore:message_broker",
+      "decision:sqs_event_queue",
+      "convention:event_schema_naming",
+      "decision:microservices_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kmp",
+     "kind": "exact",
+     "query": "decision:kotlin_multiplatform_mobile",
+     "mode": "bm25",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api",
+      "decision:microservices_architecture",
+      "decision:postgres_orders_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pg",
+     "kind": "alias",
+     "query": "Baza Postgres",
+     "mode": "bm25",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "decision:mysql_orders_db",
+      "datastore:catalog_store",
+      "service:catalog_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_mikro",
+     "kind": "alias",
+     "query": "Mikroserwisy",
+     "mode": "bm25",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_monolit",
+     "kind": "alias",
+     "query": "Monolit",
+     "mode": "bm25",
+     "expected": [
+      "decision:monolith_architecture"
+     ],
+     "top": [
+      "decision:monolith_architecture",
+      "decision:microservices_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_graphql",
+     "kind": "typo",
+     "query": "GraphGL partner gateway",
+     "mode": "bm25",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "interface:partner_api",
+      "decision:graphql_partner_api",
+      "decision:rest_partner_api"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_kotln",
+     "kind": "typo",
+     "query": "kotln multiplatform mobile",
+     "mode": "bm25",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_postgres_jsonb",
+     "kind": "fact",
+     "query": "JSONB flexible basket payloads system record orders",
+     "mode": "bm25",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "rule:minimum_basket_value",
+      "concept:grocery_basket"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_kafka_replay",
+     "kind": "fact",
+     "query": "replay window fourteen days retained topics",
+     "mode": "bm25",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "datastore:message_broker",
+      "service:cart_service",
+      "concept:delivery_slot",
+      "convention:event_schema_naming"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_ml_guardrail",
+     "kind": "fact",
+     "query": "human approval threshold guardrail override price",
+     "mode": "bm25",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "service:catalog_service",
+      "rule:minimum_basket_value",
+      "rule:delivery_slot_capacity",
+      "datastore:catalog_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_sqs_ordering",
+     "kind": "note",
+     "query": "out of order events shipped items before payment confirmation",
+     "mode": "bm25",
+     "expected": [
+      "decision:sqs_event_queue"
+     ],
+     "top": [
+      "decision:sqs_event_queue",
+      "service:checkout_service",
+      "decision:kafka_event_streaming",
+      "process:order_picking",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_lockup",
+     "kind": "note",
+     "query": "file sessions lockups two instances same user",
+     "mode": "bm25",
+     "expected": [
+      "decision:file_sessions"
+     ],
+     "top": [
+      "decision:file_sessions",
+      "decision:redis_sessions",
+      "datastore:cache_tier",
+      "datastore:orders_store",
+      "bug:slot_double_booking"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_micro_monolith",
+     "kind": "relationship",
+     "query": "microservices replaces monolith scaling limits",
+     "mode": "bm25",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture",
+      "rule:delivery_slot_capacity",
+      "interface:partner_api",
+      "concept:grocery_basket"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pg_mysql",
+     "kind": "relationship",
+     "query": "PostgreSQL replaces MySQL legacy orders",
+     "mode": "bm25",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "decision:mysql_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_micro",
+     "kind": "temporal",
+     "query": "independent services deployed separately adopted",
+     "mode": "bm25",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture",
+      "concept:grocery_basket"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_redis",
+     "kind": "temporal",
+     "query": "sessions shared cache tier sliding expiry",
+     "mode": "bm25",
+     "expected": [
+      "decision:redis_sessions"
+     ],
+     "top": [
+      "decision:redis_sessions",
+      "datastore:cache_tier",
+      "service:cart_service",
+      "decision:file_sessions",
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_graphql",
+     "kind": "temporal",
+     "query": "partner queries GraphQL gateway schema quarterly",
+     "mode": "bm25",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "decision:graphql_partner_api",
+      "interface:partner_api",
+      "decision:rest_partner_api",
+      "convention:event_schema_naming",
+      "datastore:message_broker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kmp",
+     "kind": "temporal",
+     "query": "shared Kotlin code both mobile stores native screens",
+     "mode": "bm25",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api",
+      "decision:redis_sessions",
+      "concept:promo_code"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_ml",
+     "kind": "temporal",
+     "query": "learned model proposes promotion prices",
+     "mode": "bm25",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "decision:rule_based_pricing",
+      "service:catalog_service",
+      "concept:promo_code",
+      "service:recommendation_engine"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pricing",
+     "kind": "multi",
+     "query": "pricing engine rules promotions conflicts",
+     "mode": "bm25",
+     "expected": [
+      "decision:rule_based_pricing",
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "decision:rule_based_pricing",
+      "service:catalog_service",
+      "concept:promo_code",
+      "service:recommendation_engine"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_mobile",
+     "kind": "multi",
+     "query": "mobile app cross platform native shared code",
+     "mode": "bm25",
+     "expected": [
+      "decision:react_native_mobile",
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:react_native_mobile",
+      "interface:customer_app_api",
+      "concept:promo_code",
+      "decision:redis_sessions"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_events",
+     "kind": "multi",
+     "query": "event queue streaming broker topics ordering",
+     "mode": "bm25",
+     "expected": [
+      "decision:sqs_event_queue",
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "datastore:message_broker",
+      "decision:sqs_event_queue",
+      "convention:event_schema_naming",
+      "service:notification_hub"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_checkout",
+     "kind": "multi",
+     "query": "checkout page wizard conversion abandonment",
+     "mode": "bm25",
+     "expected": [
+      "decision:multi_step_checkout",
+      "decision:single_page_checkout"
+     ],
+     "top": [
+      "decision:single_page_checkout",
+      "decision:multi_step_checkout",
+      "service:checkout_service",
+      "service:payment_orchestrator",
+      "concept:promo_code"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_db_migration",
+     "kind": "multi",
+     "query": "database migration legacy current orders record",
+     "mode": "bm25",
+     "expected": [
+      "decision:mysql_orders_db",
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "decision:mysql_orders_db",
+      "datastore:analytics_warehouse",
+      "datastore:catalog_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense2",
+     "kind": "no_match",
+     "query": "walrus kayak igloo",
+     "mode": "bm25",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "exact_id_postgres",
+     "kind": "exact",
+     "query": "decision:postgres_orders_db",
+     "mode": "hybrid",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "decision:kafka_event_streaming",
+      "decision:microservices_architecture",
+      "process:order_picking"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kafka",
+     "kind": "exact",
+     "query": "decision:kafka_event_streaming",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "decision:microservices_architecture",
+      "decision:postgres_orders_db",
+      "datastore:message_broker",
+      "decision:graphql_partner_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "exact_id_kmp",
+     "kind": "exact",
+     "query": "decision:kotlin_multiplatform_mobile",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "decision:microservices_architecture",
+      "decision:postgres_orders_db",
+      "decision:kafka_event_streaming",
+      "decision:graphql_partner_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_pg",
+     "kind": "alias",
+     "query": "Baza Postgres",
+     "mode": "hybrid",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "datastore:catalog_store",
+      "decision:mysql_orders_db",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_mikro",
+     "kind": "alias",
+     "query": "Mikroserwisy",
+     "mode": "hybrid",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "alias_monolit",
+     "kind": "alias",
+     "query": "Monolit",
+     "mode": "hybrid",
+     "expected": [
+      "decision:monolith_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "decision:monolith_architecture",
+      "decision:mysql_orders_db"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_graphql",
+     "kind": "typo",
+     "query": "GraphGL partner gateway",
+     "mode": "hybrid",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "decision:graphql_partner_api",
+      "interface:partner_api",
+      "decision:rest_partner_api",
+      "concept:dark_store",
+      "decision:rule_based_pricing"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "typo_kotln",
+     "kind": "typo",
+     "query": "kotln multiplatform mobile",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "interface:customer_app_api",
+      "decision:react_native_mobile",
+      "bug:slot_double_booking",
+      "decision:ml_pricing_engine"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_postgres_jsonb",
+     "kind": "fact",
+     "query": "JSONB flexible basket payloads system record orders",
+     "mode": "hybrid",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "process:order_fulfilment",
+      "rule:minimum_basket_value"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_kafka_replay",
+     "kind": "fact",
+     "query": "replay window fourteen days retained topics",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "concept:delivery_slot",
+      "datastore:message_broker",
+      "rule:delivery_slot_capacity",
+      "service:cart_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "fact_ml_guardrail",
+     "kind": "fact",
+     "query": "human approval threshold guardrail override price",
+     "mode": "hybrid",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "service:catalog_service",
+      "rule:delivery_slot_capacity",
+      "rule:minimum_basket_value",
+      "datastore:catalog_store"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "note_sqs_ordering",
+     "kind": "note",
+     "query": "out of order events shipped items before payment confirmation",
+     "mode": "hybrid",
+     "expected": [
+      "decision:sqs_event_queue"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "service:checkout_service",
+      "decision:postgres_orders_db",
+      "process:order_fulfilment",
+      "service:payment_orchestrator"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "note_lockup",
+     "kind": "note",
+     "query": "file sessions lockups two instances same user",
+     "mode": "hybrid",
+     "expected": [
+      "decision:file_sessions"
+     ],
+     "top": [
+      "decision:redis_sessions",
+      "decision:file_sessions",
+      "datastore:cache_tier",
+      "bug:slot_double_booking",
+      "datastore:orders_store"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_micro_monolith",
+     "kind": "relationship",
+     "query": "microservices replaces monolith scaling limits",
+     "mode": "hybrid",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "rule:delivery_slot_capacity",
+      "decision:monolith_architecture",
+      "concept:grocery_basket",
+      "interface:partner_api"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "rel_pg_mysql",
+     "kind": "relationship",
+     "query": "PostgreSQL replaces MySQL legacy orders",
+     "mode": "hybrid",
+     "expected": [
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "process:order_fulfilment",
+      "decision:mysql_orders_db"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_micro",
+     "kind": "temporal",
+     "query": "independent services deployed separately adopted",
+     "mode": "hybrid",
+     "expected": [
+      "decision:microservices_architecture"
+     ],
+     "top": [
+      "decision:microservices_architecture",
+      "concept:grocery_basket",
+      "decision:monolith_architecture",
+      "service:checkout_service",
+      "service:cart_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_redis",
+     "kind": "temporal",
+     "query": "sessions shared cache tier sliding expiry",
+     "mode": "hybrid",
+     "expected": [
+      "decision:redis_sessions"
+     ],
+     "top": [
+      "decision:redis_sessions",
+      "datastore:cache_tier",
+      "service:cart_service",
+      "decision:kotlin_multiplatform_mobile",
+      "service:catalog_service"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_graphql",
+     "kind": "temporal",
+     "query": "partner queries GraphQL gateway schema quarterly",
+     "mode": "hybrid",
+     "expected": [
+      "decision:graphql_partner_api"
+     ],
+     "top": [
+      "decision:graphql_partner_api",
+      "interface:partner_api",
+      "convention:event_schema_naming",
+      "decision:rest_partner_api",
+      "datastore:message_broker"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_kmp",
+     "kind": "temporal",
+     "query": "shared Kotlin code both mobile stores native screens",
+     "mode": "hybrid",
+     "expected": [
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "interface:customer_app_api",
+      "decision:redis_sessions",
+      "decision:react_native_mobile",
+      "concept:promo_code"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "temporal_ml",
+     "kind": "temporal",
+     "query": "learned model proposes promotion prices",
+     "mode": "hybrid",
+     "expected": [
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "service:catalog_service",
+      "decision:rule_based_pricing",
+      "decision:kafka_event_streaming",
+      "concept:promo_code"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_pricing",
+     "kind": "multi",
+     "query": "pricing engine rules promotions conflicts",
+     "mode": "hybrid",
+     "expected": [
+      "decision:rule_based_pricing",
+      "decision:ml_pricing_engine"
+     ],
+     "top": [
+      "decision:ml_pricing_engine",
+      "service:catalog_service",
+      "decision:rule_based_pricing",
+      "service:recommendation_engine",
+      "decision:kafka_event_streaming"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_mobile",
+     "kind": "multi",
+     "query": "mobile app cross platform native shared code",
+     "mode": "hybrid",
+     "expected": [
+      "decision:react_native_mobile",
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "top": [
+      "decision:kotlin_multiplatform_mobile",
+      "interface:customer_app_api",
+      "decision:microservices_architecture",
+      "decision:redis_sessions",
+      "decision:react_native_mobile"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_events",
+     "kind": "multi",
+     "query": "event queue streaming broker topics ordering",
+     "mode": "hybrid",
+     "expected": [
+      "decision:sqs_event_queue",
+      "decision:kafka_event_streaming"
+     ],
+     "top": [
+      "decision:kafka_event_streaming",
+      "datastore:message_broker",
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_checkout",
+     "kind": "multi",
+     "query": "checkout page wizard conversion abandonment",
+     "mode": "hybrid",
+     "expected": [
+      "decision:multi_step_checkout",
+      "decision:single_page_checkout"
+     ],
+     "top": [
+      "service:checkout_service",
+      "decision:single_page_checkout",
+      "decision:multi_step_checkout",
+      "service:payment_orchestrator",
+      "decision:kotlin_multiplatform_mobile"
+     ],
+     "first_expected_rank": 2,
+     "reciprocal_rank": 0.5,
+     "hit_at_5": true
+    },
+    {
+     "case": "multi_db_migration",
+     "kind": "multi",
+     "query": "database migration legacy current orders record",
+     "mode": "hybrid",
+     "expected": [
+      "decision:mysql_orders_db",
+      "decision:postgres_orders_db"
+     ],
+     "top": [
+      "decision:postgres_orders_db",
+      "datastore:orders_store",
+      "process:order_picking",
+      "datastore:message_broker",
+      "process:order_fulfilment"
+     ],
+     "first_expected_rank": 1,
+     "reciprocal_rank": 1.0,
+     "hit_at_5": true
+    },
+    {
+     "case": "neg_crypto",
+     "kind": "no_match",
+     "query": "kryptowaluta blockchain",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense",
+     "kind": "no_match",
+     "query": "zzzqqq xyzzy",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_cytology",
+     "kind": "no_match",
+     "query": "zygote plasmolyse",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_botany",
+     "kind": "no_match",
+     "query": "sajgon wezyr",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    },
+    {
+     "case": "neg_nonsense2",
+     "kind": "no_match",
+     "query": "walrus kayak igloo",
+     "mode": "hybrid",
+     "expected": [],
+     "top": [
+      "service:delivery_service",
+      "concept:dark_store",
+      "rule:substitution_allowed_items",
+      "decision:monolith_architecture",
+      "decision:redis_sessions"
+     ],
+     "first_expected_rank": null,
+     "reciprocal_rank": 0.0,
+     "hit_at_5": false
+    }
+   ]
+  }
+ }
+}
