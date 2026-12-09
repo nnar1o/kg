@@ -165,7 +165,7 @@ cases = [
  ("multi_email_cluster","multi","email dispatcher bounce retry",["service:email_dispatcher","concept:email_bounce_spike","bug:retry_storm"],"Dispatcher, bounce symptom and retry bug."),
 ]
 
-golden = {"fixture_version": "project-memory/debugging/v1", "graph": "project-memory-debugging", "k": 5,
+golden = {"fixture_version": "project-memory/debugging/v1", "graph": "project-memory-debugging",
           "cases": [{"id": i, "kind": k, "query": q, "expected": e, "rationale": r} for i,k,q,e,r in cases],
           "no_match": [
             {"id":"neg_crypto","query":"kryptowaluta blockchain"},

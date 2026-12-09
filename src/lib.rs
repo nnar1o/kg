@@ -2314,6 +2314,15 @@ fn eval_golden_set(
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read golden set: {path}"))?;
     let fixture = retrieval_eval::GoldenFixture::parse(&raw)?;
+    // Fail hard on missing/empty expectations or unknown expected IDs.
+    // Legacy bare-array fixtures (no declared graph) keep the historical
+    // behaviour of evaluating to zero hits, which the quality gate rejects;
+    // fixtures that name their target graph are validated strictly here.
+    if fixture.graph.is_some() {
+        let graph_ids: std::collections::HashSet<String> =
+            graph.nodes.iter().map(|n| n.id.clone()).collect();
+        fixture.validate_against_graph(&graph_ids)?;
+    }
 
     let k = args.find_limit;
     if k == 0 {

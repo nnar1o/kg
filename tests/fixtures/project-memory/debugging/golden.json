@@ -1,7 +1,6 @@
 {
   "fixture_version": "project-memory/debugging/v1",
   "graph": "project-memory-debugging",
-  "k": 5,
   "cases": [
     {
       "id": "exact_id_dlq",

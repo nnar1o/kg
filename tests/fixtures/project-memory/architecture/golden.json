@@ -1,7 +1,6 @@
 {
   "fixture_version": "project-memory/architecture/v1",
   "graph": "project-memory-architecture",
-  "k": 5,
   "cases": [
     {
       "id": "exact_id_locker",

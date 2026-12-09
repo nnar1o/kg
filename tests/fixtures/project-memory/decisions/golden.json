@@ -1,7 +1,6 @@
 {
   "fixture_version": "project-memory/decisions/v1",
   "graph": "project-memory-decisions",
-  "k": 5,
   "cases": [
     {
       "id": "exact_id_postgres",
@@ -239,11 +238,11 @@
     },
     {
       "id": "neg_botany",
-      "query": "xylem phloem cambium"
+      "query": "sajgon wezyr"
     },
     {
-      "id": "neg_sajgon",
-      "query": "sajgon wezyr"
+      "id": "neg_nonsense2",
+      "query": "walrus kayak igloo"
     }
   ],
   "workflow": [

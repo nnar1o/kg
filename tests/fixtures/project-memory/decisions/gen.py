@@ -193,7 +193,7 @@ DECISIONS = [d[0] for d in D]
 OBSOLETE = [d[0] for d in D if d[-1]]
 CURRENT = [d[0] for d in D if not d[-1]]
 
-golden = {"fixture_version": "project-memory/decisions/v1", "graph": "project-memory-decisions", "k": 5,
+golden = {"fixture_version": "project-memory/decisions/v1", "graph": "project-memory-decisions",
           "cases": [{"id": i, "kind": k, "query": q, "expected": e, "rationale": r} for i,k,q,e,r in cases],
           "no_match": [
             {"id":"neg_crypto","query":"kryptowaluta blockchain"},

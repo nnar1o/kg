@@ -179,7 +179,7 @@ cases = [
  ("alias_pobranie","alias","Pobranie",["concept:cod_shipment"],"Polish alias for cash on delivery."),
 ]
 
-golden = {"fixture_version": "project-memory/architecture/v1", "graph": "project-memory-architecture", "k": 5,
+golden = {"fixture_version": "project-memory/architecture/v1", "graph": "project-memory-architecture",
           "cases": [{"id": i, "kind": k, "query": q, "expected": e, "rationale": r} for i,k,q,e,r in cases],
           "no_match": [
             {"id":"neg_crypto","query":"kryptowaluta blockchain"},
