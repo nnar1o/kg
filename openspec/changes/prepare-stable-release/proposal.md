@@ -4,7 +4,7 @@ KG still declares version 0.3.0 despite removed interfaces and changed contracts
 
 ## What Changes
 
-- Verify release contract, version/MSRV, changelog, migration and installer artifacts.
+- Verify release contract, version/MSRV, changelog, migration and installer artifacts, including kg-tui and its documented search workflow.
 - Produce an evidence-based go/no-go release record; no tag or publication without separate user authorization.
 
 ## Capabilities
@@ -17,4 +17,4 @@ KG still declares version 0.3.0 despite removed interfaces and changed contracts
 
 ## Impact
 
-See design.md for production and test paths. No scanner, feedback, FUSE, SDK, embedded LLM or unrelated feature work. Depends on: evaluate-agent-memory-quality.
+See design.md for production and test paths. No scanner, feedback, FUSE, SDK, embedded LLM or unrelated feature work. Depends on: modernize-knowledge-explorer.

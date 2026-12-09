@@ -19,3 +19,11 @@ Expected IDs and category coverage SHALL be fixed before tuning, with documented
 #### Scenario: Ranking quality regresses
 - **WHEN** a candidate fails a required quality threshold or changes expected answers solely to make the gate pass
 - **THEN** the change SHALL NOT be declared verified
+
+### Requirement: Explicit search regression corpus
+
+The project SHALL maintain an independently frozen explicit-search corpus covering term groups, phrases, numbers, exclusions, exact IDs, metadata filters, ordering and explanations in addition to ranked relevance metrics.
+
+#### Scenario: Numeric and filtered false positives
+- **WHEN** the explicit corpus evaluates all lexical algorithms with fixed expected eligible IDs
+- **THEN** incorrect numeric matches, excluded IDs, neighbor-only ALL matches or pre-limit filtering failures SHALL fail the gate

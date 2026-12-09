@@ -7,6 +7,7 @@ The existing release gate has 3 positive queries and retrieval fixtures cover 9 
 - Build reproducible synthetic project-memory corpora and task-oriented golden queries.
 - Evaluate relevant evidence, ranking, no-match behavior and context size through actual CLI/MCP.
 - Add a deterministic offline release quality gate; no runtime LLM judge, feedback learning or scanner.
+- Freeze explicit multi-term, phrase, numeric, exclusion, filter and explanation fixtures in addition to the existing ranked retrieval corpus.
 
 ## Capabilities
 

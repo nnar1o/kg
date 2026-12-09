@@ -1,6 +1,6 @@
 # KG implementation roadmap — active OpenSpec changes
 
-Planning baseline: master at e0c0ae2 (2026-12-08). Sprints 1–6 were archived on 2026-12-07; audit found outstanding defects and a failed required Windows CI job ([run 47913867217](https://github.com/nnar1o/kg/actions/runs/47913867217)). Archived status is not release readiness. Do not reopen archived changes; use new deltas against openspec/specs.
+Planning baseline: master at e0c0ae2 (2026-12-08); TUI and search extension based on 46557cd (2026-12-09). Sprints 1–6 were archived on 2026-12-07; audit found outstanding defects and a failed required Windows CI job ([run 47913867217](https://github.com/nnar1o/kg/actions/runs/47913867217)). Archived status is not release readiness. Do not reopen archived changes; use new deltas against openspec/specs.
 
 ## Product scope
 
@@ -12,10 +12,11 @@ KG is a deterministic local knowledge graph. Keep explicit CRUD, facts, notes, r
 | --- | --- | --- | --- | --- |
 | 7 | [fix-data-integrity](changes/fix-data-integrity/proposal.md) | P0 | archived baseline | lossless graphs, alias and snapshot safety, validated migration, storage outcomes |
 | 8 | [complete-verification-gates](changes/complete-verification-gates/proposal.md) | P0 | 7 | green platform CI, actual review acceptance, accurate docs |
-| 9 | [complete-typed-api](changes/complete-typed-api/proposal.md) | P1 | 8 | native typed query/transfer results and commit warnings |
-| 10 | [optimize-retrieval-performance](changes/optimize-retrieval-performance/proposal.md) | P1 | 9 | measured speedup with identical ranking and snapshot safety |
-| 11 | [evaluate-agent-memory-quality](changes/evaluate-agent-memory-quality/proposal.md) | P1 | 10 | realistic frozen corpus, retrieval quality and context-size gate |
-| 12 | [prepare-stable-release](changes/prepare-stable-release/proposal.md) | P2 | 11 | verified release candidate, no automatic publication |
+| 9 | [complete-typed-api](changes/complete-typed-api/proposal.md) | P1 | 8 | typed results, commit warnings, shared search options and explanations |
+| 10 | [optimize-retrieval-performance](changes/optimize-retrieval-performance/proposal.md) | P1 | 9 | measured speedup and reusable read-only snapshot search session |
+| 11 | [evaluate-agent-memory-quality](changes/evaluate-agent-memory-quality/proposal.md) | P1 | 10 | frozen ranked and explicit search corpora, quality and context-size gate |
+| 12 | [modernize-knowledge-explorer](changes/modernize-knowledge-explorer/proposal.md) | P1 | 11 | read-only TUI, scored search, filters, node and relation navigation |
+| 13 | [prepare-stable-release](changes/prepare-stable-release/proposal.md) | P2 | 12 | verified release candidate including TUI, no automatic publication |
 
 All changes above are proposed, not implemented. Sprint 7 starts with the known Windows compilation fix so a red platform gate is not carried through the sequence. Each change is one sprint; parallelize only independent leaf stories with explicit shared-file ownership. Integrate and verify before starting the next sprint.
 
@@ -34,6 +35,6 @@ All changes above are proposed, not implemented. Sprint 7 starts with the known 
 2. Preserve three MCP tool names and supported command behavior unless explicitly revised. No silent loss of knowledge, hidden rewrites, weakened tests, generic wrappers or unnecessary dependencies. Use isolated temporary workspaces and deterministic fixtures, no real user data.
 3. Run focused tests plus `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `cargo bench --locked --no-run`. Run measured benchmarks when required by change. Record versions, actual output/test counts and commit. Required CI Linux/macOS/Windows, lint/fmt and bench jobs must pass for implementation candidate; record platform-specific unsupported scenarios and rationale, not blanket skips. A failed gate is incomplete, not archived success.
 4. Run `openspec validate <change-id> --strict` and `openspec validate --all --strict` before closing. Record CLI version, exact output; if not installed, obtain it according to project tooling or mark validation unverified. Sync deltas and archive only verified implementation; update active roadmap in the same completion change, preserve historical records. Check final master CI; if it fails, do not declare verified.
-5. Update README, skill/help, current docs and Unreleased changelog for user-visible changes; record acceptance evidence and remaining limits in change directory. No version bump before sprint 12, no tag or registry publication without separate authorization.
+5. Update README, skill/help, current docs and Unreleased changelog for user-visible changes; record acceptance evidence and remaining limits in change directory. No version bump before sprint 13, no tag or registry publication without separate authorization.
 
 Audit findings are grounded in current source and the actual CI log. Concurrency risks require deterministic reproductions. Performance and quality thresholds in changes 10/11 are proposed engineering acceptance targets, not existing measured guarantees. Planning changes do not modify runtime or certify release readiness.

@@ -5,6 +5,7 @@ context: |
   Explicit graph mutations and explicit imports are supported. Repository scanning, automatic code/document indexing, retrieval feedback, adaptive ranking, FUSE, and Python/TypeScript SDKs are out of scope.
   Preserve existing user-authored knowledge and readable legacy data. Never silently delete or rewrite user data.
   No embedded LLM/provider calls. AI clients own semantic judgment and knowledge acquisition.
+  TUI is a read-only explorer and search debugger. CLI, MCP and TUI share search semantics and snapshot-safe evaluation; no duplicate ranker or feedback state. Explicit match modes are additive; default ranked behavior remains compatible.
   The ordered implementation plan is openspec/README.md. Only active changes may be implemented; archived changes are historical.
   A completed sprint requires actual test and CI evidence for its candidate commit, not just checked boxes. No publication without explicit authorization.
 rules:
