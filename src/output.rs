@@ -2656,6 +2656,174 @@ mod tests {
         }
     }
 
+    fn evaluation_rows(evaluation: &FindEvaluation) -> Vec<(String, i64, f64, i64)> {
+        evaluation
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.node.id.clone(),
+                    row.score,
+                    row.breakdown.raw_relevance,
+                    row.breakdown.lexical_boost,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bm25_indexed_matches_uncached_scores() {
+        let graph = counter_graph();
+        let index = Bm25Index::build(&graph);
+        let context = FindContext::build(&graph);
+        for mode in [FindMode::Bm25, FindMode::Hybrid] {
+            for query in ["cache", "storage index", "node 3 cache"] {
+                let indexed = evaluate_find_with_context(
+                    &graph,
+                    &context,
+                    query,
+                    10,
+                    true,
+                    false,
+                    mode,
+                    Some(&index),
+                    None,
+                );
+                let uncached = evaluate_find_with_context(
+                    &graph, &context, query, 10, true, false, mode, None, None,
+                );
+                assert_eq!(
+                    indexed.total, uncached.total,
+                    "total drift {query} {mode:?}"
+                );
+                assert_eq!(
+                    evaluation_rows(&indexed),
+                    evaluation_rows(&uncached),
+                    "score drift {query} {mode:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bm25_high_degree_hub_matches_between_indexed_and_uncached() {
+        let mut graph = GraphFile::new("hub");
+        graph.nodes.push(make_node(
+            "concept:hub",
+            "Hub",
+            "plain connector node",
+            &[],
+            &[],
+            0.5,
+        ));
+        for i in 0..200 {
+            graph.nodes.push(make_node(
+                &format!("concept:leaf{i}"),
+                &format!("Leaf {i}"),
+                "cache storage widget",
+                &[],
+                &[],
+                0.5,
+            ));
+            graph
+                .edges
+                .push(make_edge("concept:hub", "HAS", &format!("concept:leaf{i}")));
+        }
+        let context = FindContext::build(&graph);
+        let index = Bm25Index::build(&graph);
+        for use_index in [true, false] {
+            // Limit covers every leaf so the neighbor-only hub row is visible.
+            let evaluation = evaluate_find_with_context(
+                &graph,
+                &context,
+                "cache storage",
+                250,
+                true,
+                false,
+                FindMode::Bm25,
+                use_index.then_some(&index),
+                None,
+            );
+            let hub = evaluation
+                .rows
+                .iter()
+                .find(|row| row.node.id == "concept:hub")
+                .expect("hub matches through neighbor context");
+            assert!(hub.score > 0, "hub score via neighbors must be positive");
+        }
+        let indexed = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache storage",
+            250,
+            true,
+            false,
+            FindMode::Bm25,
+            Some(&index),
+            None,
+        );
+        let uncached = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache storage",
+            250,
+            true,
+            false,
+            FindMode::Bm25,
+            None,
+            None,
+        );
+        assert_eq!(evaluation_rows(&indexed), evaluation_rows(&uncached));
+    }
+
+    #[test]
+    fn find_results_stable_under_concurrent_writer() {
+        let graph = counter_graph();
+        let index = Bm25Index::build(&graph);
+        let context = FindContext::build(&graph);
+        let baseline = evaluate_find_with_context(
+            &graph,
+            &context,
+            "cache",
+            10,
+            true,
+            false,
+            FindMode::Bm25,
+            Some(&index),
+            None,
+        );
+
+        let mut writer_graph = graph.clone();
+        let writer = std::thread::spawn(move || {
+            for round in 0..50 {
+                if let Some(node) = writer_graph
+                    .nodes
+                    .iter_mut()
+                    .find(|node| node.id == "concept:n0")
+                {
+                    node.properties.description = format!("mutated {round} cache");
+                }
+                let _ = Bm25Index::build(&writer_graph);
+            }
+        });
+
+        for _ in 0..25 {
+            let current = evaluate_find_with_context(
+                &graph,
+                &context,
+                "cache",
+                10,
+                true,
+                false,
+                FindMode::Bm25,
+                Some(&index),
+                None,
+            );
+            assert_eq!(evaluation_rows(&current), evaluation_rows(&baseline));
+        }
+        writer.join().expect("writer thread panics");
+    }
+
     #[test]
     fn render_annotate_prefers_alias_and_name_matches() {
         let mut graph = GraphFile::new("test");

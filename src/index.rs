@@ -5,7 +5,7 @@
 //! and never depends on hash iteration order: the cached and uncached paths run
 //! the same code over the same tokens, so ordering and scores are equivalent.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -86,6 +86,11 @@ pub struct Bm25Index {
     docs: Vec<DocEntry>,
     doc_index: BTreeMap<String, u32>,
     postings: Vec<Vec<u32>>,
+    /// (visible doc count, visible doc-length sum) per
+    /// (include_features, include_metadata) combo; derived, not persisted.
+    visibility_stats: [(usize, usize); 4],
+    /// Per-term visible document frequencies per visibility combo; derived.
+    term_df: Vec<[u32; 4]>,
 }
 
 /// A query prepared against this index: interned terms with their IDF.
@@ -95,8 +100,50 @@ pub(crate) struct CorpusStats {
     /// One entry per query term, in query order; parallel to `idf`.
     ids: Vec<u32>,
     idf: Vec<f64>,
+    /// Distinct present query term ids, in first-appearance order.
+    query_vocab: Vec<u32>,
     include_features: bool,
     include_metadata: bool,
+}
+
+/// Visibility combo index for (include_features, include_metadata).
+fn visibility_combo(include_features: bool, include_metadata: bool) -> usize {
+    (include_features as usize) * 2 + (include_metadata as usize)
+}
+
+/// Precompute per-combo visible corpus stats and per-term document
+/// frequencies so `prepare_query` never rescans documents or postings.
+/// Values are identical to computing them per query: integer sums and
+/// posting counts over the same visibility predicate.
+fn compute_visibility_stats(
+    docs: &[DocEntry],
+    postings: &[Vec<u32>],
+) -> ([(usize, usize); 4], Vec<[u32; 4]>) {
+    let mut stats = [(0usize, 0usize); 4];
+    let mut doc_mask = vec![0u8; docs.len()];
+    for (idx, doc) in docs.iter().enumerate() {
+        for (combo, slot) in stats.iter_mut().enumerate() {
+            let include_features = combo >= 2;
+            let include_metadata = combo % 2 == 1;
+            if node_is_searchable(&doc.node_type, include_features, include_metadata) {
+                doc_mask[idx] |= 1 << combo;
+                slot.0 += 1;
+                slot.1 += doc.terms.len();
+            }
+        }
+    }
+    let mut term_df = vec![[0u32; 4]; postings.len()];
+    for (term_id, posting) in postings.iter().enumerate() {
+        for &doc_idx in posting {
+            let mask = doc_mask[doc_idx as usize];
+            for (combo, count) in term_df[term_id].iter_mut().enumerate() {
+                if mask & (1 << combo) != 0 {
+                    *count += 1;
+                }
+            }
+        }
+    }
+    (stats, term_df)
 }
 
 impl Bm25Index {
@@ -114,6 +161,8 @@ impl Bm25Index {
             docs: Vec::new(),
             doc_index: BTreeMap::new(),
             postings: Vec::new(),
+            visibility_stats: [(0, 0); 4],
+            term_df: Vec::new(),
         }
     }
 
@@ -170,6 +219,7 @@ impl Bm25Index {
             .enumerate()
             .map(|(idx, doc)| (doc.id.clone(), idx as u32))
             .collect();
+        let (visibility_stats, term_df) = compute_visibility_stats(&docs, &postings);
 
         Self {
             avg_doc_len,
@@ -184,6 +234,8 @@ impl Bm25Index {
             docs,
             doc_index,
             postings,
+            visibility_stats,
+            term_df,
         }
     }
 
@@ -325,6 +377,7 @@ impl Bm25Index {
         } else {
             0.0
         };
+        let (visibility_stats, term_df) = compute_visibility_stats(&body.docs, &postings);
 
         Ok(Self {
             avg_doc_len,
@@ -339,6 +392,8 @@ impl Bm25Index {
             docs: body.docs,
             doc_index,
             postings,
+            visibility_stats,
+            term_df,
         })
     }
 
@@ -378,14 +433,8 @@ impl Bm25Index {
         include_features: bool,
         include_metadata: bool,
     ) -> Option<CorpusStats> {
-        let mut doc_count = 0usize;
-        let mut doc_length_sum = 0usize;
-        for doc in &self.docs {
-            if node_is_searchable(&doc.node_type, include_features, include_metadata) {
-                doc_count += 1;
-                doc_length_sum += doc.terms.len();
-            }
-        }
+        let combo = visibility_combo(include_features, include_metadata);
+        let (doc_count, doc_length_sum) = self.visibility_stats[combo];
         if doc_count == 0 {
             return None;
         }
@@ -394,19 +443,17 @@ impl Bm25Index {
 
         let mut ids = Vec::with_capacity(query_terms.len());
         let mut idf = Vec::with_capacity(query_terms.len());
+        let mut query_vocab: Vec<u32> = Vec::new();
         for term in query_terms {
             let id = self.term_index.get(term).copied().unwrap_or(ABSENT_TERM);
             let doc_freq = if id == ABSENT_TERM {
                 0.0
             } else {
-                self.postings[id as usize]
-                    .iter()
-                    .filter(|doc_idx| {
-                        let doc = &self.docs[**doc_idx as usize];
-                        node_is_searchable(&doc.node_type, include_features, include_metadata)
-                    })
-                    .count() as f64
+                self.term_df[id as usize][combo] as f64
             };
+            if id != ABSENT_TERM && !query_vocab.contains(&id) {
+                query_vocab.push(id);
+            }
             ids.push(id);
             idf.push((1.0 + (total_docs - doc_freq + 0.5) / (doc_freq + 0.5)).ln());
         }
@@ -415,6 +462,7 @@ impl Bm25Index {
             avgdl,
             ids,
             idf,
+            query_vocab,
             include_features,
             include_metadata,
         })
@@ -511,19 +559,19 @@ impl Bm25Index {
             return PHRASE_MATCH_BOOST;
         }
 
-        let document_vocab: HashSet<u32> = doc.terms.iter().copied().collect();
         let mut total_idf = 0.0;
         let mut matched_idf = 0.0;
         let mut matched_terms = 0i64;
-        let mut counted: HashSet<u32> = HashSet::new();
+        let mut counted: Vec<u32> = Vec::with_capacity(stats.ids.len());
         for (index, term_id) in stats.ids.iter().enumerate() {
-            if !counted.insert(*term_id) {
+            if counted.contains(term_id) {
                 continue;
             }
+            counted.push(*term_id);
             let idf = stats.idf[index];
             let weight = if idf > 0.0 { idf } else { 1.0 };
             total_idf += weight;
-            if *term_id != ABSENT_TERM && document_vocab.contains(term_id) {
+            if *term_id != ABSENT_TERM && doc.terms.contains(term_id) {
                 matched_terms += 1;
                 matched_idf += weight;
             }
@@ -542,16 +590,7 @@ impl Bm25Index {
         let Some(doc) = self.doc(node_id) else {
             return 0;
         };
-        if stats.ids.len() < 2 {
-            return 0;
-        }
-        let query_vocab: HashSet<u32> = stats
-            .ids
-            .iter()
-            .filter(|id| **id != ABSENT_TERM)
-            .copied()
-            .collect();
-        if query_vocab.is_empty() {
+        if stats.ids.len() < 2 || stats.query_vocab.len() < 2 {
             return 0;
         }
 
@@ -563,13 +602,19 @@ impl Bm25Index {
             if tokens.len() >= 2 {
                 for window_start in 0..tokens.len() {
                     let window_end = (window_start + WINDOW_TOKENS).min(tokens.len());
-                    let mut seen: HashSet<u32> = HashSet::new();
+                    let mut seen = [0u32; WINDOW_TOKENS];
+                    let mut seen_len = 0usize;
                     for &token in &tokens[window_start..window_end] {
-                        if query_vocab.contains(&token) {
-                            seen.insert(token);
+                        if stats.query_vocab.contains(&token) && !seen[..seen_len].contains(&token)
+                        {
+                            seen[seen_len] = token;
+                            seen_len += 1;
                         }
                     }
-                    best_span_hits = best_span_hits.max(seen.len());
+                    best_span_hits = best_span_hits.max(seen_len);
+                    if best_span_hits == stats.query_vocab.len() {
+                        return PROXIMITY_MATCH_BOOST + (best_span_hits as i64 - 2) * 20;
+                    }
                 }
             }
             start = end;
