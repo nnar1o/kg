@@ -1,0 +1,233 @@
+{
+  "fixture_version": "project-memory/debugging/v1",
+  "graph": "project-memory-debugging",
+  "k": 5,
+  "cases": [
+    {
+      "id": "exact_id_dlq",
+      "kind": "exact",
+      "query": "datastore:dead_letter_queue",
+      "expected": [
+        "datastore:dead_letter_queue"
+      ],
+      "rationale": "Exact stored ID of the dead letter queue."
+    },
+    {
+      "id": "exact_id_runbook",
+      "kind": "exact",
+      "query": "process:invoice_duplicate_runbook",
+      "expected": [
+        "process:invoice_duplicate_runbook"
+      ],
+      "rationale": "Exact stored ID of the duplicate runbook."
+    },
+    {
+      "id": "exact_name_reconciler",
+      "kind": "exact",
+      "query": "Payment Reconciler",
+      "expected": [
+        "service:payment_reconciler"
+      ],
+      "rationale": "Unambiguous exact service name."
+    },
+    {
+      "id": "alias_duplikaty",
+      "kind": "alias",
+      "query": "Duplikaty faktur",
+      "expected": [
+        "concept:duplicate_invoices"
+      ],
+      "rationale": "Polish alias for duplicate invoices."
+    },
+    {
+      "id": "alias_kolejka",
+      "kind": "alias",
+      "query": "Zator kolejki",
+      "expected": [
+        "concept:queue_backlog"
+      ],
+      "rationale": "Polish alias for queue backlog."
+    },
+    {
+      "id": "alias_czcionki",
+      "kind": "alias",
+      "query": "Brak czcionek",
+      "expected": [
+        "bug:pdf_font_missing"
+      ],
+      "rationale": "Polish alias for the missing fonts bug."
+    },
+    {
+      "id": "typo_dlq",
+      "kind": "typo",
+      "query": "dead leter replay batch",
+      "expected": [
+        "process:dlq_replay"
+      ],
+      "rationale": "Misspelled dead letter in a replay query."
+    },
+    {
+      "id": "typo_reconciler",
+      "kind": "typo",
+      "query": "paymnt reconciler nightly",
+      "expected": [
+        "service:payment_reconciler"
+      ],
+      "rationale": "Misspelled payment reconciler."
+    },
+    {
+      "id": "symptom_duplicate",
+      "kind": "symptom",
+      "query": "same invoice number issued twice",
+      "expected": [
+        "concept:duplicate_invoices"
+      ],
+      "rationale": "Symptom text from the duplicate invoices fact."
+    },
+    {
+      "id": "symptom_pdf",
+      "kind": "symptom",
+      "query": "blank pages garbled glyphs broken pdf",
+      "expected": [
+        "concept:pdf_corruption"
+      ],
+      "rationale": "Symptom description of PDF corruption."
+    },
+    {
+      "id": "symptom_bounce",
+      "kind": "symptom",
+      "query": "sudden rise hard bounces stale addresses",
+      "expected": [
+        "concept:email_bounce_spike"
+      ],
+      "rationale": "Bounce spike symptom terms."
+    },
+    {
+      "id": "fact_econnreset",
+      "kind": "fact",
+      "query": "upstream resets idle keepalive connections",
+      "expected": [
+        "concept:error_econnreset"
+      ],
+      "rationale": "Fact text of the ECONNRESET node."
+    },
+    {
+      "id": "fact_etimeout",
+      "kind": "fact",
+      "query": "pool exhaustion peak reports sixty seconds",
+      "expected": [
+        "concept:error_etimeout"
+      ],
+      "rationale": "Fact text of the ETIMEDOUT node."
+    },
+    {
+      "id": "fact_sequences",
+      "kind": "fact",
+      "query": "invoice numbers unique tenant sequence database",
+      "expected": [
+        "service:invoice_generator"
+      ],
+      "rationale": "Numbering facts of the invoice generator."
+    },
+    {
+      "id": "note_keepalive",
+      "kind": "note",
+      "query": "load balancer idle timeout sixty seconds keepalive seventy five",
+      "expected": [
+        "concept:error_econnreset"
+      ],
+      "rationale": "Terms occur only in the keepalive note."
+    },
+    {
+      "id": "note_poison",
+      "kind": "note",
+      "query": "poison message corrupted tenant loops forever quarantine",
+      "expected": [
+        "datastore:dead_letter_queue"
+      ],
+      "rationale": "Terms occur only in the DLQ poison note."
+    },
+    {
+      "id": "rel_pdf_fonts",
+      "kind": "relationship",
+      "query": "pdf glyphs empty boxes font bundle renderer",
+      "expected": [
+        "bug:pdf_font_missing"
+      ],
+      "rationale": "Bug symptom plus renderer neighbor fact."
+    },
+    {
+      "id": "rel_replay_dlq",
+      "kind": "relationship",
+      "query": "replay parked messages dead letter batch hundred",
+      "expected": [
+        "process:dlq_replay"
+      ],
+      "rationale": "Runbook fact plus DLQ neighbor context."
+    },
+    {
+      "id": "rel_fx_stale",
+      "kind": "relationship",
+      "query": "exchange rates older window fetcher alarm",
+      "expected": [
+        "concept:stale_exchange_rates"
+      ],
+      "rationale": "Symptom plus fetcher neighbor."
+    },
+    {
+      "id": "multi_conn_errors",
+      "kind": "multi",
+      "query": "connection errors upstream refused timeout reset",
+      "expected": [
+        "concept:error_econnreset",
+        "concept:error_etimeout",
+        "concept:error_econnrefused"
+      ],
+      "rationale": "All three connection error nodes relevant."
+    },
+    {
+      "id": "multi_pdf_cluster",
+      "kind": "multi",
+      "query": "pdf renderer fonts corruption glyphs",
+      "expected": [
+        "service:pdf_renderer",
+        "concept:pdf_corruption",
+        "bug:pdf_font_missing"
+      ],
+      "rationale": "Renderer, symptom and bug cluster."
+    },
+    {
+      "id": "multi_email_cluster",
+      "kind": "multi",
+      "query": "email dispatcher bounce retry",
+      "expected": [
+        "service:email_dispatcher",
+        "concept:email_bounce_spike",
+        "bug:retry_storm"
+      ],
+      "rationale": "Dispatcher, bounce symptom and retry bug."
+    }
+  ],
+  "no_match": [
+    {
+      "id": "neg_crypto",
+      "query": "kryptowaluta blockchain"
+    },
+    {
+      "id": "neg_nonsense",
+      "query": "zzzqqq xyzzy"
+    },
+    {
+      "id": "neg_cytology",
+      "query": "zygote plasmolyse"
+    },
+    {
+      "id": "neg_botany",
+      "query": "xylem phloem cambium"
+    },
+    {
+      "id": "neg_sajgon",
+      "query": "sajgon wezyr"
+    }
+  ]
+}

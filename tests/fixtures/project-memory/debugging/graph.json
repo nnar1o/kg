@@ -1,0 +1,1783 @@
+{
+  "metadata": {
+    "name": "project-memory-debugging",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Synthetic debugging runbook corpus for retrieval evaluation (fixture_version=project-memory/debugging/v1).",
+    "node_count": 56,
+    "edge_count": 38
+  },
+  "nodes": [
+    {
+      "id": "service:invoice_generator",
+      "type": "Interface",
+      "name": "Invoice Generator",
+      "properties": {
+        "description": "Issues numbered invoices for tenants",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Invoice numbers unique per tenant series",
+          "Numbering allocated from a database sequence"
+        ],
+        "alias": [
+          "Faktury"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:pdf_renderer",
+      "type": "Interface",
+      "name": "PDF Renderer",
+      "properties": {
+        "description": "Renders invoice documents to PDF",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Headless browser renders HTML invoices",
+          "Font bundle pinned per release"
+        ],
+        "alias": [
+          "Renderer PDF"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:email_dispatcher",
+      "type": "Interface",
+      "name": "Email Dispatcher",
+      "properties": {
+        "description": "Sends invoice emails to customers",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Provider bounce webhooks tracked hourly",
+          "Retry queue with exponential backoff"
+        ],
+        "alias": [
+          "Wysylka maili"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:payment_reconciler",
+      "type": "Interface",
+      "name": "Payment Reconciler",
+      "properties": {
+        "description": "Matches bank statements to open invoices",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Nightly statement import from the bank",
+          "Unmatched lines parked for manual review"
+        ],
+        "alias": [
+          "Reconciler"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:tax_calculator",
+      "type": "Interface",
+      "name": "Tax Calculator",
+      "properties": {
+        "description": "Computes VAT rates per jurisdiction",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Rate table versioned by effective date",
+          "Reverse charge rules for EU B2B"
+        ],
+        "alias": [
+          "Kalkulator podatkow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:tenant_provisioner",
+      "type": "Interface",
+      "name": "Tenant Provisioner",
+      "properties": {
+        "description": "Creates tenant workspaces and default series",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Provisioning is asynchronous via queue",
+          "Seed data loaded from templates"
+        ],
+        "alias": [
+          "Provisioning"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:report_exporter",
+      "type": "Interface",
+      "name": "Report Exporter",
+      "properties": {
+        "description": "Builds CSV and XLSX exports for accountants",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Exports capped at 100000 rows",
+          "Large exports generated in background jobs"
+        ],
+        "alias": [
+          "Eksport raportow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:webhook_relayer",
+      "type": "Interface",
+      "name": "Webhook Relayer",
+      "properties": {
+        "description": "Forwards tenant webhooks to customer endpoints",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Per tenant signing secret rotation",
+          "Delivery attempts logged with payload hash"
+        ],
+        "alias": [
+          "Przekaznik webhookow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:fx_rate_fetcher",
+      "type": "Interface",
+      "name": "FX Rate Fetcher",
+      "properties": {
+        "description": "Downloads daily exchange rates for foreign invoices",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Rates frozen at invoice issue date",
+          "Source central bank feed"
+        ],
+        "alias": [
+          "Kursy walut"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:audit_logger",
+      "type": "Interface",
+      "name": "Audit Logger",
+      "properties": {
+        "description": "Writes immutable audit trail of invoice events",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Append only storage with hash chain",
+          "Legal retention seven years"
+        ],
+        "alias": [
+          "Dziennik audytu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:session_service",
+      "type": "Interface",
+      "name": "Session Service",
+      "properties": {
+        "description": "Tracks operator sessions in the back office",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Session token rotation on privilege change",
+          "Idle timeout thirty minutes"
+        ],
+        "alias": [
+          "Sesje"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:file_scanner",
+      "type": "Interface",
+      "name": "File Scanner",
+      "properties": {
+        "description": "Scans uploaded attachments for malware",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Quarantine bucket for positives",
+          "Scan verdict cached by content hash"
+        ],
+        "alias": [
+          "Skaner plikow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "service:thumbnail_worker",
+      "type": "Interface",
+      "name": "Thumbnail Worker",
+      "properties": {
+        "description": "Generates previews for attached documents",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Preview queue separate from invoice queue",
+          "Failed previews retried three times"
+        ],
+        "alias": [
+          "Miniatury"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:log_aggregator",
+      "type": "DataStore",
+      "name": "Log Aggregator",
+      "properties": {
+        "description": "Central structured log storage",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Retention thirty days hot tier",
+          "Indexed by trace id and tenant"
+        ],
+        "alias": [
+          "Centralny log"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:metrics_store",
+      "type": "DataStore",
+      "name": "Metrics Store",
+      "properties": {
+        "description": "Time series metrics for alerting",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Scrape interval fifteen seconds",
+          "Aggregation windows five minutes"
+        ],
+        "alias": [
+          "Magazyn metryk"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:dead_letter_queue",
+      "type": "DataStore",
+      "name": "Dead Letter Queue",
+      "properties": {
+        "description": "Parking lot for messages that failed processing",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Messages kept fourteen days",
+          "Replay tooling preserves original headers"
+        ],
+        "alias": [
+          "Kolejka DLQ"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:invoice_archive",
+      "type": "DataStore",
+      "name": "Invoice Archive",
+      "properties": {
+        "description": "Cold storage for issued invoice PDFs",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Object lock legal hold enabled",
+          "Retrieval within four hours"
+        ],
+        "alias": [
+          "Archiwum faktur"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:cache_cluster",
+      "type": "DataStore",
+      "name": "Cache Cluster",
+      "properties": {
+        "description": "Redis cluster for hot keys",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Eviction volatile lfu",
+          "Replication across two zones"
+        ],
+        "alias": [
+          "Klaster cache"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "datastore:search_cluster",
+      "type": "DataStore",
+      "name": "Search Cluster",
+      "properties": {
+        "description": "Full text search over invoice references",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Index refresh every five minutes",
+          "Synonym expansion for Polish terms"
+        ],
+        "alias": [
+          "Klaster wyszukiwania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:duplicate_invoices",
+      "type": "Concept",
+      "name": "Duplicate Invoices",
+      "properties": {
+        "description": "Same invoice number issued twice",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.9,
+        "key_facts": [
+          "Sequence gaps checked nightly",
+          "Duplicate alerts routed to oncall"
+        ],
+        "alias": [
+          "Duplikaty faktur"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:pdf_corruption",
+      "type": "Concept",
+      "name": "PDF Corruption",
+      "properties": {
+        "description": "Generated PDFs with broken content streams",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Symptoms blank pages and garbled glyphs",
+          "Renderer OOM under large attachments"
+        ],
+        "alias": [
+          "Uszkodzone PDFy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:missing_tax_id",
+      "type": "Concept",
+      "name": "Missing Tax ID",
+      "properties": {
+        "description": "Invoices issued without buyer tax identifier",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Validation moved to checkout form",
+          "Legacy tenants backfilled quarterly"
+        ],
+        "alias": [
+          "Brak NIP"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:stale_exchange_rates",
+      "type": "Concept",
+      "name": "Stale Exchange Rates",
+      "properties": {
+        "description": "FX table older than the allowed window",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Fetcher alarm at twenty six hours",
+          "Invoices fall back to previous day rates"
+        ],
+        "alias": [
+          "Nieaktualne kursy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:email_bounce_spike",
+      "type": "Concept",
+      "name": "Email Bounce Spike",
+      "properties": {
+        "description": "Sudden rise in hard bounces",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Mostly stale customer addresses",
+          "Suppression list updated hourly"
+        ],
+        "alias": [
+          "Skok odrzutow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:queue_backlog",
+      "type": "Concept",
+      "name": "Queue Backlog",
+      "properties": {
+        "description": "Processing queue depth above safe threshold",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Backlog alarm at ten thousand messages",
+          "Consumers scale on depth"
+        ],
+        "alias": [
+          "Zator kolejki"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:clock_skew",
+      "type": "Concept",
+      "name": "Clock Skew",
+      "properties": {
+        "description": "Hosts disagree on current time",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "NTP disciplined on every node",
+          "Skew above two seconds blocks deploys"
+        ],
+        "alias": [
+          "Rozjazd zegarow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:error_econnreset",
+      "type": "Concept",
+      "name": "ECONNRESET errors",
+      "properties": {
+        "description": "Upstream resets idle keepalive connections",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Seen behind the load balancer at idle timeout",
+          "Mitigated by shorter keepalive reuse"
+        ],
+        "alias": [
+          "Bledy resetowania polaczenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:error_etimeout",
+      "type": "Concept",
+      "name": "ETIMEDOUT errors",
+      "properties": {
+        "description": "Connections timing out to the database",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Pool exhaustion under peak reports",
+          "Statement timeout sixty seconds"
+        ],
+        "alias": [
+          "Przekroczenie czasu polaczenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:error_econnrefused",
+      "type": "Concept",
+      "name": "ECONNREFUSED errors",
+      "properties": {
+        "description": "Connection refused by a restarting upstream",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Deploy restarts cause short refusal bursts",
+          "Client retries with jitter"
+        ],
+        "alias": [
+          "Odmowa polaczenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:load_balancer",
+      "type": "Concept",
+      "name": "Load Balancer",
+      "properties": {
+        "description": "Distributes traffic across app instances",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Health checks every ten seconds",
+          "Connection draining on deploy"
+        ],
+        "alias": [
+          "Balanser"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:tls_certificate",
+      "type": "Concept",
+      "name": "TLS Certificate",
+      "properties": {
+        "description": "Serving certificates for tenant domains",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Expiry alert at thirty days",
+          "Auto renewal via ACME"
+        ],
+        "alias": [
+          "Certyfikat TLS"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:dns_record",
+      "type": "Concept",
+      "name": "DNS Record",
+      "properties": {
+        "description": "Public DNS for tenant custom domains",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "CNAME to tenant endpoint",
+          "TTL five minutes during migrations"
+        ],
+        "alias": [
+          "Rekord DNS"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:feature_flag",
+      "type": "Concept",
+      "name": "Feature Flag",
+      "properties": {
+        "description": "Runtime switches for gradual rollouts",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Kill switch evaluated per request",
+          "Flags expire after ninety days"
+        ],
+        "alias": [
+          "Flaga funkcji"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:oncall_rotation",
+      "type": "Concept",
+      "name": "On-call Rotation",
+      "properties": {
+        "description": "Weekly duty roster for incident response",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Primary and secondary responders",
+          "Handover note required"
+        ],
+        "alias": [
+          "Dyzury"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:rate_limiting",
+      "type": "Concept",
+      "name": "Rate Limiting",
+      "properties": {
+        "description": "Per tenant request throttling",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Token bucket per tenant",
+          "429 responses carry retry hint"
+        ],
+        "alias": [
+          "Limitowanie zapytan"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:circuit_breaker",
+      "type": "Concept",
+      "name": "Circuit Breaker",
+      "properties": {
+        "description": "Stops calls to a failing dependency",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Opens at fifty percent failure rate",
+          "Half open probe after thirty seconds"
+        ],
+        "alias": [
+          "Wylacznik obwodowy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:health_check",
+      "type": "Concept",
+      "name": "Health Check",
+      "properties": {
+        "description": "Liveness and readiness probes",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Readiness fails when queue saturated",
+          "Liveness restarts wedged workers"
+        ],
+        "alias": [
+          "Sondy zdrowia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:tenant_quota",
+      "type": "Concept",
+      "name": "Tenant Quota",
+      "properties": {
+        "description": "Per tenant resource ceilings",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Invoice quota resets monthly",
+          "Quota breach degrades exports first"
+        ],
+        "alias": [
+          "Limity najemcy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:office_kitchen",
+      "type": "Concept",
+      "name": "Office Kitchen",
+      "properties": {
+        "description": "Kitchen supplies and coffee machine service",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "Coffee machine serviced monthly"
+        ],
+        "alias": [
+          "Kuchnia biurowa"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "concept:team_offsite",
+      "type": "Concept",
+      "name": "Team Offsite",
+      "properties": {
+        "description": "Annual team workshop logistics",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "Venue booked six months ahead"
+        ],
+        "alias": [
+          "Wyjazd zespolu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:invoice_duplicate_runbook",
+      "type": "Process",
+      "name": "Duplicate Invoice Runbook",
+      "properties": {
+        "description": "Steps to void and reissue duplicated invoices",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.9,
+        "key_facts": [
+          "Void original in the ledger first",
+          "Notify affected tenants within one hour"
+        ],
+        "alias": [
+          "Runbook duplikatow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:dlq_replay",
+      "type": "Process",
+      "name": "Dead Letter Replay",
+      "properties": {
+        "description": "Reprocessing parked messages after a fix",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Replay in batches of one hundred",
+          "Poison messages quarantined again"
+        ],
+        "alias": [
+          "Odtwarzanie z DLQ"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:certificate_rotation",
+      "type": "Process",
+      "name": "Certificate Rotation",
+      "properties": {
+        "description": "Replacing expiring TLS certificates",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Renew thirty days before expiry",
+          "Verify chain on staging first"
+        ],
+        "alias": [
+          "Rotacja certyfikatow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:db_failover",
+      "type": "Process",
+      "name": "Database Failover",
+      "properties": {
+        "description": "Promoting the standby database",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Failover drill quarterly",
+          "Writes paused during promotion"
+        ],
+        "alias": [
+          "Przelaczenie bazy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:rollback_release",
+      "type": "Process",
+      "name": "Release Rollback",
+      "properties": {
+        "description": "Reverting a bad deployment",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Previous build kept warm",
+          "Feature flags disabled before rollback"
+        ],
+        "alias": [
+          "Wycofanie wydania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:nightly_reconciliation",
+      "type": "Process",
+      "name": "Nightly Reconciliation",
+      "properties": {
+        "description": "Overnight matching of payments and invoices",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Breaks reported to finance channel",
+          "Runs outside peak window"
+        ],
+        "alias": [
+          "Nocne uzgodnienie"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "process:backup_restore_drill",
+      "type": "Process",
+      "name": "Backup Restore Drill",
+      "properties": {
+        "description": "Periodic restore verification",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Restore to isolated environment",
+          "Checksum comparison of invoice counts"
+        ],
+        "alias": [
+          "Test przywracania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "bug:pdf_font_missing",
+      "type": "Bug",
+      "name": "Missing PDF Font Glyphs",
+      "properties": {
+        "description": "Some glyphs render as empty boxes",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Known after renderer upgrade in March",
+          "Workaround bundle fallback fonts"
+        ],
+        "alias": [
+          "Brak czcionek"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "bug:tz_dst_invoice",
+      "type": "Bug",
+      "name": "DST Invoice Date Shift",
+      "properties": {
+        "description": "Invoice dates shift by one hour at DST change",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Server timezone pinned to UTC in config",
+          "Display layer converts to tenant zone"
+        ],
+        "alias": [
+          "Zmiana czasu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "bug:retry_storm",
+      "type": "Bug",
+      "name": "Retry Storm",
+      "properties": {
+        "description": "Synchronised retries amplify an outage",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Clients retry without jitter",
+          "Backoff added in dispatcher v2"
+        ],
+        "alias": [
+          "Burzliwe ponowienia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "rule:escalation_policy",
+      "type": "Rule",
+      "name": "Escalation Policy",
+      "properties": {
+        "description": "Who gets paged at each severity",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Sev1 page immediate",
+          "Sev2 ticket within business hours"
+        ],
+        "alias": [
+          "Zasady eskalacji"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "rule:dlq_retention",
+      "type": "Rule",
+      "name": "DLQ Retention",
+      "properties": {
+        "description": "How long dead letters are kept",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Fourteen days then purge",
+          "Purge requires oncall approval"
+        ],
+        "alias": [
+          "Retencja DLQ"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "rule:change_freeze",
+      "type": "Rule",
+      "name": "Change Freeze",
+      "properties": {
+        "description": "Deployment restrictions in peak windows",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Freeze during year end close",
+          "Emergency fixes need CTO approval"
+        ],
+        "alias": [
+          "Okres zamrozenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "decision:structured_logging",
+      "type": "Decision",
+      "name": "Structured Logging Decision",
+      "properties": {
+        "description": "JSON logs with trace ids everywhere",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2022-04-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Logs shipped to the aggregator",
+          "Human readable text logs retired"
+        ],
+        "alias": [
+          "Logi strukturalne"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "decision:plaintext_logs",
+      "type": "Decision",
+      "name": "Plain Text Logs Decision",
+      "properties": {
+        "description": "Former free format log lines",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Superseded by structured logging",
+          "Parsing rules were brittle"
+        ],
+        "alias": [
+          "Logi tekstowe"
+        ],
+        "valid_from": "2022-03-31T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "feature:status_page",
+      "type": "Feature",
+      "name": "Public Status Page",
+      "properties": {
+        "description": "Customer facing service status",
+        "domain_area": "operations",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Updated manually during incidents"
+        ],
+        "alias": [
+          "Strona statusu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "service:invoice_generator",
+      "relation": "USES",
+      "target_id": "service:tax_calculator"
+    },
+    {
+      "source_id": "service:invoice_generator",
+      "relation": "USES",
+      "target_id": "service:pdf_renderer"
+    },
+    {
+      "source_id": "service:invoice_generator",
+      "relation": "QUEUES_IN",
+      "target_id": "datastore:dead_letter_queue"
+    },
+    {
+      "source_id": "service:pdf_renderer",
+      "relation": "STORED_IN",
+      "target_id": "datastore:invoice_archive"
+    },
+    {
+      "source_id": "service:email_dispatcher",
+      "relation": "USES",
+      "target_id": "concept:email_bounce_spike"
+    },
+    {
+      "source_id": "service:payment_reconciler",
+      "relation": "REPORTS_TO",
+      "target_id": "process:nightly_reconciliation"
+    },
+    {
+      "source_id": "service:fx_rate_fetcher",
+      "relation": "FEEDS",
+      "target_id": "service:invoice_generator"
+    },
+    {
+      "source_id": "service:audit_logger",
+      "relation": "STORED_IN",
+      "target_id": "datastore:log_aggregator"
+    },
+    {
+      "source_id": "service:report_exporter",
+      "relation": "EXHAUSTS",
+      "target_id": "concept:error_etimeout"
+    },
+    {
+      "source_id": "service:webhook_relayer",
+      "relation": "QUEUES_IN",
+      "target_id": "datastore:dead_letter_queue"
+    },
+    {
+      "source_id": "concept:duplicate_invoices",
+      "relation": "RESOLVED_BY",
+      "target_id": "process:invoice_duplicate_runbook"
+    },
+    {
+      "source_id": "concept:pdf_corruption",
+      "relation": "CAUSED_BY",
+      "target_id": "bug:pdf_font_missing"
+    },
+    {
+      "source_id": "concept:stale_exchange_rates",
+      "relation": "CAUSED_BY",
+      "target_id": "service:fx_rate_fetcher"
+    },
+    {
+      "source_id": "concept:queue_backlog",
+      "relation": "MEASURED_IN",
+      "target_id": "datastore:metrics_store"
+    },
+    {
+      "source_id": "concept:email_bounce_spike",
+      "relation": "TRACKED_BY",
+      "target_id": "service:email_dispatcher"
+    },
+    {
+      "source_id": "process:dlq_replay",
+      "relation": "USES",
+      "target_id": "datastore:dead_letter_queue"
+    },
+    {
+      "source_id": "process:dlq_replay",
+      "relation": "FOLLOWS",
+      "target_id": "rule:dlq_retention"
+    },
+    {
+      "source_id": "process:certificate_rotation",
+      "relation": "RENEWS",
+      "target_id": "concept:tls_certificate"
+    },
+    {
+      "source_id": "process:db_failover",
+      "relation": "PROMOTES",
+      "target_id": "datastore:cache_cluster"
+    },
+    {
+      "source_id": "process:rollback_release",
+      "relation": "DISABLES",
+      "target_id": "concept:feature_flag"
+    },
+    {
+      "source_id": "bug:retry_storm",
+      "relation": "AFFECTS",
+      "target_id": "service:email_dispatcher"
+    },
+    {
+      "source_id": "bug:tz_dst_invoice",
+      "relation": "AFFECTS",
+      "target_id": "service:invoice_generator"
+    },
+    {
+      "source_id": "concept:error_econnreset",
+      "relation": "SEEN_BEHIND",
+      "target_id": "concept:load_balancer"
+    },
+    {
+      "source_id": "concept:error_etimeout",
+      "relation": "CAUSED_BY",
+      "target_id": "concept:queue_backlog"
+    },
+    {
+      "source_id": "concept:circuit_breaker",
+      "relation": "PROTECTS",
+      "target_id": "service:payment_reconciler"
+    },
+    {
+      "source_id": "concept:health_check",
+      "relation": "GATES",
+      "target_id": "process:rollback_release"
+    },
+    {
+      "source_id": "process:invoice_duplicate_runbook",
+      "relation": "FOLLOWS",
+      "target_id": "rule:escalation_policy"
+    },
+    {
+      "source_id": "decision:structured_logging",
+      "relation": "REPLACES",
+      "target_id": "decision:plaintext_logs"
+    },
+    {
+      "source_id": "service:tenant_provisioner",
+      "relation": "USES",
+      "target_id": "datastore:cache_cluster"
+    },
+    {
+      "source_id": "service:session_service",
+      "relation": "STORED_IN",
+      "target_id": "datastore:cache_cluster"
+    },
+    {
+      "source_id": "service:file_scanner",
+      "relation": "QUARANTINES_IN",
+      "target_id": "datastore:dead_letter_queue"
+    },
+    {
+      "source_id": "service:thumbnail_worker",
+      "relation": "CONSUMES",
+      "target_id": "datastore:dead_letter_queue"
+    },
+    {
+      "source_id": "concept:rate_limiting",
+      "relation": "APPLIES_TO",
+      "target_id": "service:report_exporter"
+    },
+    {
+      "source_id": "concept:oncall_rotation",
+      "relation": "STAFFS",
+      "target_id": "process:db_failover"
+    },
+    {
+      "source_id": "rule:change_freeze",
+      "relation": "RESTRICTS",
+      "target_id": "process:rollback_release"
+    },
+    {
+      "source_id": "datastore:log_aggregator",
+      "relation": "INDEXED_IN",
+      "target_id": "datastore:search_cluster"
+    },
+    {
+      "source_id": "concept:tenant_quota",
+      "relation": "LIMITS",
+      "target_id": "service:invoice_generator"
+    },
+    {
+      "source_id": "service:email_dispatcher",
+      "relation": "PROTECTED_BY",
+      "target_id": "concept:circuit_breaker"
+    }
+  ],
+  "notes": [
+    {
+      "id": "note:econnreset_lb",
+      "node_id": "concept:error_econnreset",
+      "body": "ECONNRESET traces correlate with load balancer idle timeout of sixty seconds versus keepalive seventy five",
+      "tags": [
+        "keepalive",
+        "load balancer"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:dlq_poison_pill",
+      "node_id": "datastore:dead_letter_queue",
+      "body": "One poison message with corrupted tenant id loops forever; quarantine tag added to replay tool",
+      "tags": [
+        "poison",
+        "replay"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:pdf_oom_large",
+      "node_id": "service:pdf_renderer",
+      "body": "Renderer OOM happens on invoices with more than forty attachments; attachment cap proposed",
+      "tags": [
+        "oom",
+        "attachments"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:dst_two_tenants",
+      "node_id": "bug:tz_dst_invoice",
+      "body": "Only tenants in two timezones saw the one hour shift; others pinned to UTC already",
+      "tags": [
+        "dst",
+        "timezone"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:failover_write_pause",
+      "node_id": "process:db_failover",
+      "body": "Promotion pauses writes for ninety seconds; status page macro prepared",
+      "tags": [
+        "failover",
+        "writes"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:bounce_suppression",
+      "node_id": "concept:email_bounce_spike",
+      "body": "Hard bounce suppression list synced hourly; stale addresses dominate the spike",
+      "tags": [
+        "bounce",
+        "suppression"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:quota_export_first",
+      "node_id": "concept:tenant_quota",
+      "body": "Quota breach degrades report exports before invoicing by design",
+      "tags": [
+        "quota",
+        "exports"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:cert_chain_staging",
+      "node_id": "process:certificate_rotation",
+      "body": "Staging chain verification caught an intermediate expiry last rotation",
+      "tags": [
+        "certificate",
+        "staging"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:retry_jitter_fix",
+      "node_id": "bug:retry_storm",
+      "body": "Dispatcher v2 adds full jitter; storm pattern not seen since rollout",
+      "tags": [
+        "retry",
+        "jitter"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:sequence_gap_check",
+      "node_id": "concept:duplicate_invoices",
+      "body": "Nightly sequence gap check found a voided invoice mistaken for a duplicate",
+      "tags": [
+        "sequence",
+        "void"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:clock_skew_deploy",
+      "node_id": "concept:clock_skew",
+      "body": "Deploys blocked twice by skew above two seconds on freshly provisioned hosts",
+      "tags": [
+        "clock",
+        "deploy"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    },
+    {
+      "id": "note:log_trace_coverage",
+      "node_id": "datastore:log_aggregator",
+      "body": "Trace id coverage reached ninety eight percent after structured logging rollout",
+      "tags": [
+        "logging",
+        "trace"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/runbook.md"
+      ]
+    }
+  ]
+}
