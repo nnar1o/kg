@@ -1,5 +1,5 @@
 use crate::app::contract::{
-    AppError, AppResult, CommitOutcome, MutationKind, MutationResult, ResultData, TextResult,
+    AppError, AppResult, MutationKind, MutationResult, ResultData, TextResult,
 };
 use crate::cli::NoteCommand;
 use crate::graph::GraphFile;
@@ -27,17 +27,16 @@ pub(crate) fn execute_note(
                 context.graph_file,
                 context.schema,
             )?;
-            let warnings = crate::append_event_after_commit(
+            let commit = crate::commit_with_event(
+                context.store,
                 context.path,
+                context.graph_file,
+                context.schema,
                 "note.add",
                 Some(note.id.clone()),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(
-                MutationResult::committed(MutationKind::NoteAdd, vec![note.id])
-                    .with_commit(CommitOutcome::with_warnings(warnings)),
+                MutationResult::committed(MutationKind::NoteAdd, vec![note.id]).with_commit(commit),
             ))
         }
         NoteCommand::List(args) => Ok(ResultData::Text(TextResult {
@@ -56,17 +55,16 @@ pub(crate) fn execute_note(
                 context.graph_file,
                 context.schema,
             )?;
-            let warnings = crate::append_event_after_commit(
+            let commit = crate::commit_with_event(
+                context.store,
                 context.path,
+                context.graph_file,
+                context.schema,
                 "note.remove",
                 Some(id.clone()),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(
-                MutationResult::committed(MutationKind::NoteRemove, vec![id])
-                    .with_commit(CommitOutcome::with_warnings(warnings)),
+                MutationResult::committed(MutationKind::NoteRemove, vec![id]).with_commit(commit),
             ))
         }
     }

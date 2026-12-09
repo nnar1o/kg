@@ -6,8 +6,8 @@ use csv::ReaderBuilder;
 
 use crate::access_log;
 use crate::app::contract::{
-    AppError, AppResult, BatchCounts, CommitOutcome, FindResult, GetResult, MutationKind,
-    MutationResult, ResultData, TextResult,
+    AppError, AppResult, BatchCounts, FindResult, GetResult, MutationKind, MutationResult,
+    ResultData, TextResult,
 };
 use crate::cli::{
     AddEdgeArgs, AddEdgeBatchArgs, AddNodeArgs, EdgeCommand, ModifyNodeArgs, NodeCommand,
@@ -46,7 +46,99 @@ pub(crate) fn execute_node(
             include_metadata,
             tune,
             vector_query,
+            match_mode,
+            exclude,
+            type_filter,
+            domain,
+            provenance,
+            min_importance,
+            min_confidence,
+            valid_at,
+            sort,
+            offset,
+            exclude_features,
+            explain,
         } => {
+            let search_requested = match_mode.is_some()
+                || !exclude.is_empty()
+                || !type_filter.is_empty()
+                || domain.is_some()
+                || provenance.is_some()
+                || min_importance.is_some()
+                || min_confidence.is_some()
+                || valid_at.is_some()
+                || sort.is_some()
+                || offset != 0
+                || exclude_features
+                || explain.is_some();
+            if search_requested {
+                if mode == crate::cli::FindMode::Vector {
+                    return Err(AppError::invalid_argument(
+                        "new lexical match flags are not supported with --mode vector",
+                    ));
+                }
+                let tune_value = match tune.as_deref() {
+                    Some(raw) => Some(
+                        crate::output::FindTune::parse(raw)
+                            .ok_or_else(|| AppError::invalid_argument("invalid --tune value"))?,
+                    ),
+                    None => None,
+                };
+                let explicit_vector_weight = tune
+                    .as_deref()
+                    .map(|raw| raw.split(',').any(|part| part.trim().starts_with("vector")))
+                    .unwrap_or(false);
+                let options = crate::search::SearchOptions {
+                    mode: crate::map_find_mode(mode),
+                    tune: tune_value,
+                    explicit_vector_weight,
+                    match_mode: parse_match_mode(match_mode.as_deref())?,
+                    exclude: exclude.clone(),
+                    filters: crate::search::SearchFilters {
+                        types: type_filter.clone(),
+                        domain: domain.clone(),
+                        provenance: provenance.clone(),
+                        min_importance,
+                        min_confidence,
+                        valid_at: valid_at.clone(),
+                    },
+                    sort: parse_sort_key(sort.as_deref())?,
+                    limit,
+                    include_features: !exclude_features,
+                    include_metadata,
+                    explain: if explain.is_some() {
+                        parse_explain_level(explain.as_deref())?
+                    } else if debug_score {
+                        crate::search::ExplainLevel::Summary
+                    } else {
+                        crate::search::ExplainLevel::None
+                    },
+                };
+                validate_search_bounds(&options)?;
+                let mut session = crate::search::SearchSession::from_graph(
+                    context.path.to_path_buf(),
+                    context.graph_file.clone(),
+                );
+                let request = crate::search::SearchRequest {
+                    queries: queries
+                        .iter()
+                        .map(|text| crate::search::QuerySpec {
+                            text: text.clone(),
+                            offset,
+                        })
+                        .collect(),
+                    options,
+                };
+                let response = session.search(&request)?;
+                let text = render_search_response(&response, json);
+                return Ok(ResultData::Search(Box::new(
+                    crate::app::contract::SearchResult {
+                        response,
+                        json,
+                        text,
+                    },
+                )));
+            }
             if mode == crate::cli::FindMode::Vector {
                 let result = if let Some(query_vec) = vector_query {
                     let vector_path = context
@@ -257,17 +349,17 @@ pub(crate) fn execute_node(
                 .last()
                 .map(|node| node.id.clone())
                 .ok_or_else(|| AppError::internal("node not persisted after add"))?;
-            let warnings = crate::append_event_after_commit(
+            let commit = crate::commit_with_event(
+                context.store,
                 context.path,
+                context.graph_file,
+                context.schema,
                 "node.add",
                 Some(node_id.clone()),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(
                 MutationResult::committed(MutationKind::NodeAdd, vec![node_id.clone()])
-                    .with_commit(CommitOutcome::with_warnings(warnings)),
+                    .with_commit(commit),
             ))
         }
 
@@ -309,20 +401,14 @@ pub(crate) fn execute_node(
                 valid_from.clone(),
                 valid_to.clone(),
             )?;
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "node.modify",
                 Some(id.clone()),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
 
             // Build the typed change detail while old and new state are known.
             let mut diff_lines = vec![format!("~ node {id}")];
@@ -385,7 +471,9 @@ pub(crate) fn execute_node(
                 changed_ids: vec![id],
                 removed_edges: 0,
                 details: diff_lines.into_iter().skip(1).collect(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: None,
             }))
         }
@@ -413,26 +501,22 @@ pub(crate) fn execute_node(
                     note.node_id = to.clone();
                 }
             }
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "node.rename",
                 Some(format!("{from} -> {to}")),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(MutationResult {
                 operation: MutationKind::NodeRename,
                 changed_ids: vec![from, to],
                 removed_edges: 0,
                 details: Vec::new(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: None,
             }))
         }
@@ -440,26 +524,22 @@ pub(crate) fn execute_node(
         NodeCommand::Remove { id } => {
             let id = resolve_existing_node_id(context.graph_file, &id);
             let removed_edges = remove_node(context.graph_file, &id)?;
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "node.remove",
                 Some(id.clone()),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(MutationResult {
                 operation: MutationKind::NodeRemove,
                 changed_ids: vec![id],
                 removed_edges,
                 details: Vec::new(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: None,
             }))
         }
@@ -495,26 +575,22 @@ pub(crate) fn execute_edge(
                     },
                 },
             )?;
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "edge.add",
                 Some(format!("{source_id} {relation} {target_id}")),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(MutationResult {
                 operation: MutationKind::EdgeAdd,
                 changed_ids: vec![source_id, relation, target_id],
                 removed_edges: 0,
                 details: Vec::new(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: None,
             }))
         }
@@ -566,26 +642,22 @@ pub(crate) fn execute_edge(
                 }
             }
 
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "edge.add-batch",
                 Some(format!("file={} added={}", file, added)),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(MutationResult {
                 operation: MutationKind::EdgeAddBatch,
                 changed_ids: Vec::new(),
                 removed_edges: 0,
                 details: Vec::new(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: Some(BatchCounts {
                     added,
                     skipped,
@@ -601,26 +673,22 @@ pub(crate) fn execute_edge(
             let source_id = resolve_existing_node_id(context.graph_file, &source_id);
             let target_id = resolve_existing_node_id(context.graph_file, &target_id);
             remove_edge(context.graph_file, &source_id, &relation, &target_id)?;
-            crate::commit::commit_graph(
+            let commit = crate::commit_with_event(
                 context.store,
                 context.path,
                 context.graph_file,
                 context.schema,
-            )?;
-            let warnings = crate::append_event_after_commit(
-                context.path,
                 "edge.remove",
                 Some(format!("{source_id} {relation} {target_id}")),
-                context.graph_file,
-            )
-            .into_iter()
-            .collect();
+            )?;
             Ok(ResultData::Mutation(MutationResult {
                 operation: MutationKind::EdgeRemove,
                 changed_ids: vec![source_id, relation, target_id],
                 removed_edges: 0,
                 details: Vec::new(),
-                commit: CommitOutcome::with_warnings(warnings),
+                target: None,
+                counts: None,
+                commit,
                 batch: None,
             }))
         }
@@ -632,6 +700,90 @@ fn resolve_existing_node_id(graph: &GraphFile, raw_id: &str) -> String {
         return raw_id.to_owned();
     }
     crate::validate::normalize_node_id(raw_id)
+}
+
+fn parse_match_mode(raw: Option<&str>) -> AppResult<crate::search::MatchMode> {
+    use crate::search::MatchMode;
+    match raw.unwrap_or("ranked") {
+        "ranked" => Ok(MatchMode::Ranked),
+        "any" => Ok(MatchMode::Any),
+        "all" => Ok(MatchMode::All),
+        "phrase" => Ok(MatchMode::Phrase),
+        "exact-id" | "exact_id" => Ok(MatchMode::ExactId),
+        other => Err(AppError::invalid_argument(format!(
+            "invalid --match mode: {other}"
+        ))),
+    }
+}
+
+fn parse_sort_key(raw: Option<&str>) -> AppResult<crate::search::SortKey> {
+    use crate::search::SortKey;
+    match raw.unwrap_or("score") {
+        "score" => Ok(SortKey::Score),
+        "importance" => Ok(SortKey::Importance),
+        "confidence" => Ok(SortKey::Confidence),
+        "created-at" | "created_at" => Ok(SortKey::CreatedAt),
+        "connections" => Ok(SortKey::Connections),
+        other => Err(AppError::invalid_argument(format!(
+            "invalid --sort key: {other}"
+        ))),
+    }
+}
+
+fn parse_explain_level(raw: Option<&str>) -> AppResult<crate::search::ExplainLevel> {
+    use crate::search::ExplainLevel;
+    match raw {
+        None => Ok(ExplainLevel::None),
+        Some("summary") => Ok(ExplainLevel::Summary),
+        Some("full") => Ok(ExplainLevel::Full),
+        Some(other) => Err(AppError::invalid_argument(format!(
+            "invalid --explain level: {other}"
+        ))),
+    }
+}
+
+fn validate_search_bounds(options: &crate::search::SearchOptions) -> AppResult<()> {
+    if options.limit == 0 {
+        return Err(AppError::invalid_argument("--limit must be positive"));
+    }
+    for (label, value) in [
+        ("min-importance", options.filters.min_importance),
+        ("min-confidence", options.filters.min_confidence),
+    ] {
+        if let Some(value) = value
+            && (!value.is_finite() || !(0.0..=1.0).contains(&value))
+        {
+            return Err(AppError::invalid_argument(format!(
+                "--{label} must be between 0 and 1"
+            )));
+        }
+    }
+    if let Some(valid_at) = &options.filters.valid_at
+        && crate::time_util::normalize_validity_timestamp(valid_at).is_none()
+    {
+        return Err(AppError::invalid_argument(format!(
+            "invalid --valid-at: {valid_at}"
+        )));
+    }
+    Ok(())
+}
+
+fn render_search_response(response: &crate::search::SearchResponse, json: bool) -> String {
+    if json {
+        return serde_json::to_string_pretty(response).unwrap_or_else(|_| "{}".to_owned());
+    }
+    let mut sections = Vec::new();
+    for page in &response.pages {
+        let mut lines = vec![format!(
+            "= find \"{}\" (shown {}/{})",
+            page.query, page.returned, page.total
+        )];
+        for hit in &page.hits {
+            lines.push(format!("- {} | score: {}", hit.id, hit.score.unwrap_or(0)));
+        }
+        sections.push(lines.join("\n"));
+    }
+    format!("{}\n", sections.join("\n\n"))
 }
 
 #[cfg(test)]
@@ -706,6 +858,18 @@ mod tests {
             include_metadata: false,
             tune: None,
             vector_query: None,
+            match_mode: None,
+            exclude: Vec::new(),
+            type_filter: Vec::new(),
+            domain: None,
+            provenance: None,
+            min_importance: None,
+            min_confidence: None,
+            valid_at: None,
+            sort: None,
+            offset: 0,
+            exclude_features: false,
+            explain: None,
         };
 
         crate::output::evaluation_counter::take();

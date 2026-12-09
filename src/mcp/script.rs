@@ -78,7 +78,7 @@ pub struct ScriptStep {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<StepError>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<crate::app::contract::Warning>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<CommitOutcome>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -321,7 +321,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
                 if !scl_handled {
                     let args = canonical.to_args(&scl_ctx);
                     scl_handled = true;
-                    let ok = execute_step(
+                    let result = execute_step(
                         cwd,
                         args,
                         trimmed,
@@ -330,7 +330,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
                         &mut text,
                         &mut steps,
                     );
-                    if !ok && request.mode == ScriptMode::Strict {
+                    if result.uncertainty || (!result.ok && request.mode == ScriptMode::Strict) {
                         break;
                     }
                 }
@@ -453,7 +453,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
         }
         execution_args.extend(args);
 
-        let ok = execute_step(
+        let result = execute_step(
             cwd,
             execution_args
                 .into_iter()
@@ -465,7 +465,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
             &mut text,
             &mut steps,
         );
-        if !ok && request.mode == ScriptMode::Strict {
+        if result.uncertainty || (!result.ok && request.mode == ScriptMode::Strict) {
             break;
         }
     }
@@ -478,6 +478,14 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
     })
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct StepResult {
+    ok: bool,
+    /// A mutation reached primary commit but its durability is unconfirmed;
+    /// both script modes must stop to avoid compounding unknown durability.
+    uncertainty: bool,
+}
+
 fn execute_step(
     cwd: &Path,
     args: Vec<OsString>,
@@ -486,7 +494,7 @@ fn execute_step(
     debug: bool,
     text: &mut String,
     steps: &mut Vec<ScriptStep>,
-) -> bool {
+) -> StepResult {
     let started = Instant::now();
     let raw_args: Vec<String> = args
         .iter()
@@ -495,6 +503,7 @@ fn execute_step(
     let mut argv = Vec::with_capacity(args.len() + 1);
     argv.push(OsString::from("kg"));
     argv.extend(args);
+    let is_mutation = crate::command_is_mutation(&argv);
 
     let outcome =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::run_typed(argv, cwd)));
@@ -502,19 +511,40 @@ fn execute_step(
     match outcome {
         Ok(Ok(outcome)) => {
             let stdout = outcome.rendered;
+            let commit = outcome.result.commit.clone();
+            let uncertainty = commit
+                .as_ref()
+                .map(|commit| commit.status.is_durability_uncertain())
+                .unwrap_or(false);
+            let not_committed = commit
+                .as_ref()
+                .map(|status| status.status.is_not_committed())
+                .unwrap_or(false);
+            let ok = !uncertainty && !not_committed;
             text.push_str(&format!("> {command}\n{stdout}"));
             steps.push(ScriptStep {
                 index: steps.len(),
                 command: command.to_owned(),
                 cmd: command.to_owned(),
                 kind: StepKind::Kg,
-                status: StepStatus::Ok,
-                ok: true,
+                status: if ok {
+                    StepStatus::Ok
+                } else {
+                    StepStatus::Error
+                },
+                ok,
                 graph: outcome.result.scope.graph.clone(),
                 data: Some(outcome.result.data.clone()),
-                error: None,
+                error: if uncertainty {
+                    Some(StepError::new(
+                        ErrorCategory::DurabilityUncertain,
+                        uncertainty_message(commit.as_ref()),
+                    ))
+                } else {
+                    None
+                },
                 warnings: outcome.result.warnings.clone(),
-                commit: outcome.result.commit.clone(),
+                commit,
                 stdout: Some(stdout),
                 scl_error: None,
                 debug: debug.then(|| {
@@ -524,10 +554,19 @@ fn execute_step(
                     })
                 }),
             });
-            true
+            StepResult { ok, uncertainty }
         }
         Ok(Err(error)) => {
             text.push_str(&format!("> {command}\nERROR: {}\n", error.message));
+            // A definite pre-commit failure is `not_committed`: nothing reached
+            // storage. Record the status so clients never mistake it for a
+            // partial commit.
+            let commit = is_mutation.then(|| {
+                crate::app::contract::CommitOutcome::with_status(
+                    crate::app::contract::CommitStatus::NotCommitted,
+                    Vec::new(),
+                )
+            });
             steps.push(ScriptStep {
                 index: steps.len(),
                 command: command.to_owned(),
@@ -539,7 +578,7 @@ fn execute_step(
                 data: None,
                 error: Some(StepError::from_app(&error)),
                 warnings: Vec::new(),
-                commit: None,
+                commit,
                 stdout: None,
                 scl_error: None,
                 debug: debug.then(|| {
@@ -549,7 +588,10 @@ fn execute_step(
                     })
                 }),
             });
-            false
+            StepResult {
+                ok: false,
+                uncertainty: false,
+            }
         }
         Err(payload) => {
             let message = panic_payload_to_string(payload);
@@ -572,8 +614,18 @@ fn execute_step(
                 scl_error: None,
                 debug: None,
             });
-            false
+            StepResult {
+                ok: false,
+                uncertainty: false,
+            }
         }
+    }
+}
+
+fn uncertainty_message(commit: Option<&CommitOutcome>) -> String {
+    match commit.and_then(|commit| commit.warnings.first()) {
+        Some(warning) => warning.message.clone(),
+        None => "mutation reached primary commit but durability is unconfirmed".to_owned(),
     }
 }
 

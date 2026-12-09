@@ -621,14 +621,16 @@ fn mcp_canonical_quality_review_matches_cli_json() {
     let steps = structured["steps"].as_array().expect("steps");
     let step = steps.first().expect("review step");
     assert_eq!(step["ok"], true, "{step:#}");
-    let mcp_json = step["stdout"].as_str().expect("step stdout");
+    assert_eq!(step["data"]["kind"], "review", "{step:#}");
 
     let cli_value: Value = serde_json::from_str(&cli_json).expect("cli json");
-    let mcp_value: Value = serde_json::from_str(mcp_json).expect("mcp json");
-    assert_eq!(cli_value, mcp_value, "CLI and MCP review differ");
-    assert!(cli_value["total_findings"].as_u64().expect("total") > 0);
+    // The acceptance asserts on native typed findings, not a JSON string in
+    // `stdout`; CLI JSON and the structured report carry the same data.
+    let typed = &step["data"]["report"];
+    assert_eq!(typed, &cli_value, "CLI and typed MCP review differ");
+    assert!(typed["total_findings"].as_u64().expect("total") > 0);
     assert_eq!(
-        cli_value["findings"][0]["code"].as_str(),
+        typed["findings"][0]["code"].as_str(),
         Some("EXPIRED_VALIDITY")
     );
 }

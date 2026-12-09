@@ -191,7 +191,7 @@ impl<'a> FindQueryContext<'a> {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, ::serde::Serialize)]
 pub struct ScoreBreakdownResult {
     pub raw_relevance: f64,
     pub normalized_relevance: i64,

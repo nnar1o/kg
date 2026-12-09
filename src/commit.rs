@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use crate::app::contract::{AppError, AppResult};
+use crate::app::contract::{
+    AppError, AppResult, CommitOutcome, CommitStatus, Warning, warning_code,
+};
 use crate::graph::GraphFile;
 use crate::schema::GraphSchema;
 use crate::storage::GraphStore;
@@ -11,12 +13,17 @@ use crate::storage::GraphStore;
 /// validated final candidate: built-in structural checks first, then the
 /// discovered custom schema when one exists. Validation happens before
 /// `save_graph`, so an invalid candidate never reaches the storage layer.
+///
+/// Returns a typed [`CommitOutcome`]: `committed` on a durable write (with any
+/// post-commit warnings), `not_committed` when a definite pre-commit failure
+/// prevents the write, and `durability_uncertain` is decided by callers that
+/// observe a post-commit artifact failure after a successful primary write.
 pub(crate) fn commit_graph(
     store: &dyn GraphStore,
     path: &Path,
     graph: &mut GraphFile,
     schema: Option<&GraphSchema>,
-) -> AppResult<()> {
+) -> AppResult<CommitOutcome> {
     graph.refresh_counts();
 
     let report = crate::validate::validate_candidate(graph);
@@ -40,9 +47,26 @@ pub(crate) fn commit_graph(
         }
     }
 
-    store
+    let commit = store
         .save_graph(path, graph)
-        .map_err(|error| AppError::io(format!("{error:#}")))
+        .map(|()| CommitOutcome::committed())
+        .map_err(|error| AppError::io(format!("{error:#}")))?;
+
+    // The primary write is durable once save_graph returns. A directory-sync
+    // failure after the atomic replace means the mutation executed but its
+    // durability cannot be confirmed: report durability_uncertain with an
+    // explicit warning, never claim rollback and never retry automatically.
+    if let Err(error) = crate::fault::check(crate::fault::Seam::DirSync) {
+        return Ok(CommitOutcome::with_status(
+            CommitStatus::DurabilityUncertain,
+            vec![Warning {
+                code: warning_code::DIR_SYNC.to_owned(),
+                message: format!("directory sync could not be confirmed after commit: {error:#}"),
+            }],
+        ));
+    }
+
+    Ok(commit)
 }
 
 fn indent(lines: &[String]) -> String {

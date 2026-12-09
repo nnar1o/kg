@@ -39,6 +39,7 @@ pub mod review;
 mod schema;
 pub mod scl;
 mod scoring;
+pub mod search;
 mod storage;
 mod text_norm;
 mod time_util;
@@ -92,7 +93,6 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, Ordering};
 
 use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
@@ -108,8 +108,8 @@ use serde::Serialize;
 use storage::{GraphStore, graph_store};
 
 use app::contract::{
-    AppError, AppResult, ApplicationResult, CommandId, ExecutionOutcome, GraphListEntry,
-    GraphListResult, ResultData, Scope,
+    AppError, AppResult, ApplicationResult, CommandId, CommitOutcome, ExecutionOutcome,
+    GraphListEntry, GraphListResult, MutationKind, MutationResult, ResultData, Scope,
 };
 use app::graph_annotate::execute_annotate;
 use app::graph_facts::execute_facts;
@@ -118,7 +118,7 @@ use app::graph_note::{GraphNoteContext, execute_note};
 use app::graph_query_quality::{
     execute_audit, execute_baseline, execute_check, execute_duplicates, execute_edge_gaps,
     execute_kql, execute_list, execute_missing_descriptions, execute_missing_facts,
-    execute_quality, execute_stats,
+    execute_quality, execute_quality_typed, execute_review, execute_stats,
 };
 use app::graph_transfer_temporal::{
     GraphTransferContext, execute_access_log, execute_access_paths, execute_access_stats,
@@ -138,7 +138,39 @@ use graph_diff::{
 };
 use graph_merge::merge_graphs;
 
-static EVENT_LOG_MODE: AtomicU8 = AtomicU8::new(0);
+// Request-scoped event-log decision. Each command resolves `--event-log` and
+// the `KG_EVENT_LOG` default once and installs it for the duration of that
+// command via a guard; concurrent requests on different threads never observe
+// each other's setting, and the process environment is never mutated.
+thread_local! {
+    static EVENT_LOG_MODE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+struct EventLogGuard(Option<bool>);
+
+impl Drop for EventLogGuard {
+    fn drop(&mut self) {
+        EVENT_LOG_MODE.with(|mode| mode.set(self.0));
+    }
+}
+
+fn event_log_env_enabled() -> bool {
+    std::env::var("KG_EVENT_LOG")
+        .map(|raw| matches!(raw.as_str(), "1" | "true" | "TRUE" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+fn install_event_log_mode(cli_switch_enabled: bool) -> EventLogGuard {
+    let resolved = cli_switch_enabled || event_log_env_enabled();
+    let previous = EVENT_LOG_MODE.with(|mode| mode.replace(Some(resolved)));
+    EventLogGuard(previous)
+}
+
+fn event_log_enabled() -> bool {
+    EVENT_LOG_MODE
+        .with(|mode| mode.get())
+        .unwrap_or_else(event_log_env_enabled)
+}
 
 // ---------------------------------------------------------------------------
 // Schema validation helpers
@@ -359,6 +391,22 @@ where
     execute_application(cli, cwd, &graph_root)
 }
 
+/// Whether the full argv (program name first) resolves to a graph mutation.
+///
+/// Used by the MCP script runner to record `not_committed` on pre-commit
+/// failures without reclassifying rendered text. A parse failure is treated as
+/// a non-mutation; the real parse error reaches the caller untouched.
+pub(crate) fn command_is_mutation(argv: &[OsString]) -> bool {
+    match Cli::try_parse_from(normalize_args(argv.iter().cloned())) {
+        Ok(cli) => match &cli.command {
+            Command::Graph { command, .. } => graph_command_mutates(command),
+            Command::Create { .. } | Command::Merge { .. } => true,
+            _ => false,
+        },
+        Err(_) => false,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Arg normalisation: `kg fridge ...` -> `kg graph fridge ...`
 // ---------------------------------------------------------------------------
@@ -394,7 +442,7 @@ where
 // ---------------------------------------------------------------------------
 
 fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<ExecutionOutcome> {
-    configure_event_log_mode(cli.event_log);
+    let _event_log_guard = install_event_log_mode(cli.event_log);
     let normalized = app::contract::command_id(&cli.command);
     let scope = match &cli.command {
         Command::Graph { graph, .. } => Scope::graph(graph.clone()),
@@ -408,8 +456,20 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
             let _graph_write_lock = graph_lock::acquire_for_graph(&path)?;
             let path = store.create_graph(&graph_name)?;
             let graph_file = store.load_graph(&path)?;
-            append_event_after_commit(&path, "graph.create", Some(graph_name.clone()), &graph_file);
-            text_outcome(normalized, scope, format!("+ created {}\n", path.display()))
+            let warnings = append_event_after_commit(
+                &path,
+                "graph.create",
+                Some(graph_name.clone()),
+                &graph_file,
+            )
+            .into_iter()
+            .collect();
+            let data = ResultData::Mutation(
+                MutationResult::committed(MutationKind::GraphCreate, Vec::new())
+                    .with_target(path.display().to_string())
+                    .with_commit(CommitOutcome::with_warnings(warnings)),
+            );
+            typed_outcome(Some(&graph_file), normalized, scope, data)
         }
         Command::Diff { left, right, json } => {
             let store = graph_store(cwd, graph_root, false)?;
@@ -426,8 +486,8 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
             strategy,
         } => {
             let store = graph_store(cwd, graph_root, false)?;
-            let rendered = merge_graphs(cwd, store.as_ref(), &target, &source, strategy)?;
-            text_outcome(normalized, scope, rendered)
+            let mutation = merge_graphs(cwd, store.as_ref(), &target, &source, strategy)?;
+            typed_outcome(None, normalized, scope, ResultData::Mutation(mutation))
         }
         Command::List(args) => {
             let store = graph_store(cwd, graph_root, false)?;
@@ -536,6 +596,157 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
                     let data = execute_audit(&graph_file, cwd, &args);
                     typed_outcome(Some(&graph_file), normalized, scope, data)
                 }
+                GraphCommand::Quality {
+                    command: crate::cli::QualityCommand::Review(args),
+                } => {
+                    let data = execute_review(&graph_file, cwd, &args)?;
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                GraphCommand::Quality { command } => {
+                    if let Some(data) = execute_quality_typed(&command, &graph_file) {
+                        typed_outcome(Some(&graph_file), normalized, scope, data)
+                    } else {
+                        let rendered = execute_quality(command, &graph_file, cwd)?;
+                        text_outcome(normalized, scope, rendered)
+                    }
+                }
+                GraphCommand::Kql(args) => {
+                    let data = execute_kql(&graph_file, args)?;
+                    typed_outcome(Some(&graph_file), normalized, scope, data)
+                }
+                GraphCommand::ImportCsv(args) => {
+                    let mutation = execute_import_csv(
+                        GraphTransferContext {
+                            cwd,
+                            graph_name: &graph,
+                            path: &path,
+                            graph_file: &mut graph_file,
+                            schema: schema.as_ref(),
+                            store: store.as_ref(),
+                        },
+                        args,
+                    )?;
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Mutation(mutation),
+                    )
+                }
+                GraphCommand::ImportMarkdown(args) => {
+                    let mutation = execute_import_markdown(
+                        GraphTransferContext {
+                            cwd,
+                            graph_name: &graph,
+                            path: &path,
+                            graph_file: &mut graph_file,
+                            schema: schema.as_ref(),
+                            store: store.as_ref(),
+                        },
+                        args,
+                    )?;
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Mutation(mutation),
+                    )
+                }
+                GraphCommand::ImportJson(args) => {
+                    let mutation =
+                        execute_import_json(&path, &graph, store.as_ref(), schema.as_ref(), args)?;
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Mutation(mutation),
+                    )
+                }
+                GraphCommand::Vector {
+                    command: VectorCommand::Import(args),
+                } => {
+                    let mutation = vector_import(&path, &graph_file, &args)?;
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Mutation(mutation),
+                    )
+                }
+                GraphCommand::Baseline(args) if args.json => {
+                    let quality = crate::analysis::compute_quality_snapshot(
+                        &graph_file,
+                        args.include_features,
+                        0.85,
+                    );
+                    let value = baseline_value(cwd, &graph, &graph_file, &quality, &args)?;
+                    let text = format!(
+                        "{}\n",
+                        serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".to_owned())
+                    );
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Machine(Box::new(crate::app::contract::MachineResult {
+                            value,
+                            json: true,
+                            text,
+                        })),
+                    )
+                }
+                GraphCommand::MissingDescriptions(args) if args.json => {
+                    let value = crate::analysis::missing_descriptions_value(&graph_file, &args);
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Machine(Box::new(crate::app::contract::MachineResult {
+                            text: serde_json::to_string_pretty(&value).unwrap_or_default(),
+                            json: true,
+                            value,
+                        })),
+                    )
+                }
+                GraphCommand::MissingFacts(args) if args.json => {
+                    let value = crate::analysis::missing_facts_value(&graph_file, &args);
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Machine(Box::new(crate::app::contract::MachineResult {
+                            text: serde_json::to_string_pretty(&value).unwrap_or_default(),
+                            json: true,
+                            value,
+                        })),
+                    )
+                }
+                GraphCommand::Duplicates(args) if args.json => {
+                    let value = crate::analysis::duplicates_value(&graph_file, &args);
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Machine(Box::new(crate::app::contract::MachineResult {
+                            text: serde_json::to_string_pretty(&value).unwrap_or_default(),
+                            json: true,
+                            value,
+                        })),
+                    )
+                }
+                GraphCommand::EdgeGaps(args) if args.json => {
+                    let value = crate::analysis::edge_gaps_value(&graph_file, &args);
+                    typed_outcome(
+                        Some(&graph_file),
+                        normalized,
+                        scope,
+                        ResultData::Machine(Box::new(crate::app::contract::MachineResult {
+                            text: serde_json::to_string_pretty(&value).unwrap_or_default(),
+                            json: true,
+                            value,
+                        })),
+                    )
+                }
                 other => {
                     let rendered = render_remaining_graph_command(
                         other,
@@ -590,7 +801,6 @@ fn render_remaining_graph_command(
             )
         }
         GraphCommand::List(args) => execute_list(graph_file, &args)?,
-        GraphCommand::Quality { command } => execute_quality(command, graph_file, cwd)?,
         GraphCommand::MissingDescriptions(args) => execute_missing_descriptions(graph_file, &args),
         GraphCommand::MissingFacts(args) => execute_missing_facts(graph_file, &args),
         GraphCommand::Duplicates(args) => execute_duplicates(graph_file, &args),
@@ -600,33 +810,9 @@ fn render_remaining_graph_command(
         GraphCommand::AccessLog(args) => execute_access_log(path, args)?,
         GraphCommand::AccessStats(_) => execute_access_stats(path)?,
         GraphCommand::AccessPaths(args) => execute_access_paths(path, args)?,
-        GraphCommand::ImportCsv(args) => execute_import_csv(
-            GraphTransferContext {
-                cwd,
-                graph_name: graph,
-                path,
-                graph_file,
-                schema,
-                store,
-            },
-            args,
-        )?,
-        GraphCommand::ImportMarkdown(args) => execute_import_markdown(
-            GraphTransferContext {
-                cwd,
-                graph_name: graph,
-                path,
-                graph_file,
-                schema,
-                store,
-            },
-            args,
-        )?,
-        GraphCommand::Kql(args) => execute_kql(graph_file, args)?,
         GraphCommand::Annotate(args) => execute_annotate(graph_file, &args),
         GraphCommand::Facts(args) => execute_facts(graph_file, &args),
         GraphCommand::ExportJson(args) => execute_export_json(graph, graph_file, args)?,
-        GraphCommand::ImportJson(args) => execute_import_json(path, graph, store, schema, args)?,
         GraphCommand::ExportDot(args) => execute_export_dot(graph, graph_file, args)?,
         GraphCommand::ExportMermaid(args) => execute_export_mermaid(graph, graph_file, args)?,
         GraphCommand::ExportGraphml(args) => execute_export_graphml(graph, graph_file, args)?,
@@ -664,7 +850,12 @@ fn render_remaining_graph_command(
         | GraphCommand::Note { .. }
         | GraphCommand::Stats(_)
         | GraphCommand::Check(_)
-        | GraphCommand::Audit(_) => {
+        | GraphCommand::Audit(_)
+        | GraphCommand::Kql(_)
+        | GraphCommand::ImportCsv(_)
+        | GraphCommand::ImportMarkdown(_)
+        | GraphCommand::ImportJson(_)
+        | GraphCommand::Quality { .. } => {
             unreachable!("typed commands are dispatched before this adapter")
         }
     };
@@ -882,50 +1073,55 @@ pub(crate) fn append_event_snapshot(
 /// Append the post-commit history entry without ever turning a committed
 /// mutation into a reported failure: the event log is optional derived data.
 ///
-/// Returns the warning text when the entry was skipped, so typed mutation
+/// Returns a coded warning when the entry was skipped, so typed mutation
 /// results can report it without scraping stderr.
 pub(crate) fn append_event_after_commit(
     path: &Path,
     action: &str,
     detail: Option<String>,
     graph: &GraphFile,
-) -> Option<String> {
+) -> Option<crate::app::contract::Warning> {
+    let code = crate::app::contract::warning_code::EVENT_LOG;
     if let Some(error) = crate::fault::injected(crate::fault::Seam::EventLog) {
-        let warning = format!(
-            "graph {} committed but the event log entry was skipped: {error}",
-            path.display()
-        );
-        eprintln!("warning: {warning}");
+        let warning = crate::app::contract::Warning {
+            code: code.to_owned(),
+            message: format!(
+                "graph {} committed but the event log entry was skipped: {error}",
+                path.display()
+            ),
+        };
+        eprintln!("warning: {}", warning.message);
         return Some(warning);
     }
     if let Err(error) = append_event_snapshot(path, action, detail, graph) {
-        let warning = format!(
-            "graph {} committed but the event log entry was not written: {error}",
-            path.display()
-        );
-        eprintln!("warning: {warning}");
+        let warning = crate::app::contract::Warning {
+            code: code.to_owned(),
+            message: format!(
+                "graph {} committed but the event log entry was not written: {error}",
+                path.display()
+            ),
+        };
+        eprintln!("warning: {}", warning.message);
         return Some(warning);
     }
     None
 }
 
-fn configure_event_log_mode(cli_switch_enabled: bool) {
-    if cli_switch_enabled {
-        EVENT_LOG_MODE.store(2, Ordering::Relaxed);
-        return;
+/// Commit one mutation and attach any post-commit event-log warning to the
+/// typed commit outcome, so callers never need to scrape stderr for warnings.
+pub(crate) fn commit_with_event(
+    store: &dyn GraphStore,
+    path: &Path,
+    graph: &mut GraphFile,
+    schema: Option<&GraphSchema>,
+    action: &str,
+    detail: Option<String>,
+) -> AppResult<crate::app::contract::CommitOutcome> {
+    let mut commit = crate::commit::commit_graph(store, path, graph, schema)?;
+    if let Some(warning) = append_event_after_commit(path, action, detail, graph) {
+        commit.warnings.push(warning);
     }
-    EVENT_LOG_MODE.store(0, Ordering::Relaxed);
-}
-
-fn event_log_enabled() -> bool {
-    match EVENT_LOG_MODE.load(Ordering::Relaxed) {
-        2 => true,
-        1 => false,
-        _ => {
-            let raw = std::env::var("KG_EVENT_LOG").unwrap_or_default();
-            matches!(raw.as_str(), "1" | "true" | "TRUE" | "yes" | "on")
-        }
-    }
+    Ok(commit)
 }
 
 pub(crate) fn export_graph_json(
@@ -947,16 +1143,32 @@ pub(crate) fn import_graph_json(
     input: &str,
     store: &dyn GraphStore,
     schema: Option<&GraphSchema>,
-) -> Result<String> {
+) -> AppResult<crate::app::contract::MutationResult> {
     let raw = std::fs::read_to_string(input)
-        .with_context(|| format!("failed to read import file: {input}"))?;
-    let mut imported: GraphFile =
-        serde_json::from_str(&raw).with_context(|| format!("invalid JSON: {input}"))?;
+        .map_err(|error| AppError::io(format!("failed to read import file: {input}: {error}")))?;
+    let mut imported: GraphFile = serde_json::from_str(&raw)
+        .map_err(|error| AppError::invalid_argument(format!("invalid JSON: {input}: {error}")))?;
     imported.metadata.name = graph.to_owned();
     imported.refresh_counts();
-    crate::commit::commit_graph(store, path, &mut imported, schema)?;
-    append_event_after_commit(path, "graph.import", Some(input.to_owned()), &imported);
-    Ok(format!("+ imported {input} -> {graph}\n"))
+    let total = imported.nodes.len() + imported.edges.len() + imported.notes.len();
+    let commit = commit_with_event(
+        store,
+        path,
+        &mut imported,
+        schema,
+        "graph.import",
+        Some(input.to_owned()),
+    )?;
+    Ok(crate::app::contract::MutationResult::committed(
+        crate::app::contract::MutationKind::ImportJson,
+        Vec::new(),
+    )
+    .with_target(graph.to_owned())
+    .with_counts(crate::app::contract::MutationCounts {
+        total,
+        ..Default::default()
+    })
+    .with_commit(commit))
 }
 
 pub(crate) fn import_graph_csv(
@@ -966,9 +1178,11 @@ pub(crate) fn import_graph_csv(
     store: &dyn GraphStore,
     args: &ImportCsvArgs,
     schema: Option<&GraphSchema>,
-) -> Result<String> {
+) -> AppResult<crate::app::contract::MutationResult> {
     if args.nodes.is_none() && args.edges.is_none() && args.notes.is_none() {
-        bail!("expected at least one of --nodes/--edges/--notes");
+        return Err(AppError::invalid_argument(
+            "expected at least one of --nodes/--edges/--notes",
+        ));
     }
     let strategy = match args.strategy {
         MergeStrategy::PreferNew => import_csv::CsvStrategy::PreferNew,
@@ -982,12 +1196,16 @@ pub(crate) fn import_graph_csv(
             notes_path: args.notes.as_deref(),
             strategy,
         },
-    )?;
-    crate::commit::commit_graph(store, path, graph_file, schema)?;
-    append_event_after_commit(path, "graph.import-csv", None, graph_file);
-    let mut lines = vec![format!("+ imported csv into {graph}")];
-    lines.extend(import_csv::merge_summary_lines(&summary));
-    Ok(format!("{}\n", lines.join("\n")))
+    )
+    .map_err(|error| AppError::invalid_argument(format!("{error:#}")))?;
+    let commit = commit_with_event(store, path, graph_file, schema, "graph.import-csv", None)?;
+    Ok(crate::app::contract::MutationResult::committed(
+        crate::app::contract::MutationKind::ImportCsv,
+        Vec::new(),
+    )
+    .with_target(graph.to_owned())
+    .with_counts(import_counts(&summary))
+    .with_commit(commit))
 }
 
 pub(crate) fn import_graph_markdown(
@@ -997,7 +1215,7 @@ pub(crate) fn import_graph_markdown(
     store: &dyn GraphStore,
     args: &ImportMarkdownArgs,
     schema: Option<&GraphSchema>,
-) -> Result<String> {
+) -> AppResult<crate::app::contract::MutationResult> {
     let strategy = match args.strategy {
         MergeStrategy::PreferNew => import_markdown::MarkdownStrategy::PreferNew,
         MergeStrategy::PreferOld => import_markdown::MarkdownStrategy::PreferOld,
@@ -1009,12 +1227,37 @@ pub(crate) fn import_graph_markdown(
             notes_as_nodes: args.notes_as_nodes,
             strategy,
         },
+    )
+    .map_err(|error| AppError::invalid_argument(format!("{error:#}")))?;
+    let commit = commit_with_event(
+        store,
+        path,
+        graph_file,
+        schema,
+        "graph.import-md",
+        Some(args.path.clone()),
     )?;
-    crate::commit::commit_graph(store, path, graph_file, schema)?;
-    append_event_after_commit(path, "graph.import-md", Some(args.path.clone()), graph_file);
-    let mut lines = vec![format!("+ imported markdown into {graph}")];
-    lines.extend(import_csv::merge_summary_lines(&summary));
-    Ok(format!("{}\n", lines.join("\n")))
+    Ok(crate::app::contract::MutationResult::committed(
+        crate::app::contract::MutationKind::ImportMarkdown,
+        Vec::new(),
+    )
+    .with_target(graph.to_owned())
+    .with_counts(import_counts(&summary))
+    .with_commit(commit))
+}
+
+fn import_counts(summary: &import_csv::CsvImportSummary) -> crate::app::contract::MutationCounts {
+    crate::app::contract::MutationCounts {
+        added: summary.nodes_added + summary.edges_added + summary.notes_added,
+        updated: summary.nodes_updated + summary.edges_updated + summary.notes_updated,
+        skipped: summary.nodes_skipped + summary.edges_skipped + summary.notes_skipped,
+        total: summary.nodes_added
+            + summary.nodes_updated
+            + summary.edges_added
+            + summary.edges_updated
+            + summary.notes_added
+            + summary.notes_updated,
+    }
 }
 
 pub(crate) fn export_graph_dot(
@@ -1895,6 +2138,31 @@ pub(crate) fn map_find_mode(mode: CliFindMode) -> output::FindMode {
     }
 }
 
+pub(crate) fn vector_import(
+    path: &Path,
+    graph_file: &GraphFile,
+    args: &crate::cli::VectorImportArgs,
+) -> AppResult<crate::app::contract::MutationResult> {
+    let vector_path = path
+        .parent()
+        .map(|p| p.join(".kg.vectors.json"))
+        .unwrap_or_else(|| PathBuf::from(".kg.vectors.json"));
+    let store = vectors::VectorStore::import_jsonl(std::path::Path::new(&args.input), graph_file)
+        .map_err(|error| AppError::invalid_argument(format!("{error:#}")))?;
+    store
+        .save(&vector_path)
+        .map_err(|error| AppError::io(format!("{error:#}")))?;
+    Ok(crate::app::contract::MutationResult::committed(
+        crate::app::contract::MutationKind::VectorImport,
+        Vec::new(),
+    )
+    .with_target(vector_path.display().to_string())
+    .with_counts(crate::app::contract::MutationCounts {
+        total: store.vectors.len(),
+        ..Default::default()
+    }))
+}
+
 pub(crate) fn handle_vector_command(
     path: &Path,
     _graph: &str,
@@ -2116,13 +2384,13 @@ fn find_mode_label(mode: CliFindMode) -> &'static str {
     }
 }
 
-pub(crate) fn render_baseline_report(
+pub(crate) fn build_baseline_report(
     cwd: &Path,
     graph_name: &str,
     graph: &GraphFile,
     quality: &crate::analysis::QualitySnapshot,
     args: &BaselineArgs,
-) -> Result<String> {
+) -> Result<BaselineReport> {
     let graph_root = default_graph_root(cwd);
     let graph_path = resolve_graph_path(cwd, &graph_root, graph_name)?;
     let find_operations = parse_find_operations(&graph_path)?;
@@ -2136,7 +2404,7 @@ pub(crate) fn render_baseline_report(
     let quality_score = compute_quality_score(quality);
     let golden = eval_golden_set(graph, args)?;
 
-    let report = BaselineReport {
+    Ok(BaselineReport {
         graph: graph_name.to_owned(),
         quality: crate::analysis::QualitySnapshot {
             total_nodes: quality.total_nodes,
@@ -2153,7 +2421,28 @@ pub(crate) fn render_baseline_report(
         quality_score,
         cost,
         golden,
-    };
+    })
+}
+
+pub(crate) fn baseline_value(
+    cwd: &Path,
+    graph_name: &str,
+    graph: &GraphFile,
+    quality: &crate::analysis::QualitySnapshot,
+    args: &BaselineArgs,
+) -> Result<serde_json::Value> {
+    let report = build_baseline_report(cwd, graph_name, graph, quality, args)?;
+    serde_json::to_value(report).context("failed to serialize baseline report")
+}
+
+pub(crate) fn render_baseline_report(
+    cwd: &Path,
+    graph_name: &str,
+    graph: &GraphFile,
+    quality: &crate::analysis::QualitySnapshot,
+    args: &BaselineArgs,
+) -> Result<String> {
+    let report = build_baseline_report(cwd, graph_name, graph, quality, args)?;
 
     if args.json {
         let rendered = serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_owned());
