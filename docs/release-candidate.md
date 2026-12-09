@@ -52,8 +52,8 @@ publication was performed, and none will be without separate authorization.
 | `openspec validate prepare-stable-release --strict` | **valid** (after unnumbering task groups, matching archived style) |
 | `openspec validate --all --strict` | 8 passed, **4 failed** — the other active changes (`fix-data-integrity`, `optimize-retrieval-performance`, `evaluate-agent-memory-quality`, `modernize-knowledge-explorer`) fail strict in their own branches |
 
-Windows test matrix: **unverified locally** (no runner); exact-candidate CI
-below is the evidence source.
+Windows test matrix: **exact-candidate CI FAILED** (pre-existing; see CI
+section). Local macOS and Linux-container runs are green.
 
 ## Performance (current-state measurement only)
 
@@ -165,9 +165,17 @@ these failures alone force NOT_READY. Sprint-12 latency/counter evidence
 5. **`openspec validate --all --strict` not green**: 4 other active
    changes fail strict validation in their own branches (same
    task-group numbering pattern this change fixed locally).
-6. **Exact-candidate GitHub CI**: recorded in the follow-up commit after
-   pushing this branch (two-SHA pattern per design: tested-code SHA +
-   docs-only evidence SHA). CI green would not override blockers 1–5.
+6. **Exact-candidate GitHub CI**: run
+   [48387925674](https://github.com/nnar1o/kg/actions/runs/48387925674) on
+   commit `bf05e9c` (draft PR #9): MSRV ✓, clippy ✓, bench ✓, fmt ✓,
+   Ubuntu tests ✓; **Windows tests ✗** — 3 pre-existing `agent_workflows`
+   failures from backslash path mangling (`D:\a\kg\...` → `D:akgkg...`,
+   os error 2); sprint-13 commits change no Rust code, so this is the
+   known sprint-7 Windows defect, not a candidate regression. **macOS tests
+   ✗-infra** — job never acquired a hosted runner ("not acquired by Runner
+   of type hosted even after multiple attempts", 15m1s); no test code ran.
+   A follow-up docs commit re-runs CI on the final HEAD; its run is linked
+   from PR #9. CI status does not override blockers 1–5.
 7. **Linux x86_64 release artifacts**: not built locally; require the
    tagged workflow (authorization-gated).
 
