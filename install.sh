@@ -57,6 +57,8 @@ release_url="https://github.com/$OWNER/$REPO/releases/latest/download"
 curl -fsSL "$release_url/checksums.txt" -o "$tmp_dir/checksums.txt" ||
     fail "could not download checksums.txt; refusing to install unverified binaries"
 
+# Phase 1: download and verify every binary before touching the install
+# directory, so a failed or interrupted install preserves previous binaries.
 for bin in $BINARIES; do
     asset="$bin-$target"
     url="$release_url/$asset"
@@ -68,7 +70,11 @@ for bin in $BINARIES; do
 
     actual="$(sha256_file "$tmp_dir/$asset")"
     [ "$actual" = "$expected" ] || fail "checksum mismatch for $asset"
+done
 
+# Phase 2: all downloads verified; move them into place.
+for bin in $BINARIES; do
+    asset="$bin-$target"
     mv "$tmp_dir/$asset" "$install_dir/$bin"
     chmod +x "$install_dir/$bin"
 done
