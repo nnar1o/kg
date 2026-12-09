@@ -28,6 +28,10 @@ The system SHALL score and normalize before applying metadata and exclusion filt
 - **WHEN** a client requests multiple independent searches
 - **THEN** each SHALL have its own ordered result group, counts and limit
 
+#### Scenario: Filter and page without changing scores
+- **WHEN** metadata filters, sort, offset or limit change for the same query, visibility and snapshot
+- **THEN** retained hit scores SHALL stay identical and counts SHALL distinguish matches before filtering, total eligible and returned rows
+
 ### Requirement: Faithful score explanations
 
 The system SHALL expose optional typed summary, explicit lexical/rule-only/exact-ID origin, original term-group coverage and bounded on-demand direct or neighbor evidence derived from the same search evaluation. It SHALL NOT represent scores as probabilities or add already-applied contributions twice.
@@ -39,10 +43,6 @@ The system SHALL expose optional typed summary, explicit lexical/rule-only/exact
 #### Scenario: Explanation parity
 - **WHEN** the same snapshot and query are evaluated with and without explanations
 - **THEN** scores, ordered IDs and counts SHALL match and the explanation SHALL identify only actual evidence with safe text boundaries
-
-#### Scenario: Filter and page without changing scores
-- **WHEN** metadata filters, sort, offset or limit change for the same query, visibility and snapshot
-- **THEN** retained hit scores SHALL stay identical and counts SHALL distinguish matches before filtering, total eligible and returned rows
 
 #### Scenario: Rule-only and exact ID
 - **WHEN** a strict predicate accepts a node without positive lexical raw relevance, or EXACT-ID selects a node

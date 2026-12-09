@@ -78,7 +78,7 @@ The TUI SHALL retain one bounded valid page per query group and SHALL NOT reeval
 
 ### Requirement: Bounded freshness checks
 
-The TUI SHALL use cheap background change hints, bounded periodic full verification and unconditional full verification on manual reload, never hashing the whole graph on the UI thread.
+The TUI SHALL use cheap background change hints, bounded periodic full verification even if hints do not change, and unconditional full verification on manual reload, never hashing the whole graph on the UI thread. Unsupported hints SHALL NOT cause full reads every second.
 
 #### Scenario: Same-size external edit
 - **WHEN** metadata hints remain unchanged but graph content changes
