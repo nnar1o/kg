@@ -12,6 +12,11 @@ CI-tested only). No downgrade compatibility is promised for graphs written by
 0.4.0; restore a verified backup with the previous binary to roll back.
 
 ### Added
+- modernized `kg-tui`: backend-aware read-only loading (shared `SearchSession`,
+  no migration/sidecar writes), Hybrid default matching the CLI, generation-safe
+  paged search with per-group pages, filter/history modals, lazy score evidence,
+  full scrollable detail with relation navigation, safe terminal lifecycle, and a
+  required Linux real-binary PTY smoke (`tests/tui_pty_smoke.py`); see `docs/tui.md`
 - add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
 - expose a public embedding API for annotate and validation (`AnnotationCandidate`, `collect_annotations`, `render_annotated_text_with_graph`, `node_ref`, `validate_graph`, `ValidationReport`, `help_text`, `schema_text`)
 - add fixed golden retrieval fixtures with fixture metadata, separate no-match checks and false-positive reporting to `kg baseline`

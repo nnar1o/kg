@@ -2776,8 +2776,10 @@ mod tests {
             "datastore:dead_letter_queue",
         ));
         for mode in [FindMode::Fuzzy, FindMode::Bm25, FindMode::Hybrid] {
+            let context = FindContext::build(&graph);
             let results = find_all_matches_with_index(
                 &graph,
+                &context,
                 "datastore:dead_letter_queue",
                 false,
                 false,

@@ -58,11 +58,22 @@ pub trait GraphStore {
     fn create_graph_path(&self, graph_name: &str) -> PathBuf;
     fn create_graph(&self, graph_name: &str) -> Result<PathBuf>;
     fn resolve_graph_path(&self, graph: &str) -> Result<PathBuf>;
+    /// Resolve without any migration/write side effects (read-only callers).
+    /// Resolution never migrates; only an explicit mutation publishes `.kg`.
+    fn resolve_graph_path_readonly(&self, graph: &str) -> Result<PathBuf> {
+        self.resolve_graph_path(graph)
+    }
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>>;
     fn load_graph(&self, path: &Path) -> Result<LoadedGraph>;
     /// Load for a mutation with strict parsing. A graph that would be silently
     /// repaired by a lenient read must fail before any write.
     fn load_graph_for_mutation(&self, path: &Path) -> Result<LoadedGraph> {
+        self.load_graph(path)
+    }
+    /// Load without upgrading/migrating or refreshing derived sidecars.
+    /// `load_graph` is already a no-rewrite read snapshot, so read-only
+    /// callers (kg-tui) use it through this name.
+    fn load_graph_readonly(&self, path: &Path) -> Result<LoadedGraph> {
         self.load_graph(path)
     }
     fn save_graph(&self, path: &Path, graph: &GraphFile) -> Result<StorageOutcome>;

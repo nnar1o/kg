@@ -356,8 +356,15 @@ No test uses a live model, network service, or your real `~/.kg` graphs. See
 [`docs/release-verification.md`](docs/release-verification.md) for the release
 gate, checksum verification, backup/migration and rollback procedure.
 
+## Interactive explorer
+
+`kg-tui <graph>` opens a read-only terminal explorer (backend-aware search,
+query groups, filters, score inspection, relation navigation). See
+[`docs/tui.md`](docs/tui.md) for usage, keys, and freshness semantics.
+
 ## Documentation
 
+- [`docs/tui.md`](docs/tui.md) - kg-tui explorer usage, keys, scores and freshness
 - [`docs/mcp.md`](docs/mcp.md) - MCP setup and tool reference
 - [`docs/ai-prompt-graph-from-docs.md`](docs/ai-prompt-graph-from-docs.md) - longer prompt for document ingestion
 - [`docs/build-graph-from-docs.md`](docs/build-graph-from-docs.md) - graph-building workflow from docs
