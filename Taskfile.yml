@@ -1,0 +1,53 @@
+version: "3"
+
+tasks:
+  hygiene:
+    desc: "Show worktrees, branches and stashes"
+    cmds:
+      - git worktree list
+      - git branch --format='%(refname:short)'
+      - git stash list
+
+  fmt:
+    desc: "Format all Rust code"
+    cmds:
+      - cargo fmt --all
+
+  fmt:check:
+    desc: "Check formatting (CI)"
+    cmds:
+      - cargo fmt --all -- --check
+
+  test:
+    desc: "Run all tests"
+    cmds:
+      - cargo test --all-targets
+
+  test:one:
+    desc: "Run affected tests for a module, e.g. task test:one -- output"
+    cmds:
+      - cargo test --lib {{.CLI_ARGS}}
+
+  gate:fast:
+    desc: "Fast gate: fmt check + clippy + lib tests"
+    deps: [fmt:check]
+    cmds:
+      - cargo clippy --lib -- -D warnings
+      - cargo test --lib
+
+  gate:
+    desc: "Full gate: fmt check + clippy + all tests"
+    deps: [fmt:check]
+    cmds:
+      - cargo clippy --all-targets -- -D warnings
+      - cargo test --all-targets
+
+  bench:
+    desc: "Build benchmarks (no run)"
+    cmds:
+      - cargo bench --no-run
+
+  bench:large:
+    desc: "Run large_graph bench, e.g. KG_BENCH_SIZES=1000,10000,20000 task bench:large"
+    cmds:
+      - cargo bench --bench large_graph
