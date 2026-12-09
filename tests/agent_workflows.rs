@@ -590,54 +590,251 @@ fn workflow_review_is_read_only_and_followed_by_explicit_edit() {
     let graph = graph_file(dir.path(), "review", "kg");
     let before = bytes(&graph);
 
+    // Real quality review via MCP (new 2026-01-02 snapshot).
     let review = run_kg_with_graph(
         &mut client,
         "review",
-        r#"kg review quality missing-descriptions --json"#,
+        r#"quality review --as-of 2026-01-02T00:00:00Z --limit 50 --json"#,
     );
     assert!(!McpClient::tool_is_error(&review));
     let report = json_text(&review);
-    assert_eq!(report["total"], 2, "unexpected review: {report}");
+    assert_eq!(report["total_findings"], 9, "unexpected review: {report}");
+    assert_eq!(report["shown"], 9);
+    assert_eq!(report["counts_by_code"]["MISSING_DESCRIPTION"], 2);
+    assert_eq!(report["counts_by_code"]["MISSING_FACTS"], 2);
+    assert_eq!(report["counts_by_code"]["SCHEMA_VIOLATION"], 4);
+    assert_eq!(report["counts_by_code"]["EDGE_GAP"], 1);
+    // Finding shape: code, evidence, question.
+    let findings = report["findings"].as_array().expect("findings array");
+    let freezer_desc = findings
+        .iter()
+        .find(|f| f["code"] == "MISSING_DESCRIPTION" && f["node_ids"][0] == "concept:freezer")
+        .expect("freezer MISSING_DESCRIPTION finding");
+    assert_eq!(freezer_desc["evidence"][0], "field=description");
+    assert!(
+        freezer_desc["question"]
+            .as_str()
+            .is_some_and(|q| !q.is_empty())
+    );
     assert_eq!(bytes(&graph), before, "review mutated the graph");
 
-    let facts = run_kg_with_graph(
+    // Retained unrelated findings: ice_maker still missing description/facts.
+    assert!(findings.iter().any(|f| {
+        f["code"] == "MISSING_DESCRIPTION" && f["node_ids"][0] == "concept:ice_maker"
+    }));
+
+    // Expiry: set valid_to in the past via CLI (SCL modify has no valid_to),
+    // then review at 2026-01-02 via MCP must flag EXPIRED_VALIDITY.
+    run_cli_ok(
+        dir.path(),
+        &[
+            "graph",
+            "review",
+            "node",
+            "modify",
+            "concept:refrigerator",
+            "--valid-to",
+            "2026-01-01",
+        ],
+    );
+    let expired = run_kg_with_graph(
         &mut client,
         "review",
-        r#"kg review quality missing-facts --json"#,
+        r#"quality review --as-of 2026-01-02T00:00:00Z --limit 50 --json"#,
     );
-    let report = json_text(&facts);
-    assert_eq!(report["total"], 2, "unexpected facts review: {report}");
-    assert_eq!(bytes(&graph), before, "review mutated the graph");
+    let report = json_text(&expired);
+    assert!(
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["code"] == "EXPIRED_VALIDITY" && f["node_ids"][0] == "concept:refrigerator"),
+        "expiry finding missing: {report}"
+    );
 
+    // Limit: shown is bounded, total still reports the full count.
+    let limited = run_kg_with_graph(
+        &mut client,
+        "review",
+        r#"quality review --as-of 2026-01-02T00:00:00Z --limit 1 --json"#,
+    );
+    let report = json_text(&limited);
+    assert_eq!(report["shown"], 1);
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+    assert!(report["total_findings"].as_u64().unwrap() > 1);
+
+    // One explicit edit: add description to freezer.
     let edit = run_kg_with_graph(
         &mut client,
         "review",
-        r#"modify concept:freezer --desc "Stores frozen food" --fact "Reaches -18C""#,
+        r#"modify concept:freezer --description "Stores frozen food""#,
     );
     assert!(!McpClient::tool_is_error(&edit));
 
+    // Re-review at same as_of: only the target finding disappears.
     let review = run_kg_with_graph(
         &mut client,
         "review",
-        r#"kg review quality missing-descriptions --json"#,
+        r#"quality review --as-of 2026-01-02T00:00:00Z --limit 50 --json"#,
     );
     let report = json_text(&review);
-    assert_eq!(report["total"], 1, "unrelated findings changed: {report}");
-    assert_eq!(report["nodes"][0]["id"], "concept:ice_maker", "{report}");
-
-    let facts = run_kg_with_graph(
-        &mut client,
-        "review",
-        r#"kg review quality missing-facts --json"#,
+    let findings = report["findings"].as_array().unwrap();
+    assert!(
+        !findings.iter().any(|f| {
+            f["code"] == "MISSING_DESCRIPTION" && f["node_ids"][0] == "concept:freezer"
+        }),
+        "target finding did not disappear: {report}"
     );
-    let report = json_text(&facts);
-    assert_eq!(report["total"], 1, "unrelated findings changed: {report}");
-    assert_eq!(report["nodes"][0]["id"], "concept:ice_maker", "{report}");
+    assert!(
+        findings.iter().any(|f| {
+            f["code"] == "MISSING_DESCRIPTION" && f["node_ids"][0] == "concept:ice_maker"
+        }),
+        "unrelated finding was lost: {report}"
+    );
 
+    // CLI route produces the same report shape.
+    let cli_json = run_cli_ok(
+        dir.path(),
+        &[
+            "graph",
+            "review",
+            "quality",
+            "review",
+            "--as-of",
+            "2026-01-02T00:00:00Z",
+            "--limit",
+            "50",
+            "--json",
+        ],
+    );
+    let cli_report: Value = serde_json::from_str(&cli_json).expect("CLI review JSON");
+    assert_eq!(cli_report["counts_by_code"]["MISSING_DESCRIPTION"], 1);
+    assert!(cli_report["findings"].as_array().unwrap().iter().any(|f| {
+        f["code"] == "MISSING_DESCRIPTION" && f["node_ids"][0] == "concept:ice_maker"
+    }));
+
+    // Edit persisted.
     let freezer = run_kg_with_graph(&mut client, "review", "get concept:freezer --full");
     let text = McpClient::tool_text(&freezer);
     assert!(text.contains("Stores frozen food"), "{text}");
-    assert!(text.contains("Reaches -18C"), "{text}");
+}
+
+#[test]
+fn workflow_commit_failures_keep_persisted_state() {
+    // The graph is created through the CLI without fault injection, so the
+    // faulted MCP children start from a known persisted state.
+    let dir = TempDir::new().expect("temp dir");
+    let cwd = dir.path().to_path_buf();
+    run_cli_ok(&cwd, &["create", "demo"]);
+    run_cli_ok(
+        &cwd,
+        &[
+            "graph",
+            "demo",
+            "node",
+            "add",
+            "concept:alpha",
+            "--type",
+            "Concept",
+            "--name",
+            "Alpha",
+            "--description",
+            "first",
+        ],
+    );
+    let graph = graph_file(&cwd, "demo", "kg");
+    let before = bytes(&graph);
+
+    // pre_commit fault through real MCP: structured io error, no write.
+    let mut client = McpClient::spawn_with_env(
+        &cwd,
+        Duration::from_secs(60),
+        &[("KG_FAULT_INJECT", "pre_commit")],
+    );
+    let failed = run_kg_with_graph(
+        &mut client,
+        "demo",
+        r#"add concept:beta --name "Beta" --desc "must not persist""#,
+    );
+    assert!(McpClient::tool_is_error(&failed));
+    let sc = McpClient::structured_content(&failed).expect("structured error content");
+    let step = &sc["steps"][0];
+    assert_eq!(step["ok"], false, "{sc}");
+    assert_eq!(step["error"]["code"], "io", "{sc}");
+    assert_eq!(step["commit"]["status"], "not_committed", "{sc}");
+    assert_eq!(
+        bytes(&graph),
+        before,
+        "failed commit changed persisted state"
+    );
+
+    // Bounded child lifetime: the faulted child still answers within the
+    // harness request timeout instead of hanging or dying.
+    let stats = run_kg_with_graph(&mut client, "demo", "stats");
+    assert!(!McpClient::tool_is_error(&stats));
+    drop(client);
+
+    // event_log fault after commit: the write persists with a warning.
+    let mut client = McpClient::spawn_with_env(
+        &cwd,
+        Duration::from_secs(60),
+        &[("KG_FAULT_INJECT", "event_log"), ("KG_EVENT_LOG", "1")],
+    );
+    let warned = run_kg_with_graph(
+        &mut client,
+        "demo",
+        r#"add concept:gamma --name "Gamma" --desc "persisted with warning""#,
+    );
+    assert!(!McpClient::tool_is_error(&warned));
+    let sc = McpClient::structured_content(&warned).expect("structured commit content");
+    let step = &sc["steps"][0];
+    assert_eq!(step["commit"]["status"], "committed", "{sc}");
+    assert_eq!(
+        step["commit"]["warnings"][0]["code"], "event_log_failed",
+        "{sc}"
+    );
+    let after = bytes(&graph);
+    assert!(
+        after.windows(13).any(|w| w == b"concept:gamma"),
+        "warning write not persisted"
+    );
+    drop(client);
+
+    // Legacy graph + pre_commit fault: migration state stays untouched.
+    copy_fixture(&cwd, "legacy_fridge", LEGACY_FIXTURE);
+    let migrated = run_cli_ok(
+        &cwd,
+        &[
+            "graph",
+            "legacy_fridge",
+            "node",
+            "get",
+            "concept:refrigerator",
+        ],
+    );
+    assert!(migrated.contains("Refrigerator"), "{migrated}");
+    let legacy_graph = graph_file(&cwd, "legacy_fridge", "kg");
+    let legacy_before = bytes(&legacy_graph);
+
+    let mut client = McpClient::spawn_with_env(
+        &cwd,
+        Duration::from_secs(60),
+        &[("KG_FAULT_INJECT", "pre_commit")],
+    );
+    let failed = run_kg_with_graph(
+        &mut client,
+        "legacy_fridge",
+        r#"modify concept:refrigerator --desc "must not persist""#,
+    );
+    assert!(McpClient::tool_is_error(&failed));
+    let sc = McpClient::structured_content(&failed).expect("structured error content");
+    assert_eq!(sc["steps"][0]["error"]["code"], "io", "{sc}");
+    assert_eq!(
+        bytes(&legacy_graph),
+        legacy_before,
+        "legacy fault changed persisted state"
+    );
+    drop(client);
 }
 
 #[test]

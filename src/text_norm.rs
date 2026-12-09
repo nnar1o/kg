@@ -124,6 +124,23 @@ pub fn expand_query_terms(query: &str) -> Vec<String> {
     out
 }
 
+/// Effective normalizer key for a strict query/document atom: same
+/// stem-then-synonym step as ranked text, but a stopword keeps its literal key
+/// instead of being dropped. Used by the shared search ANY/ALL term groups.
+pub fn effective_atom_key(literal: &str) -> String {
+    if literal.is_empty() {
+        return String::new();
+    }
+    if is_stopword(literal) {
+        return literal.to_owned();
+    }
+    let stemmed = stem_token(literal);
+    if stemmed.is_empty() || is_stopword(&stemmed) {
+        return literal.to_owned();
+    }
+    resolve_synonym(&stemmed)
+}
+
 fn normalize_token(token: &str) -> Option<String> {
     if token.is_empty() {
         return None;

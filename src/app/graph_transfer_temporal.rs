@@ -54,7 +54,7 @@ pub(crate) fn execute_access_paths(path: &Path, args: AccessLogArgs) -> Result<S
 pub(crate) fn execute_import_csv(
     context: GraphTransferContext<'_>,
     args: ImportCsvArgs,
-) -> Result<String> {
+) -> crate::app::contract::AppResult<crate::app::contract::MutationResult> {
     crate::import_graph_csv(
         context.path,
         context.graph_name,
@@ -68,7 +68,7 @@ pub(crate) fn execute_import_csv(
 pub(crate) fn execute_import_markdown(
     context: GraphTransferContext<'_>,
     args: ImportMarkdownArgs,
-) -> Result<String> {
+) -> crate::app::contract::AppResult<crate::app::contract::MutationResult> {
     crate::import_graph_markdown(
         context.path,
         context.graph_name,
@@ -93,7 +93,7 @@ pub(crate) fn execute_import_json(
     store: &dyn GraphStore,
     schema: Option<&crate::schema::GraphSchema>,
     args: ImportJsonArgs,
-) -> Result<String> {
+) -> crate::app::contract::AppResult<crate::app::contract::MutationResult> {
     crate::import_graph_json(path, graph_name, &args.input, store, schema)
 }
 

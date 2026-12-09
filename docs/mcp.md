@@ -213,6 +213,30 @@ kg(graph: "fridge", script: "quality review --as-of 2026-05-01T00:00:00Z --limit
 Internal metadata nodes and generated records are excluded. Deep source-file
 checks are not run, so a review is safe on a machine without the source tree.
 
+### Shared explicit search
+
+`node find` accepts opt-in flags that use the same shared search contract as the
+CLI. Default ranked behavior and its JSON shape are unchanged when no new flag
+is supplied.
+
+```text
+kg(node find "HTTP 401" --match all --json)
+```
+
+- `--match ranked|any|all|phrase|exact-id`: ALL requires one match per term
+  group across direct fields; PHRASE requires contiguous literal atoms within
+  one field; EXACT-ID resolves a stored ID (legacy prefixes included).
+- `--exclude <phrase>` (repeatable): literal PHRASE exclusion over direct fields.
+- `--type/--domain/--provenance/--min-importance/--min-confidence/--valid-at`:
+  metadata and validity filters applied after scoring.
+- `--sort score|importance|confidence|created-at|connections`, `--offset N`:
+  deterministic ordering and paging.
+- `--exclude-features`, `--include-metadata`, `--explain summary|full`
+  (or `--debug-score`): visibility and bounded score diagnostics.
+- Results carry `matched_total`, `total`, `returned`, `offset`, term `groups`,
+  `score_origin` (`lexical`/`rule_only`/`exact_id`) and optional summaries.
+  Explicit match flags are rejected with `--mode vector`.
+
 | `schema` | node types, ID format, edge rules, legacy G-prefix records |
 | `kql` | KQL query language syntax and examples |
 | `batch` | node/edge batch modes (atomic vs best_effort), on_conflict=skip, dry-run |

@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+Breaking pre-1.0 minor release. Removed the filesystem scanner and the
+feedback/adaptive-ranking surface (see Removed below); legacy graphs stay
+readable and retired fields are ignored on read. Requires Rust 1.89 or newer.
+Release artifacts: Linux x86_64, macOS x86_64 and macOS aarch64 (Windows is
+CI-tested only). No downgrade compatibility is promised for graphs written by
+0.4.0; restore a verified backup with the previous binary to roll back.
+
 ### Added
 - add read-only `kg graph <graph> quality review --as-of <RFC3339 UTC>` with deterministic finding codes, evidence, suggested questions and bounded output, also available through the MCP `kg` script route
 - expose a public embedding API for annotate and validation (`AnnotationCandidate`, `collect_annotations`, `render_annotated_text_with_graph`, `node_ref`, `validate_graph`, `ValidationReport`, `help_text`, `schema_text`)
@@ -66,6 +75,7 @@
 - lazy `.json` to `.kg` migration writes a required backup first, runs under the target lock and never overwrites a concurrently created target
 - `kg init --target mcp` now documents the actual three-tool MCP surface and explicit graph scoping
 
+## [0.3.0] - 2026-08-05
 
 ### Added
 - add explicit top-level MCP `graph` scope for graph-scoped scripts

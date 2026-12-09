@@ -294,6 +294,7 @@ fn list_field(headers: &csv::StringRecord, record: &csv::StringRecord, name: &st
         .collect()
 }
 
+#[allow(dead_code)] // kept for text rendering helpers; typed counts are the contract
 pub fn merge_summary_lines(summary: &CsvImportSummary) -> Vec<String> {
     let mut lines = Vec::new();
     lines.push(format!(

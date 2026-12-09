@@ -29,6 +29,17 @@ closed under `KG_STRICT_FORMAT=1`.
 
 ---
 
+# kg v0.4.0
+
+Breaking release: removes the filesystem scanner and feedback/adaptive
+ranking, unifies CLI and MCP behind one typed application boundary, and
+requires Rust 1.89 or newer. Legacy graphs remain readable; retired fields
+are ignored on read and no longer written. See `CHANGELOG.md` for the full
+breaking-change list. Rollback: restore a backup with the previous binary;
+downgrade compatibility for 0.4.0-written graphs is not promised.
+
+---
+
 # kg v0.3.0
 
 Feature release: makes MCP graph scope explicit, tightens canonical/SCL script handling, and preserves feedback workflows.

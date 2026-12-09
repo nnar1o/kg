@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use anyhow::Result;
-
-use crate::append_event_after_commit;
+use crate::app::contract::{AppResult, MutationKind, MutationResult};
 use crate::cli::MergeStrategy;
 use crate::graph_lock;
 use crate::storage::GraphStore;
@@ -13,7 +11,7 @@ pub(crate) fn merge_graphs(
     target: &str,
     source: &str,
     strategy: MergeStrategy,
-) -> Result<String> {
+) -> AppResult<MutationResult> {
     let target_path = store.resolve_graph_path(target)?;
     let _target_write_lock = graph_lock::acquire_for_graph(&target_path)?;
     let source_path = store.resolve_graph_path(source)?;
@@ -83,18 +81,29 @@ pub(crate) fn merge_graphs(
     }
 
     let schema = crate::discover_graph_schema(cwd)?;
-    crate::commit::commit_graph(store, &target_path, &mut target_graph, schema.as_ref())?;
-    append_event_after_commit(
+    let commit = crate::commit_with_event(
+        store,
         &target_path,
+        &mut target_graph,
+        schema.as_ref(),
         "graph.merge",
         Some(format!("{source} -> {target} ({strategy:?})")),
-        &target_graph,
-    );
+    )?;
 
-    let mut lines = vec![format!("+ merged {source} -> {target}")];
-    lines.push(format!("nodes: +{node_added} ~{node_updated}"));
-    lines.push(format!("edges: +{edge_added} ~{edge_updated}"));
-    lines.push(format!("notes: +{note_added} ~{note_updated}"));
-
-    Ok(format!("{}\n", lines.join("\n")))
+    Ok(
+        MutationResult::committed(MutationKind::GraphMerge, Vec::new())
+            .with_target(target.to_owned())
+            .with_counts(crate::app::contract::MutationCounts {
+                added: node_added + edge_added + note_added,
+                updated: node_updated + edge_updated + note_updated,
+                skipped: 0,
+                total: node_added
+                    + node_updated
+                    + edge_added
+                    + edge_updated
+                    + note_added
+                    + note_updated,
+            })
+            .with_commit(commit),
+    )
 }

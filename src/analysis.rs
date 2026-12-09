@@ -151,10 +151,10 @@ struct MissingDescriptionsResponse {
     nodes: Vec<NodeSummary>,
 }
 
-pub fn render_missing_descriptions_json(
+pub fn missing_descriptions_value(
     graph: &GraphFile,
     args: &MissingDescriptionsArgs,
-) -> String {
+) -> serde_json::Value {
     let mut missing: Vec<&Node> = filtered_nodes(graph, &args.node_types, args.include_features)
         .into_iter()
         .filter(|node| node.properties.description.trim().is_empty())
@@ -170,7 +170,14 @@ pub fn render_missing_descriptions_json(
             name: node.name.clone(),
         })
         .collect();
-    serde_json::to_string_pretty(&MissingDescriptionsResponse { total, nodes })
+    serde_json::to_value(MissingDescriptionsResponse { total, nodes }).unwrap_or_default()
+}
+
+pub fn render_missing_descriptions_json(
+    graph: &GraphFile,
+    args: &MissingDescriptionsArgs,
+) -> String {
+    serde_json::to_string_pretty(&missing_descriptions_value(graph, args))
         .unwrap_or_else(|_| "{}".to_owned())
 }
 
@@ -216,7 +223,7 @@ struct MissingFactsResponse {
     nodes: Vec<MissingFactsEntry>,
 }
 
-pub fn render_missing_facts_json(graph: &GraphFile, args: &MissingFactsArgs) -> String {
+pub fn missing_facts_value(graph: &GraphFile, args: &MissingFactsArgs) -> serde_json::Value {
     let counts = edge_counts(graph);
     let mut missing: Vec<(&Node, usize)> =
         filtered_nodes(graph, &args.node_types, args.include_features)
@@ -245,8 +252,11 @@ pub fn render_missing_facts_json(graph: &GraphFile, args: &MissingFactsArgs) -> 
             edge_count,
         })
         .collect();
+    serde_json::to_value(MissingFactsResponse { total, nodes }).unwrap_or_default()
+}
 
-    serde_json::to_string_pretty(&MissingFactsResponse { total, nodes })
+pub fn render_missing_facts_json(graph: &GraphFile, args: &MissingFactsArgs) -> String {
+    serde_json::to_string_pretty(&missing_facts_value(graph, args))
         .unwrap_or_else(|_| "{}".to_owned())
 }
 
@@ -336,7 +346,7 @@ struct DuplicatesResponse {
     candidates: Vec<DuplicateCandidate>,
 }
 
-pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> String {
+pub fn duplicates_value(graph: &GraphFile, args: &DuplicatesArgs) -> serde_json::Value {
     let candidates = duplicate_candidates(
         graph,
         &args.node_types,
@@ -345,9 +355,11 @@ pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> Strin
     );
     let total = candidates.len();
     let candidates = candidates.into_iter().take(args.limit).collect();
+    serde_json::to_value(DuplicatesResponse { total, candidates }).unwrap_or_default()
+}
 
-    serde_json::to_string_pretty(&DuplicatesResponse { total, candidates })
-        .unwrap_or_else(|_| "{}".to_owned())
+pub fn render_duplicates_json(graph: &GraphFile, args: &DuplicatesArgs) -> String {
+    serde_json::to_string_pretty(&duplicates_value(graph, args)).unwrap_or_else(|_| "{}".to_owned())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -430,7 +442,7 @@ struct EdgeGapsResponse {
     process_missing_incoming: Vec<NodeSummary>,
 }
 
-pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
+pub fn edge_gaps_value(graph: &GraphFile, args: &EdgeGapsArgs) -> serde_json::Value {
     let gaps = edge_gaps(graph, &args.node_types, args.relation.as_deref());
     let datastore_missing_stored_in = gaps
         .datastore_missing_stored_in
@@ -443,11 +455,15 @@ pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
         .take(args.limit)
         .collect();
 
-    serde_json::to_string_pretty(&EdgeGapsResponse {
+    serde_json::to_value(EdgeGapsResponse {
         datastore_missing_stored_in,
         process_missing_incoming,
     })
-    .unwrap_or_else(|_| "{}".to_owned())
+    .unwrap_or_default()
+}
+
+pub fn render_edge_gaps_json(graph: &GraphFile, args: &EdgeGapsArgs) -> String {
+    serde_json::to_string_pretty(&edge_gaps_value(graph, args)).unwrap_or_else(|_| "{}".to_owned())
 }
 
 #[derive(Debug, Serialize)]

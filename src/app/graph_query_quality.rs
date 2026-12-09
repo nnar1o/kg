@@ -7,7 +7,9 @@ use crate::analysis::{
     render_edge_gaps, render_edge_gaps_json, render_missing_descriptions,
     render_missing_descriptions_json, render_missing_facts, render_missing_facts_json,
 };
-use crate::app::contract::{ResultData, ValidationResult};
+use crate::app::contract::{
+    AppError, AppResult, KqlResult, ResultData, ReviewResult, ValidationResult,
+};
 use crate::cli::{
     AuditArgs, BaselineArgs, CheckArgs, KqlArgs, QualityCommand, ReviewArgs, StatsArgs,
 };
@@ -38,6 +40,37 @@ pub(crate) fn execute_audit(graph: &GraphFile, cwd: &Path, args: &AuditArgs) -> 
         warnings_only: args.warnings_only,
         limit: args.limit,
     })
+}
+
+/// Native typed machine result for a `--json` quality sub-report, or `None`
+/// when the command uses the text renderer. Keeps the JSON out of `Text`.
+pub(crate) fn execute_quality_typed(
+    command: &QualityCommand,
+    graph: &GraphFile,
+) -> Option<ResultData> {
+    let value = match command {
+        QualityCommand::MissingDescriptions(args) if args.json => {
+            crate::analysis::missing_descriptions_value(graph, args)
+        }
+        QualityCommand::MissingFacts(args) if args.json => {
+            crate::analysis::missing_facts_value(graph, args)
+        }
+        QualityCommand::Duplicates(args) if args.json => {
+            crate::analysis::duplicates_value(graph, args)
+        }
+        QualityCommand::EdgeGaps(args) if args.json => {
+            crate::analysis::edge_gaps_value(graph, args)
+        }
+        _ => return None,
+    };
+    let text = serde_json::to_string_pretty(&value).unwrap_or_else(|_| "{}".to_owned());
+    Some(ResultData::Machine(Box::new(
+        crate::app::contract::MachineResult {
+            value,
+            json: true,
+            text,
+        },
+    )))
 }
 
 pub(crate) fn execute_quality(
@@ -74,19 +107,35 @@ pub(crate) fn execute_quality(
                 render_edge_gaps(graph, &args)
             }
         }
-        QualityCommand::Review(args) => return execute_review(graph, cwd, &args),
+        QualityCommand::Review(args) => {
+            // Typed review is dispatched in `execute_application`; this is the
+            // text-only fallback path and reuses the same report renderer.
+            let schema = GraphSchema::discover(cwd)?.map(|(_, schema)| schema);
+            let report = review_graph(graph, &args.as_of, args.limit, schema.as_ref())?;
+            if args.json {
+                render_review_json(&report)
+            } else {
+                render_review_text(&report)
+            }
+        }
     };
     Ok(rendered)
 }
 
-pub(crate) fn execute_review(graph: &GraphFile, cwd: &Path, args: &ReviewArgs) -> Result<String> {
-    let schema = GraphSchema::discover(cwd)?.map(|(_, schema)| schema);
-    let report = review_graph(graph, &args.as_of, args.limit, schema.as_ref())?;
-    if args.json {
-        Ok(render_review_json(&report))
-    } else {
-        Ok(render_review_text(&report))
-    }
+pub(crate) fn execute_review(
+    graph: &GraphFile,
+    cwd: &Path,
+    args: &ReviewArgs,
+) -> AppResult<ResultData> {
+    let schema = GraphSchema::discover(cwd)
+        .map_err(|error| AppError::validation(format!("{error:#}")))?
+        .map(|(_, schema)| schema);
+    let report = review_graph(graph, &args.as_of, args.limit, schema.as_ref())
+        .map_err(|error| AppError::invalid_argument(format!("{error:#}")))?;
+    Ok(ResultData::Review(Box::new(ReviewResult {
+        report,
+        json: args.json,
+    })))
 }
 
 pub(crate) fn render_review_json(report: &ReviewReport) -> String {
@@ -161,15 +210,14 @@ pub(crate) fn execute_edge_gaps(graph: &GraphFile, args: &crate::cli::EdgeGapsAr
     }
 }
 
-pub(crate) fn execute_kql(graph: &GraphFile, args: KqlArgs) -> Result<String> {
-    if args.json {
-        Ok(serde_json::to_string_pretty(&kql::query(
-            graph,
-            &args.query,
-        )?)?)
-    } else {
-        kql::render_query(graph, &args.query)
-    }
+pub(crate) fn execute_kql(graph: &GraphFile, args: KqlArgs) -> AppResult<ResultData> {
+    let response = kql::query(graph, &args.query)
+        .map_err(|error| AppError::invalid_argument(format!("{error:#}")))?;
+    Ok(ResultData::Kql(Box::new(KqlResult {
+        response,
+        query: args.query,
+        json: args.json,
+    })))
 }
 
 /// Execute list command - convenience wrapper around KQL

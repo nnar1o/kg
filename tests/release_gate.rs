@@ -200,3 +200,86 @@ fn quality_gate_rejects_empty_and_all_negative_fixtures() {
     let failure = evaluate(&report).expect_err("all-negative golden set passed the gate");
     assert!(failure.contains("positive hits"), "{failure}");
 }
+
+/// The CI benchmark step must propagate a failing benchmark through the pipe
+/// to `tee`. Without `set -euo pipefail` the pipeline exit status is tee's
+/// (success), so a broken benchmark would stay green. This test runs the
+/// exact shell construct the workflow uses, with a mock producer instead of
+/// `cargo bench`, and fails if a nonzero producer stops propagating.
+#[cfg(unix)]
+#[test]
+fn benchmark_pipe_propagates_failure_under_pipefail() {
+    let dir = TempDir::new().expect("temp dir");
+    let mock = dir.path().join("mock-bench.sh");
+    fs::write(
+        &mock,
+        "#!/usr/bin/env bash\necho mock-benchmark-output\nexit 3\n",
+    )
+    .expect("write mock benchmark");
+    Command::new("chmod")
+        .arg("+x")
+        .arg(&mock)
+        .status()
+        .expect("chmod mock benchmark");
+
+    let run = |script: &str| {
+        Command::new("bash")
+            .arg("-c")
+            .arg(script)
+            .current_dir(dir.path())
+            .output()
+            .expect("run mock pipeline")
+    };
+
+    let guarded = run("set -euo pipefail; ./mock-bench.sh 2>&1 | tee bench.log");
+    assert!(
+        !guarded.status.success(),
+        "pipefail pipeline masked a failing benchmark: {}",
+        String::from_utf8_lossy(&guarded.stderr)
+    );
+    let log = fs::read_to_string(dir.path().join("bench.log")).expect("tee log");
+    assert!(
+        log.contains("mock-benchmark-output"),
+        "log lost output: {log}"
+    );
+
+    // Contrast: the same pipeline without pipefail reports tee's success,
+    // which is exactly the silent-green failure the workflow must avoid.
+    let unguarded = run("./mock-bench.sh 2>&1 | tee bench-unguarded.log");
+    assert!(
+        unguarded.status.success(),
+        "pipeline without pipefail should mask the failure (documented hazard)"
+    );
+}
+
+/// Pin the textual contract of `.github/workflows/ci.yml`: every cargo
+/// invocation is locked, the benchmark step runs under bash with pipefail,
+/// and no job may opt out of failure with `continue-on-error`.
+#[test]
+fn ci_workflow_keeps_locked_commands_and_pipefail() {
+    let ci_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(".github")
+        .join("workflows")
+        .join("ci.yml");
+    let ci = fs::read_to_string(&ci_path)
+        .unwrap_or_else(|err| panic!("read {}: {err}", ci_path.display()));
+
+    for required in [
+        "cargo test --locked",
+        "cargo clippy --locked --all-targets -- -D warnings",
+        "cargo bench --locked --no-run",
+        "cargo bench --locked --bench large_graph -- --quick 2>&1 | tee benchmark-results.txt",
+        "set -euo pipefail",
+        "shell: bash",
+        "fail-fast: false",
+    ] {
+        assert!(
+            ci.contains(required),
+            "ci.yml lost required gate: {required}"
+        );
+    }
+    assert!(
+        !ci.contains("continue-on-error"),
+        "ci.yml must not mask job failures"
+    );
+}

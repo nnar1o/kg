@@ -22,6 +22,8 @@ pub enum ErrorCategory {
     Conflict,
     Io,
     Internal,
+    /// A mutation reached primary commit but durability could not be confirmed.
+    DurabilityUncertain,
 }
 
 impl ErrorCategory {
@@ -34,6 +36,7 @@ impl ErrorCategory {
             Self::Conflict => "conflict",
             Self::Io => "io",
             Self::Internal => "internal",
+            Self::DurabilityUncertain => "durability_uncertain",
         }
     }
 }
@@ -239,12 +242,19 @@ impl Scope {
     }
 }
 
+/// One coded warning produced by a step or a commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Warning {
+    pub code: String,
+    pub message: String,
+}
+
 /// Commit outcome attached to mutation results.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CommitOutcome {
     pub status: CommitStatus,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
 }
 
 impl CommitOutcome {
@@ -255,18 +265,60 @@ impl CommitOutcome {
         }
     }
 
-    pub fn with_warnings(warnings: Vec<String>) -> Self {
+    pub fn with_warnings(warnings: Vec<Warning>) -> Self {
         Self {
             status: CommitStatus::Committed,
             warnings,
         }
     }
+
+    pub fn with_status(status: CommitStatus, warnings: Vec<Warning>) -> Self {
+        Self { status, warnings }
+    }
 }
 
+/// Stable warning codes propagated from storage/post-commit seams.
+#[allow(dead_code)] // documented future-use codes in the warnings table
+pub mod warning_code {
+    pub const EVENT_LOG: &str = "event_log_failed";
+    pub const HISTORY: &str = "history_failed";
+    pub const INDEX: &str = "index_failed";
+    pub const BACKUP: &str = "backup_failed";
+    pub const DIR_SYNC: &str = "directory_sync_failed";
+    pub const MIGRATION_REPORT: &str = "migration_report_failed";
+}
+
+/// Durable commit outcome of one mutation step.
+///
+/// `committed` means the primary write reached durable storage.
+/// `not_committed` means a definite pre-commit failure: nothing changed.
+/// `durability_uncertain` means the primary write executed but a post-commit
+/// artifact (backup, index, directory sync, event log) could not be confirmed,
+/// so durability cannot be guaranteed. The mutation is not rolled back and must
+/// never be retried automatically.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitStatus {
     Committed,
+    NotCommitted,
+    DurabilityUncertain,
+}
+
+impl CommitStatus {
+    /// Whether this outcome represents a durable, successful write.
+    pub fn is_committed(self) -> bool {
+        matches!(self, Self::Committed)
+    }
+
+    /// Whether the step failed definitely before any primary change.
+    pub fn is_not_committed(self) -> bool {
+        matches!(self, Self::NotCommitted)
+    }
+
+    /// Whether the mutation executed but its durability cannot be confirmed.
+    pub fn is_durability_uncertain(self) -> bool {
+        matches!(self, Self::DurabilityUncertain)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -369,6 +421,25 @@ pub enum MutationKind {
     EdgeRemove,
     NoteAdd,
     NoteRemove,
+    GraphCreate,
+    GraphMerge,
+    ImportCsv,
+    ImportMarkdown,
+    ImportJson,
+    VectorImport,
+}
+
+/// Additive change counts for transfer-style mutations (import/merge).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct MutationCounts {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub added: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub updated: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub total: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -379,6 +450,12 @@ pub struct MutationResult {
     pub removed_edges: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub details: Vec<String>,
+    /// Target graph/artifact of a transfer mutation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// Additive change counts for imports and merges.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counts: Option<MutationCounts>,
     pub commit: CommitOutcome,
     #[serde(skip)]
     pub batch: Option<BatchCounts>,
@@ -391,6 +468,8 @@ impl MutationResult {
             changed_ids,
             removed_edges: 0,
             details: Vec::new(),
+            target: None,
+            counts: None,
             commit: CommitOutcome::committed(),
             batch: None,
         }
@@ -399,6 +478,22 @@ impl MutationResult {
     pub fn with_commit(mut self, commit: CommitOutcome) -> Self {
         self.commit = commit;
         self
+    }
+
+    pub fn with_target(mut self, target: impl Into<String>) -> Self {
+        self.target = Some(target.into());
+        self
+    }
+
+    pub fn with_counts(mut self, counts: MutationCounts) -> Self {
+        self.counts = Some(counts);
+        self
+    }
+}
+
+impl Default for MutationResult {
+    fn default() -> Self {
+        Self::committed(MutationKind::NodeAdd, Vec::new())
     }
 }
 
@@ -434,6 +529,61 @@ pub struct TextResult {
     pub text: String,
 }
 
+/// Typed result of `quality review`. The CLI JSON and MCP structured data are
+/// both rendered from this one value, never from a pre-serialized string.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReviewResult {
+    pub report: crate::review::ReviewReport,
+    #[serde(skip)]
+    pub json: bool,
+}
+
+/// Typed result of a KQL query.
+#[derive(Debug, Clone, Serialize)]
+pub struct KqlResult {
+    pub response: crate::kql::KqlResponse,
+    #[serde(skip)]
+    pub query: String,
+    #[serde(skip)]
+    pub json: bool,
+}
+
+/// Typed result of a vector query/list operation with real floating scores.
+#[derive(Debug, Clone, Serialize)]
+pub struct VectorFindResult {
+    pub results: Vec<VectorFindHit>,
+    #[serde(skip)]
+    pub json: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct VectorFindHit {
+    pub id: String,
+    pub score: f32,
+}
+
+/// A machine-readable structured result for read-only reports that already
+/// expose a JSON domain shape (baseline, quality sub-reports). `value` is the
+/// native typed payload, never a pre-serialized JSON string.
+#[derive(Debug, Clone, Serialize)]
+pub struct MachineResult {
+    pub value: serde_json::Value,
+    #[serde(skip)]
+    pub json: bool,
+    #[serde(skip)]
+    pub text: String,
+}
+
+/// Typed shared-search result. Native over MCP; `text` is the CLI rendering.
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchResult {
+    pub response: crate::search::SearchResponse,
+    #[serde(skip)]
+    pub json: bool,
+    #[serde(skip)]
+    pub text: String,
+}
+
 /// Typed result data of one normalized command.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -444,20 +594,33 @@ pub enum ResultData {
     Validation(ValidationResult),
     Mutation(MutationResult),
     GraphList(GraphListResult),
+    Review(Box<ReviewResult>),
+    Kql(Box<KqlResult>),
+    VectorFind(VectorFindResult),
+    Machine(Box<MachineResult>),
+    Search(Box<SearchResult>),
     Text(TextResult),
 }
 
 /// One executed command: typed data, scope and normalized identifier.
 #[derive(Debug, Clone, Serialize)]
 pub struct ApplicationResult {
+    /// Additive schema version of the structured payload. Clients ignore
+    /// unknown future fields; this documents the current shape as version 1.
+    #[serde(default, skip_serializing_if = "is_default_schema")]
+    pub schema_version: u32,
     pub command: CommandId,
     #[serde(flatten)]
     pub scope: Scope,
     pub data: ResultData,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub commit: Option<CommitOutcome>,
+}
+
+fn is_default_schema(version: &u32) -> bool {
+    *version == 0
 }
 
 impl ApplicationResult {
@@ -467,6 +630,7 @@ impl ApplicationResult {
             _ => None,
         };
         Self {
+            schema_version: 1,
             command,
             scope,
             data,
@@ -544,6 +708,10 @@ mod tests {
         assert_eq!(ErrorCategory::Conflict.as_str(), "conflict");
         assert_eq!(ErrorCategory::Io.as_str(), "io");
         assert_eq!(ErrorCategory::Internal.as_str(), "internal");
+        assert_eq!(
+            ErrorCategory::DurabilityUncertain.as_str(),
+            "durability_uncertain"
+        );
     }
 
     #[test]
@@ -673,5 +841,77 @@ mod tests {
         let error = AppError::not_found("node not found: concept:missing");
         assert_eq!(error.to_string(), "node not found: concept:missing");
         assert_eq!(error.category, ErrorCategory::NotFound);
+    }
+
+    #[test]
+    fn commit_status_serializes_as_snake_case() {
+        let committed = serde_json::to_value(CommitStatus::Committed).expect("serialize");
+        let not_committed = serde_json::to_value(CommitStatus::NotCommitted).expect("serialize");
+        let uncertain = serde_json::to_value(CommitStatus::DurabilityUncertain).expect("serialize");
+        assert_eq!(committed, "committed");
+        assert_eq!(not_committed, "not_committed");
+        assert_eq!(uncertain, "durability_uncertain");
+        assert!(CommitStatus::Committed.is_committed());
+        assert!(!CommitStatus::NotCommitted.is_committed());
+        assert!(CommitStatus::DurabilityUncertain.is_durability_uncertain());
+    }
+
+    #[test]
+    fn warning_serializes_with_code_and_message() {
+        let warning = Warning {
+            code: warning_code::EVENT_LOG.to_owned(),
+            message: "event log entry was not written".to_owned(),
+        };
+        let value = serde_json::to_value(warning).expect("serialize");
+        assert_eq!(value["code"], "event_log_failed");
+        assert_eq!(value["message"], "event log entry was not written");
+    }
+
+    #[test]
+    fn application_result_carries_schema_version_one() {
+        let result = ApplicationResult::text(
+            CommandId::Find,
+            Scope::graph("fridge"),
+            "? query\n".to_owned(),
+        );
+        let value = serde_json::to_value(result).expect("serialize");
+        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["command"], "find");
+        assert_eq!(value["data"]["kind"], "text");
+    }
+
+    #[test]
+    fn vector_find_preserves_fractional_scores() {
+        let result = ResultData::VectorFind(VectorFindResult {
+            results: vec![VectorFindHit {
+                id: "concept:a".to_owned(),
+                score: 0.25,
+            }],
+            json: true,
+        });
+        let value = serde_json::to_value(result).expect("serialize");
+        let score = value["results"][0]["score"].as_f64().expect("score");
+        assert!((score - 0.25).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn mutation_commit_propagates_status_and_coded_warnings() {
+        let warning = Warning {
+            code: warning_code::DIR_SYNC.to_owned(),
+            message: "directory sync could not be confirmed".to_owned(),
+        };
+        let mutation =
+            MutationResult::committed(MutationKind::NodeAdd, vec!["concept:fridge".to_owned()])
+                .with_commit(CommitOutcome::with_status(
+                    CommitStatus::DurabilityUncertain,
+                    vec![warning],
+                ));
+        let value = serde_json::to_value(mutation).expect("serialize");
+        assert_eq!(value["commit"]["status"], "durability_uncertain");
+        assert_eq!(
+            value["commit"]["warnings"][0]["code"],
+            "directory_sync_failed"
+        );
+        assert_eq!(value["changed_ids"][0], "concept:fridge");
     }
 }

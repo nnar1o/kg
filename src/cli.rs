@@ -498,6 +498,42 @@ pub enum NodeCommand {
         /// Query vector for --mode vector (comma-separated f32 values)
         #[arg(long, value_delimiter = ',')]
         vector_query: Option<Vec<f32>>,
+        /// Explicit match mode: ranked|any|all|phrase|exact-id
+        #[arg(long = "match")]
+        match_mode: Option<String>,
+        /// Repeatable literal exclusion phrase (direct fields only)
+        #[arg(long = "exclude")]
+        exclude: Vec<String>,
+        /// Repeatable type filter (canonical type or known code)
+        #[arg(long = "type")]
+        type_filter: Vec<String>,
+        /// Domain-area filter
+        #[arg(long)]
+        domain: Option<String>,
+        /// Provenance filter
+        #[arg(long)]
+        provenance: Option<String>,
+        /// Minimum importance (0..=1)
+        #[arg(long = "min-importance")]
+        min_importance: Option<f64>,
+        /// Minimum confidence (0..=1; missing fails)
+        #[arg(long = "min-confidence")]
+        min_confidence: Option<f64>,
+        /// Validity as-of timestamp (YYYY-MM-DDTHH:MM:SSZ)
+        #[arg(long = "valid-at")]
+        valid_at: Option<String>,
+        /// Sort: score|importance|confidence|created-at|connections
+        #[arg(long)]
+        sort: Option<String>,
+        /// Page offset applied to each query
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
+        /// Exclude Feature (metadata) nodes from results
+        #[arg(long = "exclude-features")]
+        exclude_features: bool,
+        /// Score diagnostics: summary|full
+        #[arg(long)]
+        explain: Option<String>,
     },
     #[command(about = "Get a node by ID")]
     Get {

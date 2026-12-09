@@ -330,7 +330,7 @@ pub fn render_query(graph: &GraphFile, input: &str) -> Result<String> {
     Ok(format!("{}\n", lines.join("\n")))
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum KqlResponse {
     Nodes { nodes: Vec<Node>, total: usize },

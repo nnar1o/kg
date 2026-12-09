@@ -335,6 +335,11 @@ mod tests {
         let _ = fs::remove_dir_all(cleanup);
     }
 
+    // Symlink creation is Unix-only in the test suite: Windows requires a
+    // privilege most CI accounts do not have. The portable canonicalization
+    // behavior is covered on every platform by
+    // `missing_graph_is_keyed_by_canonical_parent_and_name` below.
+    #[cfg(unix)]
     #[test]
     fn symlink_alias_shares_the_same_lock() {
         let root = temp_graph_root("alias");

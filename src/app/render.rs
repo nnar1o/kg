@@ -42,6 +42,37 @@ pub(crate) fn render_result(graph: Option<&GraphFile>, result: &ApplicationResul
         ResultData::Validation(validation) => render_validation(validation),
         ResultData::Mutation(mutation) => render_mutation(mutation),
         ResultData::GraphList(list) => render_graph_list(list),
+        ResultData::Review(review) => {
+            if review.json {
+                crate::app::graph_query_quality::render_review_json(&review.report)
+            } else {
+                crate::app::graph_query_quality::render_review_text(&review.report)
+            }
+        }
+        ResultData::Kql(kql) => {
+            if kql.json {
+                serde_json::to_string_pretty(&kql.response).unwrap_or_else(|_| "{}".to_owned())
+            } else {
+                let graph = graph.expect("kql rendering requires the loaded graph");
+                crate::kql::render_query(graph, &kql.query).unwrap_or_else(|_| "\n".to_owned())
+            }
+        }
+        ResultData::VectorFind(vectors) => {
+            if vectors.json {
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "results": vectors.results,
+                }))
+                .unwrap_or_else(|_| "{}".to_owned())
+            } else {
+                let mut lines = vec![format!("= vector find ({})", vectors.results.len())];
+                for hit in &vectors.results {
+                    lines.push(format!("- {} | score: {:.4}", hit.id, hit.score));
+                }
+                format!("{}\n", lines.join("\n"))
+            }
+        }
+        ResultData::Machine(machine) => machine.text.clone(),
+        ResultData::Search(search) => search.text.clone(),
         ResultData::Text(text) => text.text.clone(),
     }
 }
@@ -115,7 +146,40 @@ fn render_mutation(mutation: &crate::app::contract::MutationResult) -> String {
             let id = mutation.changed_ids.first().cloned().unwrap_or_default();
             format!("- note {id}\n")
         }
+        MutationKind::GraphCreate => {
+            let target = mutation.target.clone().unwrap_or_default();
+            format!("+ created {target}\n")
+        }
+        MutationKind::GraphMerge => {
+            let target = mutation.target.clone().unwrap_or_default();
+            let counts = mutation.counts.as_ref();
+            let mut lines = vec![format!("+ merged into {target}")];
+            if let Some(counts) = counts {
+                lines.push(format!("nodes: +{} ~{}", counts.added, counts.updated));
+            }
+            format!("{}\n", lines.join("\n"))
+        }
+        MutationKind::ImportCsv => render_import(mutation, "csv"),
+        MutationKind::ImportMarkdown => render_import(mutation, "markdown"),
+        MutationKind::ImportJson => render_import(mutation, "json"),
+        MutationKind::VectorImport => {
+            let target = mutation.target.clone().unwrap_or_default();
+            let count = mutation.counts.as_ref().map(|c| c.total).unwrap_or(0);
+            format!("+ imported {count} vectors to {target}\n")
+        }
     }
+}
+
+fn render_import(mutation: &crate::app::contract::MutationResult, label: &str) -> String {
+    let target = mutation.target.clone().unwrap_or_default();
+    let mut lines = vec![format!("+ imported {label} into {target}")];
+    if let Some(counts) = mutation.counts.as_ref() {
+        lines.push(format!(
+            "added: {} updated: {} skipped: {}",
+            counts.added, counts.updated, counts.skipped
+        ));
+    }
+    format!("{}\n", lines.join("\n"))
 }
 
 fn render_graph_list(list: &crate::app::contract::GraphListResult) -> String {
@@ -203,6 +267,8 @@ mod tests {
                 changed_ids: vec!["a".to_owned(), "HAS".to_owned(), "b".to_owned()],
                 removed_edges: 0,
                 details: Vec::new(),
+                target: None,
+                counts: None,
                 commit: CommitOutcome::committed(),
                 batch: None,
             }),
