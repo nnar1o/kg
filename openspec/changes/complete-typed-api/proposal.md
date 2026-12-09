@@ -7,7 +7,7 @@ Core CRUD/search already uses typed results, but review, KQL, create, merge and 
 - Native typed results for graph mutations and machine-readable knowledge queries.
 - One commit/error/warning contract for CLI, Rust API and MCP; preserve supported command syntax and existing text compatibility.
 - Request-local event log settings; no global per-request mutation state.
-- Shared ranked/ANY/ALL/PHRASE/EXACT-ID search options, exclusions, pre-limit filters and opt-in truthful score/evidence explanations for CLI, MCP and TUI.
+- Shared ranked/ANY/ALL/PHRASE/EXACT-ID search, literal technical tokens, filters, stable paging and two-level diagnostics for CLI, MCP and TUI; follow search-contract.md.
 
 ## Capabilities
 

@@ -10,5 +10,9 @@
 ## 4. Snapshot and commit boundary
 - [ ] 7.7 Introduce exact-snapshot fingerprint through GraphStore and find/get paths. Add barrier-controlled test loading snapshot A, committing B with same node count but changed text, then attempting index load for A; assert result equals uncached A. Cover missing/corrupt caches, same basename isolation, JSON/.kg/redb. Run retrieval_quality and persistence_hardening.
 - [ ] 7.8 Implement typed storage commit outcome; test PreCommit, Backup, DirSync, IndexWrite, PostCommit and EventLog seams against primary bytes plus structured CRUD result. No false rollback or lost warning. Document platform durability limits.
-## 5. Gate
-- [ ] 7.9 Run all focused tests plus common gate in openspec/README.md; test migration/alias on actual supported platforms, record exact CI jobs and unresolved specialized platform limitations. Update migration/troubleshooting and Unreleased. Validate and archive only after green required checks.
+## 5. Index build identity (7E; after 7C)
+- [ ] 7.9 Implement immutable normalization/build fingerprints, length-prefix canonical inputs, unit-test equivalent/reordered maps and changed settings/version. Preserve default normalizer.
+- [ ] 7.10 Persist coherent source/indexed/build identity and verify all load/reuse/refresh and supplied-index paths; test metadata refresh, old/corrupt formats, mismatching build and no primary change.
+- [ ] 7.11 Add actual two-process redb regression for differing KG_SCORE_SYNONYMS and cached/uncached parity; prove metadata-only fast-path reuse with deterministic evidence. Run index, retrieval_quality and persistence_hardening.
+## 6. Gate
+- [ ] 7.12 Run all focused tests plus common gate in openspec/README.md; test migration/alias on actual supported platforms, record exact CI jobs and unresolved specialized platform limitations. Update migration/troubleshooting and Unreleased. Validate and archive only after green required checks.

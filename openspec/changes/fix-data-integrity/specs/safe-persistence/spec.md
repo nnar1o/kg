@@ -39,3 +39,15 @@ The storage boundary SHALL distinguish committed, not_committed and durability_u
 #### Scenario: Required backup failure
 - **WHEN** a required migration backup fails before primary replacement
 - **THEN** the result SHALL report not_committed and preserve the original graph
+
+### Requirement: Normalization-aware index verification
+
+A persisted or supplied BM25 index SHALL be verified against its graph snapshot/indexed content, index format and effective normalization/build identity before reuse. Metadata-only refresh SHALL preserve coherent authoritative identity.
+
+#### Scenario: Different synonym settings
+- **WHEN** a process opens an unchanged graph with a different effective synonym map from the process that built its index
+- **THEN** the old index SHALL be rejected and ordered IDs and scores SHALL equal its own uncached evaluation
+
+#### Scenario: Metadata-only refresh
+- **WHEN** indexed fields and build identity remain unchanged after an importance-only write
+- **THEN** the refreshed index SHALL remain loadable for the new source fingerprint without rebuilding its token body
