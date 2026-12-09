@@ -1,0 +1,1907 @@
+{
+  "metadata": {
+    "name": "project-memory-architecture",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Synthetic architecture corpus for retrieval evaluation (fixture_version=project-memory/architecture/v1).",
+    "node_count": 59,
+    "edge_count": 47
+  },
+  "nodes": [
+    {
+      "id": "interface:api_gateway",
+      "type": "Interface",
+      "name": "API Gateway",
+      "properties": {
+        "description": "Single entry point routing external traffic to internal services",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Rate limit 1000 requests per minute per client",
+          "JWT validation at the edge",
+          "Request correlation id propagation"
+        ],
+        "alias": [
+          "Gateway",
+          "Brama API"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:order_service",
+      "type": "Interface",
+      "name": "Order Service",
+      "properties": {
+        "description": "Accepts orders and drives the order lifecycle state machine",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Order states pending paid dispatched delivered",
+          "Idempotent order creation by client reference"
+        ],
+        "alias": [
+          "Zamowienia",
+          "Orders"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:tracking_service",
+      "type": "Interface",
+      "name": "Tracking Service",
+      "properties": {
+        "description": "Serves shipment tracking status to customers and support",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Polling cadence every 30 seconds for active shipments",
+          "Status projection refreshed from tracking events"
+        ],
+        "alias": [
+          "Sledzenie przesylki",
+          "Shipment Tracking"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:tracking_projector",
+      "type": "Interface",
+      "name": "Tracking Projector",
+      "properties": {
+        "description": "Builds the read model for tracking from the event stream",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Replays events after schema migration",
+          "Read model stored in the tracking event store"
+        ],
+        "alias": [
+          "Projector sledzenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "interface:parcel_tracking_api",
+      "type": "Interface",
+      "name": "Parcel Tracking API",
+      "properties": {
+        "description": "Public tracking endpoint for recipients without an account",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Anonymous access limited to 5 lookups per hour",
+          "Returns coarse status only, no courier identity"
+        ],
+        "alias": [
+          "Public Tracking API"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:locker_service",
+      "type": "Interface",
+      "name": "Locker Service",
+      "properties": {
+        "description": "Manages parcel locker fleet and compartment allocation",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Compartment sizes S M L XL",
+          "Door actuator firmware rollout staged by region"
+        ],
+        "alias": [
+          "Paczkomaty",
+          "Locker Network"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:payment_service",
+      "type": "Interface",
+      "name": "Payment Service",
+      "properties": {
+        "description": "Charges recipients and sellers through the payment provider",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Idempotency key required on every charge",
+          "Provider PayNord webhook signature verified"
+        ],
+        "alias": [
+          "Platnosci"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:notification_service",
+      "type": "Interface",
+      "name": "Notification Service",
+      "properties": {
+        "description": "Sends email push and SMS notifications about shipment events",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "SMS fallback after two bounced emails",
+          "Quiet hours 22 to 6 suppress push"
+        ],
+        "alias": [
+          "Powiadomienia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:route_optimizer",
+      "type": "Interface",
+      "name": "Route Optimizer",
+      "properties": {
+        "description": "Sequences courier stops to minimise drive time",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Reoptimises route on every failed delivery",
+          "Considers locker drop-off capacity"
+        ],
+        "alias": [
+          "Optymalizator tras"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:address_validator",
+      "type": "Interface",
+      "name": "Address Validator",
+      "properties": {
+        "description": "Normalises and validates postal addresses",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Rejects PO boxes for locker delivery",
+          "Uses national address registry"
+        ],
+        "alias": [
+          "Walidacja adresow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:geocoder",
+      "type": "Interface",
+      "name": "Geocoder",
+      "properties": {
+        "description": "Converts addresses to coordinates for routing",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Cache TTL 24 hours in Redis"
+        ],
+        "alias": [
+          "Geokoder"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:auth_service",
+      "type": "Interface",
+      "name": "Auth Service",
+      "properties": {
+        "description": "Issues tokens for internal services and partner APIs",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "OAuth2 client credentials flow",
+          "Token lifetime 15 minutes"
+        ],
+        "alias": [
+          "Uwierzytelnianie"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "interface:driver_api",
+      "type": "Interface",
+      "name": "Driver API",
+      "properties": {
+        "description": "Mobile backend for courier handhelds",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Offline scan queue synced over TLS",
+          "Battery-aware polling intervals"
+        ],
+        "alias": [
+          "API kuriera"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "interface:customer_webhook",
+      "type": "Interface",
+      "name": "Customer Webhook",
+      "properties": {
+        "description": "Delivers signed lifecycle events to seller systems",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Retry with exponential backoff 24 hours",
+          "HMAC signature header X-ParcelForge-Signature"
+        ],
+        "alias": [
+          "Webhook klienta"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:pricing_service",
+      "type": "Interface",
+      "name": "Pricing Service",
+      "properties": {
+        "description": "Computes shipping price from tariff zones and options",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Tariff zone by destination postcode prefix",
+          "COD surcharge 1 percent of value"
+        ],
+        "alias": [
+          "Cennik"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:returns_service",
+      "type": "Interface",
+      "name": "Returns Service",
+      "properties": {
+        "description": "Handles return labels and refund handoff",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Return window 14 days from delivery",
+          "Refund released after locker drop scan"
+        ],
+        "alias": [
+          "Zwroty"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "interface:event_bus",
+      "type": "Interface",
+      "name": "Event Bus",
+      "properties": {
+        "description": "Publish subscribe backbone carrying domain events between services",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.9,
+        "key_facts": [
+          "Kafka topics retained 7 days for replay",
+          "Schema registry enforces backward compatibility"
+        ],
+        "alias": [
+          "Magistrala zdarzen",
+          "Kafka bus"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "service:label_service",
+      "type": "Interface",
+      "name": "Label Service",
+      "properties": {
+        "description": "Renders shipping labels in ZPL and PDF",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Label PDF archived 7 years in object storage",
+          "Printer handshake over USB serial"
+        ],
+        "alias": [
+          "Etykiety"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:orders_db",
+      "type": "DataStore",
+      "name": "Orders Database",
+      "properties": {
+        "description": "PostgreSQL primary store for orders and shipments",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.8,
+        "key_facts": [
+          "Partitioned monthly by creation date",
+          "Point in time recovery 35 days"
+        ],
+        "alias": [
+          "Baza zamowien"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:tracking_event_store",
+      "type": "DataStore",
+      "name": "Tracking Event Store",
+      "properties": {
+        "description": "Append only journal of tracking events",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Immutable entries, compensating events only",
+          "Queryable by shipment public id"
+        ],
+        "alias": [
+          "Dziennik zdarzen sledzenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:redis_cache",
+      "type": "DataStore",
+      "name": "Redis Cache",
+      "properties": {
+        "description": "Shared cache for geocoder answers and rate limits",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Eviction policy allkeys lru",
+          "Cluster mode across three nodes"
+        ],
+        "alias": [
+          "Cache"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:search_index",
+      "type": "DataStore",
+      "name": "Search Index",
+      "properties": {
+        "description": "Full text index over shipment references for support tooling",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Rebuilt nightly from orders database",
+          "Alias weight boosts exact references"
+        ],
+        "alias": [
+          "Indeks wyszukiwania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:object_storage",
+      "type": "DataStore",
+      "name": "Object Storage",
+      "properties": {
+        "description": "S3 compatible storage for labels and proof photos",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Lifecycle rule moves photos to glacier after 90 days",
+          "Versioning enabled on the labels bucket"
+        ],
+        "alias": [
+          "Magazyn plikow"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "datastore:session_store",
+      "type": "DataStore",
+      "name": "Session Store",
+      "properties": {
+        "description": "Stores driver app sessions",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Session TTL 12 hours",
+          "Bound to device fingerprint"
+        ],
+        "alias": [
+          "Magazyn sesji"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:shipment",
+      "type": "Concept",
+      "name": "Shipment",
+      "properties": {
+        "description": "The physical parcel moving through the network",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Maximum weight 30 kg",
+          "Every shipment has a public tracking number"
+        ],
+        "alias": [
+          "Przesylka"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:parcel_locker",
+      "type": "Concept",
+      "name": "Parcel Locker",
+      "properties": {
+        "description": "Unattended locker terminal for pickup and drop-off",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Solar powered rural units report hourly",
+          "Each terminal has S M L XL compartments"
+        ],
+        "alias": [
+          "Paczkomat"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:delivery_window",
+      "type": "Concept",
+      "name": "Delivery Window",
+      "properties": {
+        "description": "Promised time interval for courier delivery",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Two hour windows for express products",
+          "Missed window triggers notification"
+        ],
+        "alias": [
+          "Okno dostawy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:tariff_zone",
+      "type": "Concept",
+      "name": "Tariff Zone",
+      "properties": {
+        "description": "Pricing region derived from destination postcode",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Four zones domestic one international"
+        ],
+        "alias": [
+          "Strefa taryfowa"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:sla",
+      "type": "Concept",
+      "name": "SLA",
+      "properties": {
+        "description": "Service level agreement for on time delivery",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Target 98 percent on time imports",
+          "Credits issued automatically below threshold"
+        ],
+        "alias": [
+          "Umowa SLA"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:tracking_status",
+      "type": "Concept",
+      "name": "Tracking Status",
+      "properties": {
+        "description": "Customer visible lifecycle state of a shipment",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "States created picked sorted out_for_delivery delivered",
+          "Internal states collapsed for recipients"
+        ],
+        "alias": [
+          "Status przesylki"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:proof_of_delivery",
+      "type": "Concept",
+      "name": "Proof of Delivery",
+      "properties": {
+        "description": "Evidence captured at handover",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Signature plus geotagged photo required",
+          "Photo stored in object storage"
+        ],
+        "alias": [
+          "Potwierdzenie odbioru"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:locker_compartment",
+      "type": "Concept",
+      "name": "Locker Compartment",
+      "properties": {
+        "description": "Single secure cell inside a parcel locker",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Small cell fits documents only",
+          "Occupied cell released after pickup scan"
+        ],
+        "alias": [
+          "Skrytka"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:courier",
+      "type": "Concept",
+      "name": "Courier",
+      "properties": {
+        "description": "Person delivering shipments on a route",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Handheld battery lasts one shift",
+          "Route assigned by optimizer"
+        ],
+        "alias": [
+          "Kurier"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:recipient",
+      "type": "Concept",
+      "name": "Recipient",
+      "properties": {
+        "description": "Person receiving the shipment",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Phone number required for SMS updates",
+          "Can redirect to a locker"
+        ],
+        "alias": [
+          "Odbiorca"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:cod_shipment",
+      "type": "Concept",
+      "name": "Cash on Delivery Shipment",
+      "properties": {
+        "description": "Shipment paid by the recipient at handover",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Courier collects cash or card",
+          "Remittance to seller within 3 business days"
+        ],
+        "alias": [
+          "Pobranie"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:sortation_hub",
+      "type": "Concept",
+      "name": "Sortation Hub",
+      "properties": {
+        "description": "Regional warehouse sorting shipments by route",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Night sort window 22 to 4",
+          "Conveyor scans every parcel twice"
+        ],
+        "alias": [
+          "Centrum sortowania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:shipping_label",
+      "type": "Concept",
+      "name": "Shipping Label",
+      "properties": {
+        "description": "Printed label carrying routing and tracking data",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "ZPL thermal format for warehouse printers",
+          "QR code encodes public tracking number"
+        ],
+        "alias": [
+          "Etykieta"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:office_wifi",
+      "type": "Concept",
+      "name": "Office Wi-Fi",
+      "properties": {
+        "description": "Office wireless network for staff laptops",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "SSID ParcelForge-Staff on every floor",
+          "Guest network isolated from production VLAN"
+        ],
+        "alias": [
+          "Siec biurowa"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "concept:canteen_menu",
+      "type": "Concept",
+      "name": "Canteen Menu",
+      "properties": {
+        "description": "Weekly lunch menu in the office canteen",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.1,
+        "key_facts": [
+          "Soup rotation announced Mondays"
+        ],
+        "alias": [
+          "Menu stolowki"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "process:delivery_attempt",
+      "type": "Process",
+      "name": "Delivery Attempt",
+      "properties": {
+        "description": "One courier visit to deliver a shipment",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Scan timestamp recorded on arrival",
+          "Photo taken when undelivered"
+        ],
+        "alias": [
+          "Proba doreczenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "process:failed_delivery",
+      "type": "Process",
+      "name": "Failed Delivery Handling",
+      "properties": {
+        "description": "Workflow after an unsuccessful delivery attempt",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Third failed attempt redirects to locker",
+          "Recipient notified by SMS and email"
+        ],
+        "alias": [
+          "Nieudane doreczenie"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "process:returns_flow",
+      "type": "Process",
+      "name": "Returns Flow",
+      "properties": {
+        "description": "Seller return shipment lifecycle",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Label emailed to recipient",
+          "Refund starts at first carrier scan"
+        ],
+        "alias": [
+          "Proces zwrotu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "process:courier_onboarding",
+      "type": "Process",
+      "name": "Courier Onboarding",
+      "properties": {
+        "description": "Provisioning a new courier account and handheld",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Training video completion required",
+          "Handheld enrolled in device management"
+        ],
+        "alias": [
+          "Wdrozenie kuriera"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "process:peak_season_scaling",
+      "type": "Process",
+      "name": "Peak Season Scaling",
+      "properties": {
+        "description": "Capacity ramp for November and December peaks",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Black Friday volume forecast 4x baseline",
+          "Temporary sortation staff hired"
+        ],
+        "alias": [
+          "Szczyt sezonu"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:kafka_event_bus",
+      "type": "Decision",
+      "name": "Event Bus Decision Kafka",
+      "properties": {
+        "description": "Chose Kafka as the event backbone for replayable streams",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2023-01-15T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Chosen for event replay and retention",
+          "Replaced the RabbitMQ broker in 2023"
+        ],
+        "alias": [
+          "Kafka choice"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:rabbitmq_event_bus",
+      "type": "Decision",
+      "name": "Event Bus Decision RabbitMQ",
+      "properties": {
+        "description": "Earlier broker choice superseded by Kafka",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2021-03-01T00:00:00Z",
+        "importance": 0.4,
+        "key_facts": [
+          "Used before 2023",
+          "No replay retention beyond queue depth"
+        ],
+        "alias": [
+          "RabbitMQ choice"
+        ],
+        "valid_from": "2022-12-31T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:postgres_primary_db",
+      "type": "Decision",
+      "name": "PostgreSQL Primary Database",
+      "properties": {
+        "description": "PostgreSQL selected as the transactional system of record",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2021-01-10T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Relational integrity for orders and payments",
+          "Extensions used for geo queries"
+        ],
+        "alias": [
+          "Postgres choice"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:mongodb_prototype",
+      "type": "Decision",
+      "name": "MongoDB Prototype Database",
+      "properties": {
+        "description": "Prototype document store abandoned after pilot",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2020-06-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Pilot ran two months in 2020",
+          "Migrated back to PostgreSQL"
+        ],
+        "alias": [
+          "Mongo prototype"
+        ],
+        "valid_from": "2020-12-31T00:00:00Z",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:api_versioning",
+      "type": "Decision",
+      "name": "API Versioning Policy",
+      "properties": {
+        "description": "URI major versioning for public APIs",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2022-02-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Path prefix v1 v2",
+          "Old major version supported 12 months"
+        ],
+        "alias": [
+          "Wersjonowanie API"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "decision:locker_first",
+      "type": "Decision",
+      "name": "Locker-First Delivery Strategy",
+      "properties": {
+        "description": "Prefer locker delivery over doorstep attempts",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2022-05-20T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Reduces failed attempts by design",
+          "Locker density target per city district"
+        ],
+        "alias": [
+          "Strategia paczkomatowa"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "rule:max_delivery_attempts",
+      "type": "Rule",
+      "name": "Maximum Delivery Attempts",
+      "properties": {
+        "description": "Cap on doorstep delivery tries before redirection",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Three attempts then automatic locker redirect",
+          "Attempts counted per shipment"
+        ],
+        "alias": [
+          "Limit prob doreczenia"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "rule:cod_value_limit",
+      "type": "Rule",
+      "name": "COD Value Limit",
+      "properties": {
+        "description": "Maximum declared value for cash on delivery",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "2000 PLN cap for COD shipments",
+          "Above cap requires prepayment"
+        ],
+        "alias": [
+          "Limit pobrania"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "rule:weight_limits",
+      "type": "Rule",
+      "name": "Weight and Size Limits",
+      "properties": {
+        "description": "Physical limits for handled parcels",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.6,
+        "key_facts": [
+          "Max 30 kg and 300 cm girth",
+          "Oversize routed to pallet network"
+        ],
+        "alias": [
+          "Limity wagowe"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "rule:gdpr_retention",
+      "type": "Rule",
+      "name": "GDPR Data Retention",
+      "properties": {
+        "description": "Retention periods for personal tracking data",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.7,
+        "key_facts": [
+          "Tracking identifiers anonymised after 12 months",
+          "Proof photos deleted after statutory period"
+        ],
+        "alias": [
+          "Retencja RODO"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "convention:event_naming",
+      "type": "Convention",
+      "name": "Event Naming Convention",
+      "properties": {
+        "description": "Domain event naming format",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Past tense dotted names shipment.delivered.v1",
+          "Schema version suffix mandatory"
+        ],
+        "alias": [
+          "Nazewnictwo zdarzen"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "convention:error_codes",
+      "type": "Convention",
+      "name": "API Error Code Convention",
+      "properties": {
+        "description": "Machine readable error identifiers",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Problem JSON with stable type URIs",
+          "Error code catalog versioned"
+        ],
+        "alias": [
+          "Kody bledow API"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "feature:live_map",
+      "type": "Feature",
+      "name": "Live Courier Map",
+      "properties": {
+        "description": "Recipient view of courier position on a map",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.3,
+        "key_facts": [
+          "Position refreshed every 15 seconds"
+        ],
+        "alias": [
+          "Mapa kuriera"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "feature:carbon_footprint",
+      "type": "Feature",
+      "name": "Carbon Footprint Estimate",
+      "properties": {
+        "description": "Estimated CO2 emission per shipment",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.2,
+        "key_facts": [
+          "Computed from route distance"
+        ],
+        "alias": [
+          "Slad weglowy"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "bug:locker_pin_race",
+      "type": "Bug",
+      "name": "Locker PIN Race Condition",
+      "properties": {
+        "description": "Concurrent pickup scans could release a compartment twice",
+        "domain_area": "logistics",
+        "provenance": "U",
+        "confidence": 0.9,
+        "created_at": "2026-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fixed by single-use PIN tokens",
+          "Regression test added in locker service"
+        ],
+        "alias": [
+          "Race pin"
+        ],
+        "valid_from": "",
+        "valid_to": ""
+      },
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "ROUTES_TO",
+      "target_id": "service:order_service"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "ROUTES_TO",
+      "target_id": "service:tracking_service"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "ROUTES_TO",
+      "target_id": "service:payment_service"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "ROUTES_TO",
+      "target_id": "service:locker_service"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "PROTECTED_BY",
+      "target_id": "service:auth_service"
+    },
+    {
+      "source_id": "service:order_service",
+      "relation": "STORED_IN",
+      "target_id": "datastore:orders_db"
+    },
+    {
+      "source_id": "service:order_service",
+      "relation": "PUBLISHES",
+      "target_id": "interface:event_bus"
+    },
+    {
+      "source_id": "service:order_service",
+      "relation": "USES",
+      "target_id": "service:address_validator"
+    },
+    {
+      "source_id": "service:order_service",
+      "relation": "USES",
+      "target_id": "service:pricing_service"
+    },
+    {
+      "source_id": "service:tracking_service",
+      "relation": "READS_FROM",
+      "target_id": "datastore:tracking_event_store"
+    },
+    {
+      "source_id": "service:tracking_projector",
+      "relation": "READS_FROM",
+      "target_id": "interface:event_bus"
+    },
+    {
+      "source_id": "service:tracking_projector",
+      "relation": "WRITES_TO",
+      "target_id": "datastore:tracking_event_store"
+    },
+    {
+      "source_id": "interface:parcel_tracking_api",
+      "relation": "USES",
+      "target_id": "service:tracking_service"
+    },
+    {
+      "source_id": "service:locker_service",
+      "relation": "USES",
+      "target_id": "service:notification_service"
+    },
+    {
+      "source_id": "service:locker_service",
+      "relation": "HAS",
+      "target_id": "concept:locker_compartment"
+    },
+    {
+      "source_id": "service:payment_service",
+      "relation": "PUBLISHES",
+      "target_id": "interface:event_bus"
+    },
+    {
+      "source_id": "service:payment_service",
+      "relation": "USES",
+      "target_id": "service:auth_service"
+    },
+    {
+      "source_id": "service:notification_service",
+      "relation": "SUBSCRIBES_TO",
+      "target_id": "interface:event_bus"
+    },
+    {
+      "source_id": "service:route_optimizer",
+      "relation": "USES",
+      "target_id": "service:geocoder"
+    },
+    {
+      "source_id": "service:geocoder",
+      "relation": "CACHED_IN",
+      "target_id": "datastore:redis_cache"
+    },
+    {
+      "source_id": "service:address_validator",
+      "relation": "USES",
+      "target_id": "service:geocoder"
+    },
+    {
+      "source_id": "interface:driver_api",
+      "relation": "USES",
+      "target_id": "service:tracking_service"
+    },
+    {
+      "source_id": "interface:driver_api",
+      "relation": "STORED_IN",
+      "target_id": "datastore:session_store"
+    },
+    {
+      "source_id": "interface:customer_webhook",
+      "relation": "SUBSCRIBES_TO",
+      "target_id": "interface:event_bus"
+    },
+    {
+      "source_id": "service:pricing_service",
+      "relation": "USES",
+      "target_id": "concept:tariff_zone"
+    },
+    {
+      "source_id": "service:returns_service",
+      "relation": "USES",
+      "target_id": "service:label_service"
+    },
+    {
+      "source_id": "service:label_service",
+      "relation": "STORED_IN",
+      "target_id": "datastore:object_storage"
+    },
+    {
+      "source_id": "concept:shipment",
+      "relation": "HAS",
+      "target_id": "concept:shipping_label"
+    },
+    {
+      "source_id": "concept:shipment",
+      "relation": "TRACKED_BY",
+      "target_id": "concept:tracking_status"
+    },
+    {
+      "source_id": "concept:parcel_locker",
+      "relation": "OFFERS",
+      "target_id": "concept:locker_compartment"
+    },
+    {
+      "source_id": "process:delivery_attempt",
+      "relation": "PRODUCES",
+      "target_id": "concept:proof_of_delivery"
+    },
+    {
+      "source_id": "process:failed_delivery",
+      "relation": "TRIGGERS",
+      "target_id": "rule:max_delivery_attempts"
+    },
+    {
+      "source_id": "process:failed_delivery",
+      "relation": "REDIRECTS_TO",
+      "target_id": "concept:parcel_locker"
+    },
+    {
+      "source_id": "process:returns_flow",
+      "relation": "USES",
+      "target_id": "service:returns_service"
+    },
+    {
+      "source_id": "process:peak_season_scaling",
+      "relation": "SCALES",
+      "target_id": "concept:sortation_hub"
+    },
+    {
+      "source_id": "decision:kafka_event_bus",
+      "relation": "REPLACES",
+      "target_id": "decision:rabbitmq_event_bus"
+    },
+    {
+      "source_id": "decision:postgres_primary_db",
+      "relation": "REPLACES",
+      "target_id": "decision:mongodb_prototype"
+    },
+    {
+      "source_id": "concept:cod_shipment",
+      "relation": "LIMITED_BY",
+      "target_id": "rule:cod_value_limit"
+    },
+    {
+      "source_id": "concept:shipment",
+      "relation": "LIMITED_BY",
+      "target_id": "rule:weight_limits"
+    },
+    {
+      "source_id": "concept:tracking_status",
+      "relation": "GOVERNED_BY",
+      "target_id": "rule:gdpr_retention"
+    },
+    {
+      "source_id": "interface:event_bus",
+      "relation": "FOLLOWS",
+      "target_id": "convention:event_naming"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "FOLLOWS",
+      "target_id": "convention:error_codes"
+    },
+    {
+      "source_id": "interface:api_gateway",
+      "relation": "FOLLOWS",
+      "target_id": "decision:api_versioning"
+    },
+    {
+      "source_id": "service:tracking_service",
+      "relation": "INDEXED_IN",
+      "target_id": "datastore:search_index"
+    },
+    {
+      "source_id": "concept:courier",
+      "relation": "USES",
+      "target_id": "interface:driver_api"
+    },
+    {
+      "source_id": "concept:sla",
+      "relation": "MEASURES",
+      "target_id": "process:delivery_attempt"
+    },
+    {
+      "source_id": "bug:locker_pin_race",
+      "relation": "AFFECTS",
+      "target_id": "service:locker_service"
+    }
+  ],
+  "notes": [
+    {
+      "id": "note:locker_firmware_rollback",
+      "node_id": "service:locker_service",
+      "body": "Locker door actuator firmware 4.2 was rolled back after torque faults; staged rollout resumes with per-terminal canary",
+      "tags": [
+        "firmware",
+        "rollback"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:tracking_polling_budget",
+      "node_id": "service:tracking_service",
+      "body": "Support asked to reduce polling cadence during peak season to protect the event store",
+      "tags": [
+        "polling",
+        "peak"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:payment_webhook_replay",
+      "node_id": "service:payment_service",
+      "body": "PayNord webhook replays caused duplicate charges until idempotency keys were enforced on retries",
+      "tags": [
+        "webhook",
+        "idempotency"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:kafka_retention_incident",
+      "node_id": "interface:event_bus",
+      "body": "Topic retention was shortened accidentally during the cluster upgrade; replay window shrank to one day",
+      "tags": [
+        "kafka",
+        "retention"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:postgres_partition_prune",
+      "node_id": "datastore:orders_db",
+      "body": "Monthly partitions keep reporting queries fast; pruning job runs on the first Sunday",
+      "tags": [
+        "postgres",
+        "partition"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:redis_failover_drill",
+      "node_id": "datastore:redis_cache",
+      "body": "Quarterly failover drill showed geocoder cache warm-up takes about ten minutes",
+      "tags": [
+        "redis",
+        "failover"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:label_printer_drift",
+      "node_id": "service:label_service",
+      "body": "Warehouse printers drift after firmware updates; ZPL calibration page must be printed weekly",
+      "tags": [
+        "printer",
+        "zpl"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:webhook_backoff_policy",
+      "node_id": "interface:customer_webhook",
+      "body": "Seller endpoints in maintenance mode receive backoff retries for a full day before DLQ",
+      "tags": [
+        "webhook",
+        "backoff"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:cod_cash_reconciliation",
+      "node_id": "concept:cod_shipment",
+      "body": "Courier cash is reconciled weekly against payment service settlements",
+      "tags": [
+        "cod",
+        "reconciliation"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:sortation_scan_gap",
+      "node_id": "concept:sortation_hub",
+      "body": "Second conveyor scan was missing on lane 4 during the night sort audit",
+      "tags": [
+        "sortation",
+        "audit"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:sla_credit_batch",
+      "node_id": "concept:sla",
+      "body": "SLA credits are batched monthly; finance requested per-shipment evidence links",
+      "tags": [
+        "sla",
+        "credits"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    },
+    {
+      "id": "note:onboarding_handheld",
+      "node_id": "process:courier_onboarding",
+      "body": "New handhelds arrive without the scanning profile; enrolment checklist updated",
+      "tags": [
+        "onboarding",
+        "handheld"
+      ],
+      "author": "fixture",
+      "created_at": "2026-01-01T00:00:00Z",
+      "provenance": "U",
+      "source_files": [
+        "docs/architecture.md"
+      ]
+    }
+  ]
+}

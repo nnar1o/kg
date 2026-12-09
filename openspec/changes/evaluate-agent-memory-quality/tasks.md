@@ -1,5 +1,5 @@
 ## 1. Fixed corpora (parallel)
-- [ ] 11.1 Author architecture corpus and >=20 positive/5 negative queries with oracle rationale, required node/relation/note/alias minimums.
+- [x] 11.1 Author architecture corpus and >=20 positive/5 negative queries with oracle rationale, required node/relation/note/alias minimums.
 - [ ] 11.2 Author debugging corpus with same minimums and symptom/fact/neighbor/distractor queries.
 - [ ] 11.3 Author decisions corpus with same minimums and temporal review/KQL cases. Verify total category coverage and >=10 multi-relevant cases.
 ## 2. Evaluation
