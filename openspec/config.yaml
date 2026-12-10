@@ -1,11 +1,11 @@
 schema: spec-driven
 context: |
   KG is a local-first, deterministic Rust knowledge graph for AI clients.
-  Supported interfaces: Rust library, CLI, stdio MCP (kg, kg_help, kg_schema), and existing TUI.
+  Supported interfaces: Rust library, CLI, stdio MCP (existing kg, kg_help, kg_schema; additive kg_find and kg_get planned by sprint 014), and existing TUI.
   Explicit graph mutations and explicit imports are supported. Repository scanning, automatic code/document indexing, retrieval feedback, adaptive ranking, FUSE, and Python/TypeScript SDKs are out of scope.
   Preserve existing user-authored knowledge and readable legacy data. Never silently delete or rewrite user data.
   No embedded LLM/provider calls. AI clients own semantic judgment and knowledge acquisition.
-  TUI is a read-only explorer and search debugger. CLI, MCP and TUI share search semantics and snapshot-safe evaluation; no duplicate ranker or feedback state. Explicit match modes are additive; default ranked behavior remains compatible. Implement the shared search-contract.md exactly (use archived copy after sprint 9). Keep filters independent of score normalization, selected-hit explanations lazy and TUI pages bounded.
+  TUI is a read-only explorer and search debugger. CLI, MCP and TUI share search semantics and snapshot-safe evaluation; no duplicate ranker or feedback state. Explicit match modes are additive; CLI/TUI and legacy MCP ranked defaults remain compatible. Typed MCP reads gain a separate agent profile in sprint 016. Preserve the existing shared search contract; active deltas explicitly define the new typed read and agent profile behavior. Keep filters independent of score normalization, selected-hit explanations lazy and TUI pages bounded.
   The ordered implementation plan is openspec/README.md. Only active changes may be implemented; archived changes are historical.
   A completed sprint requires actual test and CI evidence for its candidate commit, not just checked boxes. No publication without explicit authorization.
 rules:
