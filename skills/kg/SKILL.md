@@ -230,12 +230,21 @@ All kg operations are exposed through exactly six MCP tools: `kg`, `kg_find`, `k
 
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
-| `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
-| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`) |
-| `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`) |
+| `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool), `response_mode?` (`compact`\|`legacy`, default `compact`), `budget_bytes?` (1024..=32768, default 4096) |
+| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`), `budget_bytes?` (512..=16384, default 1200) |
+| `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`), `budget_bytes?` (512..=16384, default 3000) |
 | `kg_node_add` | Create one node with typed, literal fields (create-only, no upsert). Duplicate id → `conflict`; uncertain durability is reported, never retried. | `graph?`, `id`, `type`, `name`, `description`, `domain_area`, `provenance`, `sources` (nonempty), `confidence?` (0..1, default 0.8), `importance?` (0..1, default 0.5), `created_at?`, `valid_from?`, `valid_to?`, `facts?`, `aliases?` |
-| `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all` |
-| `kg_schema` | Return valid node types, relations, ID prefixes, and edge rules. | (none) |
+| `kg_help` | Return a concise domain synopsis with current examples. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all`; `response_mode?`, `budget_bytes?` (default 2048) |
+| `kg_schema` | Return the live schema summary or one typed section. | `section?` (`summary`\|`types`\|`relations`\|`edge_rules`), `response_mode?`, `budget_bytes?` (default 2048) |
+
+### Response Budgets
+
+- `response_mode` defaults to `compact` for `kg`, `kg_help` and `kg_schema`. Compact responses fit the documented serialized-result budget, cap typed read collections at 20 rows, keep accurate `total`/`returned`/`omitted` counts, and omit raw command/stdout echoes. `--full`/`--limit` do not bypass the cap.
+- Every mutation/export receipt, commit state, warning code, error and canonical changed ID is mandatory and never truncated. If receipts alone exceed the budget, the result carries `budget_exceeded: true`; never retry the write.
+- If a read-only result cannot fit, the tool returns `response_budget_too_small` with executed/failed counts and a recovery hint. Split the script or raise `budget_bytes`; do not assume success.
+- `response_mode: "legacy"` restores the previous full shapes and detail. It cannot be combined with `budget_bytes` or a schema `section`.
+- Compact scripts reject more than 64 non-comment steps before execution; use legacy mode only when the larger response is genuinely needed.
+
 
 ### Recommended Defaults
 

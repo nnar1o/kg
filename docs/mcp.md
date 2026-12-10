@@ -131,7 +131,29 @@ The script runner is unchanged by the typed-read budgets and remains the explici
 
 Execute one or more kg commands separated by `;` or newlines. Lines starting with `#` are comments. Ranking uses only the current graph, the query and explicit settings; there is no feedback protocol or learning state.
 
-Parameters: `graph` (string, optional and preferred for graph-scoped scripts), `script` (string), `mode` (`best_effort`|`strict`, default `best_effort`), `debug` (bool, optional).
+Parameters: `graph` (string, optional and preferred for graph-scoped scripts), `script` (string), `mode` (`best_effort`|`strict`, default `best_effort`), `debug` (bool, optional), `response_mode` (`compact`|`legacy`, default `compact`) and `budget_bytes` (1024..=32768, default 4096).
+
+#### Compact responses and explicit legacy expansion
+
+`kg`, `kg_help` and `kg_schema` default to `response_mode: "compact"`.
+Compact scripts keep every authoritative mutation/export receipt, commit
+state, warning code, error and canonical changed ID, but omit redundant raw
+command/stdout echoes and bound optional read payloads. Typed read collections
+keep at most 20 rows per step; `total`, `returned` and `omitted` stay accurate.
+`--full` and `--limit` do not bypass the transport budget. The complete
+serialized `CallToolResult` (text plus `structuredContent`, excluding the
+JSON-RPC envelope) fits the budget unless mandatory receipts alone overflow.
+
+Pass `response_mode: "legacy"` to receive the previous unrestricted shapes.
+`budget_bytes` and schema `section` cannot be combined with legacy mode.
+When read-only metadata cannot fit, compact mode returns an actionable
+`response_budget_too_small` result with executed/failed counts and the first
+error code; it never claims success or reruns the script. If mandatory write or
+export receipts alone exceed the budget, all receipts are returned with
+`budget_exceeded: true` — this is the only overflow exception, and the write is
+never repeated or hidden. Compact mode rejects scripts with more than 64
+non-comment steps before execution; legacy mode remains the escape hatch.
+
 
 #### Graph scoping
 
@@ -254,11 +276,19 @@ The shell tool passes normal CLI flags through unchanged. For read/search flows 
 #### Typed step results
 
 `structuredContent.steps` is the machine-readable view of the same results as
-the text content. Each step contains `index`, `command`, `status`
-(`ok`/`error`), `graph` when applicable, typed `data`, and `error` for a failed
-step. Mutation steps also carry `commit` (`{"status":"committed"}`, plus
-`warnings` when optional derived data such as the event log could not be
-written). Compatibility fields `cmd`, `kind`, `ok` and `stdout` remain.
+the text content. In compact mode (the default) each step contains `index`,
+`kind`, `status` (`ok`/`error`), `ok`, `graph` when applicable, typed `data`,
+and `error` for a failed step. Raw `command`/`cmd` echoes and duplicate
+`stdout` are omitted; optional read payloads that did not fit carry
+`data_omitted: "budget"`. Mutation steps always carry `commit`
+(`{"status":"committed"}`, plus `warnings` when optional derived data such as
+the event log could not be written) and their complete typed receipt.
+
+Explicit `response_mode: "legacy"` restores the previous step shape, including
+the compatibility fields `command`, `cmd`, `kind`, `ok` and `stdout`.
+
+
+Legacy step shape:
 
 ```json
 {
@@ -455,9 +485,15 @@ kg(graph: "fridge", script: "note add concept:smart_fridge --text \"serviced 202
 
 ### `kg_help` — Dynamic documentation
 
-Returns detailed manual with examples for a given domain. Use this before unfamiliar operations.
+Returns a concise, domain-specific synopsis with minimal current examples. Use
+this before unfamiliar operations. Call `kg_help` with
+`response_mode: "legacy"` for the full previous manual, and `domain: "all"` for
+the complete reference.
 
-Parameters: `domain` (string).
+Parameters: `domain` (string), `response_mode` (`compact`|`legacy`, default
+`compact`), `budget_bytes` (1024..=32768, default 2048). Compact responses fit
+the budget and point to the explicit legacy expansion; an unknown domain is an
+actionable `invalid_argument` result listing the available domains.
 
 | Domain | Covers |
 |--------|--------|
@@ -526,7 +562,16 @@ kg(node find "HTTP 401" --match all --json)
 
 ### `kg_schema` — Live schema
 
-Returns valid node types, relations, ID prefixes, and edge rules. No parameters.
+Returns the live schema. Compact summary (the default) includes valid node
+types, relations and ID-prefix mapping plus the section index, without the full
+edge-rule matrix.
+
+Parameters: `section` (`summary`|`types`|`relations`|`edge_rules`, default
+`summary`), `response_mode` (`compact`|`legacy`, default `compact`),
+`budget_bytes` (1024..=32768, default 2048). Typed sections list complete
+entries and, when a budget is too small, omit whole entries with truthful
+counts — never partially truncated IDs. Explicit legacy returns the previous
+full schema shape and cannot be combined with `section`.
 
 ### Usage flow
 

@@ -1,0 +1,1027 @@
+{
+  "metadata": {
+    "name": "mcp_budget",
+    "schema_version": 1,
+    "version": "1.0",
+    "description": "Deterministic large Unicode fixture for compact MCP response budgets",
+    "node_count": 31,
+    "edge_count": 30
+  },
+  "nodes": [
+    {
+      "id": "concept:budget_00",
+      "type": "concept",
+      "name": "Budget Konzept 预算 00",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 00.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 00 with ünïcode",
+          "Fakt zwei 00",
+          "三つ目 00"
+        ],
+        "alias": [
+          "budget alias 00",
+          "預算 00",
+          "Budget-00"
+        ]
+      },
+      "source_files": [
+        "docs/budget-00.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_01",
+      "type": "concept",
+      "name": "Budget Konzept 预算 01",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 01.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 01 with ünïcode",
+          "Fakt zwei 01",
+          "三つ目 01"
+        ],
+        "alias": [
+          "budget alias 01",
+          "預算 01",
+          "Budget-01"
+        ]
+      },
+      "source_files": [
+        "docs/budget-01.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_02",
+      "type": "concept",
+      "name": "Budget Konzept 预算 02",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 02.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 02 with ünïcode",
+          "Fakt zwei 02",
+          "三つ目 02"
+        ],
+        "alias": [
+          "budget alias 02",
+          "預算 02",
+          "Budget-02"
+        ]
+      },
+      "source_files": [
+        "docs/budget-02.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_03",
+      "type": "concept",
+      "name": "Budget Konzept 预算 03",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 03.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 03 with ünïcode",
+          "Fakt zwei 03",
+          "三つ目 03"
+        ],
+        "alias": [
+          "budget alias 03",
+          "預算 03",
+          "Budget-03"
+        ]
+      },
+      "source_files": [
+        "docs/budget-03.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_04",
+      "type": "concept",
+      "name": "Budget Konzept 预算 04",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 04.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 04 with ünïcode",
+          "Fakt zwei 04",
+          "三つ目 04"
+        ],
+        "alias": [
+          "budget alias 04",
+          "預算 04",
+          "Budget-04"
+        ]
+      },
+      "source_files": [
+        "docs/budget-04.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_05",
+      "type": "concept",
+      "name": "Budget Konzept 预算 05",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 05.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 05 with ünïcode",
+          "Fakt zwei 05",
+          "三つ目 05"
+        ],
+        "alias": [
+          "budget alias 05",
+          "預算 05",
+          "Budget-05"
+        ]
+      },
+      "source_files": [
+        "docs/budget-05.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_06",
+      "type": "concept",
+      "name": "Budget Konzept 预算 06",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 06.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 06 with ünïcode",
+          "Fakt zwei 06",
+          "三つ目 06"
+        ],
+        "alias": [
+          "budget alias 06",
+          "預算 06",
+          "Budget-06"
+        ]
+      },
+      "source_files": [
+        "docs/budget-06.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_07",
+      "type": "concept",
+      "name": "Budget Konzept 预算 07",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 07.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 07 with ünïcode",
+          "Fakt zwei 07",
+          "三つ目 07"
+        ],
+        "alias": [
+          "budget alias 07",
+          "預算 07",
+          "Budget-07"
+        ]
+      },
+      "source_files": [
+        "docs/budget-07.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_08",
+      "type": "concept",
+      "name": "Budget Konzept 预算 08",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 08.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 08 with ünïcode",
+          "Fakt zwei 08",
+          "三つ目 08"
+        ],
+        "alias": [
+          "budget alias 08",
+          "預算 08",
+          "Budget-08"
+        ]
+      },
+      "source_files": [
+        "docs/budget-08.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_09",
+      "type": "concept",
+      "name": "Budget Konzept 预算 09",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 09.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 09 with ünïcode",
+          "Fakt zwei 09",
+          "三つ目 09"
+        ],
+        "alias": [
+          "budget alias 09",
+          "預算 09",
+          "Budget-09"
+        ]
+      },
+      "source_files": [
+        "docs/budget-09.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_10",
+      "type": "concept",
+      "name": "Budget Konzept 预算 10",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 10.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 10 with ünïcode",
+          "Fakt zwei 10",
+          "三つ目 10"
+        ],
+        "alias": [
+          "budget alias 10",
+          "預算 10",
+          "Budget-10"
+        ]
+      },
+      "source_files": [
+        "docs/budget-10.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_11",
+      "type": "concept",
+      "name": "Budget Konzept 预算 11",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 11.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 11 with ünïcode",
+          "Fakt zwei 11",
+          "三つ目 11"
+        ],
+        "alias": [
+          "budget alias 11",
+          "預算 11",
+          "Budget-11"
+        ]
+      },
+      "source_files": [
+        "docs/budget-11.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_12",
+      "type": "concept",
+      "name": "Budget Konzept 预算 12",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 12.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 12 with ünïcode",
+          "Fakt zwei 12",
+          "三つ目 12"
+        ],
+        "alias": [
+          "budget alias 12",
+          "預算 12",
+          "Budget-12"
+        ]
+      },
+      "source_files": [
+        "docs/budget-12.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_13",
+      "type": "concept",
+      "name": "Budget Konzept 预算 13",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 13.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 13 with ünïcode",
+          "Fakt zwei 13",
+          "三つ目 13"
+        ],
+        "alias": [
+          "budget alias 13",
+          "預算 13",
+          "Budget-13"
+        ]
+      },
+      "source_files": [
+        "docs/budget-13.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_14",
+      "type": "concept",
+      "name": "Budget Konzept 预算 14",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 14.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 14 with ünïcode",
+          "Fakt zwei 14",
+          "三つ目 14"
+        ],
+        "alias": [
+          "budget alias 14",
+          "預算 14",
+          "Budget-14"
+        ]
+      },
+      "source_files": [
+        "docs/budget-14.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_15",
+      "type": "concept",
+      "name": "Budget Konzept 预算 15",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 15.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 15 with ünïcode",
+          "Fakt zwei 15",
+          "三つ目 15"
+        ],
+        "alias": [
+          "budget alias 15",
+          "預算 15",
+          "Budget-15"
+        ]
+      },
+      "source_files": [
+        "docs/budget-15.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_16",
+      "type": "concept",
+      "name": "Budget Konzept 预算 16",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 16.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 16 with ünïcode",
+          "Fakt zwei 16",
+          "三つ目 16"
+        ],
+        "alias": [
+          "budget alias 16",
+          "預算 16",
+          "Budget-16"
+        ]
+      },
+      "source_files": [
+        "docs/budget-16.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_17",
+      "type": "concept",
+      "name": "Budget Konzept 预算 17",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 17.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 17 with ünïcode",
+          "Fakt zwei 17",
+          "三つ目 17"
+        ],
+        "alias": [
+          "budget alias 17",
+          "預算 17",
+          "Budget-17"
+        ]
+      },
+      "source_files": [
+        "docs/budget-17.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_18",
+      "type": "concept",
+      "name": "Budget Konzept 预算 18",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 18.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 18 with ünïcode",
+          "Fakt zwei 18",
+          "三つ目 18"
+        ],
+        "alias": [
+          "budget alias 18",
+          "預算 18",
+          "Budget-18"
+        ]
+      },
+      "source_files": [
+        "docs/budget-18.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_19",
+      "type": "concept",
+      "name": "Budget Konzept 预算 19",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 19.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 19 with ünïcode",
+          "Fakt zwei 19",
+          "三つ目 19"
+        ],
+        "alias": [
+          "budget alias 19",
+          "預算 19",
+          "Budget-19"
+        ]
+      },
+      "source_files": [
+        "docs/budget-19.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_20",
+      "type": "concept",
+      "name": "Budget Konzept 预算 20",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 20.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 20 with ünïcode",
+          "Fakt zwei 20",
+          "三つ目 20"
+        ],
+        "alias": [
+          "budget alias 20",
+          "預算 20",
+          "Budget-20"
+        ]
+      },
+      "source_files": [
+        "docs/budget-20.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_21",
+      "type": "concept",
+      "name": "Budget Konzept 预算 21",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 21.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 21 with ünïcode",
+          "Fakt zwei 21",
+          "三つ目 21"
+        ],
+        "alias": [
+          "budget alias 21",
+          "預算 21",
+          "Budget-21"
+        ]
+      },
+      "source_files": [
+        "docs/budget-21.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_22",
+      "type": "concept",
+      "name": "Budget Konzept 预算 22",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 22.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 22 with ünïcode",
+          "Fakt zwei 22",
+          "三つ目 22"
+        ],
+        "alias": [
+          "budget alias 22",
+          "預算 22",
+          "Budget-22"
+        ]
+      },
+      "source_files": [
+        "docs/budget-22.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_23",
+      "type": "concept",
+      "name": "Budget Konzept 预算 23",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 23.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 23 with ünïcode",
+          "Fakt zwei 23",
+          "三つ目 23"
+        ],
+        "alias": [
+          "budget alias 23",
+          "預算 23",
+          "Budget-23"
+        ]
+      },
+      "source_files": [
+        "docs/budget-23.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_24",
+      "type": "concept",
+      "name": "Budget Konzept 预算 24",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 24.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 24 with ünïcode",
+          "Fakt zwei 24",
+          "三つ目 24"
+        ],
+        "alias": [
+          "budget alias 24",
+          "預算 24",
+          "Budget-24"
+        ]
+      },
+      "source_files": [
+        "docs/budget-24.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_25",
+      "type": "concept",
+      "name": "Budget Konzept 预算 25",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 25.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 25 with ünïcode",
+          "Fakt zwei 25",
+          "三つ目 25"
+        ],
+        "alias": [
+          "budget alias 25",
+          "預算 25",
+          "Budget-25"
+        ]
+      },
+      "source_files": [
+        "docs/budget-25.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_26",
+      "type": "concept",
+      "name": "Budget Konzept 预算 26",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 26.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 26 with ünïcode",
+          "Fakt zwei 26",
+          "三つ目 26"
+        ],
+        "alias": [
+          "budget alias 26",
+          "預算 26",
+          "Budget-26"
+        ]
+      },
+      "source_files": [
+        "docs/budget-26.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_27",
+      "type": "concept",
+      "name": "Budget Konzept 预算 27",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 27.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 27 with ünïcode",
+          "Fakt zwei 27",
+          "三つ目 27"
+        ],
+        "alias": [
+          "budget alias 27",
+          "預算 27",
+          "Budget-27"
+        ]
+      },
+      "source_files": [
+        "docs/budget-27.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_28",
+      "type": "concept",
+      "name": "Budget Konzept 预算 28",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 28.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 28 with ünïcode",
+          "Fakt zwei 28",
+          "三つ目 28"
+        ],
+        "alias": [
+          "budget alias 28",
+          "預算 28",
+          "Budget-28"
+        ]
+      },
+      "source_files": [
+        "docs/budget-28.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "concept:budget_29",
+      "type": "concept",
+      "name": "Budget Konzept 预算 29",
+      "properties": {
+        "description": "Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille des réponses. Terminamos con una frase en español para mezclar scripts.  Item 29.",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.8,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.5,
+        "key_facts": [
+          "Fact one for item 29 with ünïcode",
+          "Fakt zwei 29",
+          "三つ目 29"
+        ],
+        "alias": [
+          "budget alias 29",
+          "預算 29",
+          "Budget-29"
+        ]
+      },
+      "source_files": [
+        "docs/budget-29.md",
+        "docs/shared.md"
+      ]
+    },
+    {
+      "id": "feature:budget_hub",
+      "type": "feature",
+      "name": "Budget hub 预算ハブ",
+      "properties": {
+        "description": "Hub feature linking all budget concepts. Bounded response fixture: 预算与上下文 budget context. Dieser Text enthält mehrere Schriftsysteme, damit Kürzungen an UTF-8-Grenzen geprüft werden. Ceci est un texte de remplissage pour mesurer la taille de",
+        "domain_area": "context-budget",
+        "provenance": "D",
+        "confidence": 0.9,
+        "created_at": "2025-01-01T00:00:00Z",
+        "importance": 0.9,
+        "key_facts": [
+          "Hub fact 预算"
+        ],
+        "alias": [
+          "budget hub"
+        ]
+      },
+      "source_files": [
+        "docs/hub.md"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "concept:budget_00",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_01",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_02",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_03",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_04",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_05",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_06",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_07",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_08",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_09",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_10",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_11",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_12",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_13",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_14",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_15",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_16",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_17",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_18",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_19",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_20",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_21",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_22",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_23",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_24",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_25",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_26",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_27",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_28",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    },
+    {
+      "source_id": "concept:budget_29",
+      "relation": "HAS",
+      "target_id": "feature:budget_hub",
+      "properties": {}
+    }
+  ],
+  "notes": []
+}

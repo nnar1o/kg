@@ -25,7 +25,12 @@ use serde_json::json;
 
 use clap::Parser;
 
-use kg::mcp::help::get_help;
+use kg::mcp::compact::{
+    CompactResponse, DEFAULT_REFERENCE_BUDGET, DEFAULT_SCRIPT_BUDGET, MAX_STEPS, ResponseMode,
+    check_preflight, compact_help, compact_schema, parse_schema_section, render_script,
+    resolve_options,
+};
+use kg::mcp::help::{HELP_DOMAINS, get_help};
 use kg::mcp::read::{FindArgs, GetArgs};
 use kg::mcp::script::{ScriptMode, ScriptRequest, run_script_with_default};
 use kg::mcp::write::{NodeAddArgs, add_node};
@@ -75,17 +80,49 @@ struct KgScriptArgs {
     #[serde(default)]
     mode: Option<String>,
     #[serde(default)]
+    #[schemars(
+        description = "Response shape: compact (default, bounded) or legacy (the previous unbounded shapes)."
+    )]
+    response_mode: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Complete serialized response budget in bytes for compact mode (1024..=32768; default 4096). Cannot be combined with response_mode legacy."
+    )]
+    budget_bytes: Option<u64>,
+    #[serde(default)]
     #[schemars(description = "Enable per-request debug output")]
     debug: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
-struct EmptyArgs {}
-
-#[derive(Debug, Deserialize, JsonSchema)]
 struct KgHelpArgs {
     #[schemars(description = "Help domain: node, edge, graph, schema, kql, batch, script, all")]
     domain: String,
+    #[serde(default)]
+    #[schemars(description = "Response shape: compact (default) or legacy (full manual).")]
+    response_mode: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Complete serialized response budget in bytes for compact mode (1024..=32768; default 2048). Cannot be combined with response_mode legacy."
+    )]
+    budget_bytes: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct KgSchemaArgs {
+    #[serde(default)]
+    #[schemars(
+        description = "Compact section: summary (default), types, relations, edge_rules. Only valid in compact mode."
+    )]
+    section: Option<String>,
+    #[serde(default)]
+    #[schemars(description = "Response shape: compact (default) or legacy (previous full shape).")]
+    response_mode: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "Complete serialized response budget in bytes for compact mode (1024..=32768; default 2048). Cannot be combined with response_mode legacy."
+    )]
+    budget_bytes: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -122,7 +159,7 @@ impl KgMcpServer {
 
     #[tool(
         name = "kg",
-        description = "Run one or more kg commands. For graph-scoped SCL commands, supply the top-level `graph` argument or use `use <graph>`; canonical `kg <graph> ...` syntax is also supported. Use `kg_help <domain>` for usage."
+        description = "Run one or more kg commands. Responses are compact and bounded by default; a script with no durable action receipt targets 4096 serialized bytes, caps read collections at 20 rows, and reports accurate omissions. Pass response_mode \"legacy\" for the previous unbounded shapes. budget_bytes (1024..=32768) changes the compact budget; compact scripts accept at most 64 steps. For graph-scoped SCL commands, supply the top-level `graph` argument or use `use <graph>`; canonical `kg <graph> ...` syntax is also supported. Use `kg_help <domain>` for usage."
     )]
     fn kg(&self, Parameters(args): Parameters<KgScriptArgs>) -> Result<CallToolResult, McpError> {
         let requested_mode = args.mode.clone();
@@ -136,6 +173,22 @@ impl KgMcpServer {
                 })),
             )
         })?;
+        let options = resolve_options(
+            args.response_mode.as_deref(),
+            args.budget_bytes,
+            DEFAULT_SCRIPT_BUDGET,
+        )
+        .map_err(|error| {
+            McpError::invalid_params("invalid response options", Some(json!({ "error": error })))
+        })?;
+        if options.mode == ResponseMode::Compact {
+            check_preflight(&args.script).map_err(|error| {
+                McpError::invalid_params(
+                    "script preflight failed",
+                    Some(json!({ "error": error, "max_steps": MAX_STEPS })),
+                )
+            })?;
+        }
         let debug = args.debug || self.debug_from_env;
 
         let _guard = self
@@ -155,15 +208,21 @@ impl KgMcpServer {
         )
         .map_err(|error| McpError::invalid_params(error.message, None))?;
 
-        Ok(CallToolResult {
-            content: vec![Content::text(outcome.text)],
-            structured_content: Some(json!({
-                "steps": outcome.steps,
-                "mode": mode.as_str(),
-            })),
-            is_error: Some(outcome.has_errors),
-            meta: None,
-        })
+        match options.mode {
+            ResponseMode::Compact => Ok(compact_result(render_script(
+                &outcome,
+                options.budget_bytes,
+            ))),
+            ResponseMode::Legacy => Ok(CallToolResult {
+                content: vec![Content::text(outcome.text)],
+                structured_content: Some(json!({
+                    "steps": outcome.steps,
+                    "mode": mode.as_str(),
+                })),
+                is_error: Some(outcome.has_errors),
+                meta: None,
+            }),
+        }
     }
 
     #[tool(
@@ -192,54 +251,48 @@ impl KgMcpServer {
 
     #[tool(
         name = "kg_schema",
-        description = "Return valid node types, relations, ID prefixes, and edge rules."
+        description = "Return live schema data. Compact summary (default) lists valid node types, relations, ID prefixes and available sections without the full edge-rule matrix; section \"types\", \"relations\" or \"edge_rules\" returns complete typed entries (2048-byte default budget). Pass response_mode \"legacy\" for the previous full shape."
     )]
     fn kg_schema(
         &self,
-        Parameters(_args): Parameters<EmptyArgs>,
+        Parameters(args): Parameters<KgSchemaArgs>,
     ) -> Result<CallToolResult, McpError> {
-        let type_to_prefix: HashMap<&str, &str> = kg::TYPE_TO_PREFIX.iter().copied().collect();
-        let edge_rules: Vec<_> = kg::EDGE_TYPE_RULES
-            .iter()
-            .map(|(rel, src, tgt)| {
-                json!({
-                    "relation": rel,
-                    "valid_source_types": src,
-                    "valid_target_types": tgt,
-                })
-            })
-            .collect();
-
-        let schema_text = format!(
-            "## Valid Node Types\n{}\n\n## Valid Relations\n{}\n\n## Type to ID Prefix\n{}\n\n## Edge Rules\n{}",
-            kg::VALID_TYPES.join(", "),
-            kg::VALID_RELATIONS.join(", "),
-            type_to_prefix
-                .iter()
-                .map(|(node_type, prefix)| format!("{node_type} -> {prefix}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-            edge_rules
-                .iter()
-                .map(|rule| format!(
-                    "{}: {} -> {}",
-                    rule["relation"], rule["valid_source_types"], rule["valid_target_types"]
-                ))
-                .collect::<Vec<_>>()
-                .join("\n")
-        );
-
-        Ok(CallToolResult {
-            content: vec![Content::text(schema_text)],
-            structured_content: Some(json!({
-                "valid_node_types": kg::VALID_TYPES,
-                "valid_relations": kg::VALID_RELATIONS,
-                "type_to_prefix": type_to_prefix,
-                "edge_rules": edge_rules,
-            })),
-            is_error: Some(false),
-            meta: None,
-        })
+        let options = resolve_options(
+            args.response_mode.as_deref(),
+            args.budget_bytes,
+            DEFAULT_REFERENCE_BUDGET,
+        )
+        .map_err(|error| {
+            McpError::invalid_params("invalid response options", Some(json!({ "error": error })))
+        })?;
+        match options.mode {
+            ResponseMode::Legacy => {
+                if args.section.is_some() {
+                    return Err(McpError::invalid_params(
+                        "invalid section",
+                        Some(
+                            json!({ "error": "section cannot be combined with response_mode legacy" }),
+                        ),
+                    ));
+                }
+                Ok(legacy_schema_result())
+            }
+            ResponseMode::Compact => {
+                let section = parse_schema_section(args.section.as_deref()).map_err(|error| {
+                    McpError::invalid_params(
+                        "invalid section",
+                        Some(json!({
+                            "error": error,
+                            "expected": ["summary", "types", "relations", "edge_rules"],
+                        })),
+                    )
+                })?;
+                Ok(compact_result(compact_schema(
+                    section,
+                    options.budget_bytes,
+                )))
+            }
+        }
     }
 
     #[tool(
@@ -267,21 +320,90 @@ impl KgMcpServer {
 
     #[tool(
         name = "kg_help",
-        description = "Return detailed manual with examples for a kg domain: node, edge, graph, schema, kql, batch, script, all."
+        description = "Return a concise domain synopsis in compact mode (default, 2048-byte budget) for node, edge, graph, schema, kql, batch, script or all. Pass response_mode \"legacy\" for the previous detailed manual and examples."
     )]
     fn kg_help(
         &self,
         Parameters(args): Parameters<KgHelpArgs>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult {
-            content: vec![Content::text(get_help(&args.domain))],
-            structured_content: Some(json!({
-                "domain": args.domain,
-                "available_domains": ["node", "edge", "graph", "schema", "kql", "batch", "script", "all"],
-            })),
-            is_error: Some(false),
-            meta: None,
+        let options = resolve_options(
+            args.response_mode.as_deref(),
+            args.budget_bytes,
+            DEFAULT_REFERENCE_BUDGET,
+        )
+        .map_err(|error| {
+            McpError::invalid_params("invalid response options", Some(json!({ "error": error })))
+        })?;
+        match options.mode {
+            ResponseMode::Compact => Ok(compact_result(compact_help(
+                &args.domain,
+                options.budget_bytes,
+            ))),
+            ResponseMode::Legacy => Ok(CallToolResult {
+                content: vec![Content::text(get_help(&args.domain))],
+                structured_content: Some(json!({
+                    "domain": args.domain,
+                    "available_domains": HELP_DOMAINS,
+                })),
+                is_error: Some(false),
+                meta: None,
+            }),
+        }
+    }
+}
+
+fn compact_result(response: CompactResponse) -> CallToolResult {
+    CallToolResult {
+        content: vec![Content::text(response.text)],
+        structured_content: Some(response.structured),
+        is_error: Some(response.is_error),
+        meta: None,
+    }
+}
+
+/// The previous full schema response, unchanged for explicit legacy requests.
+fn legacy_schema_result() -> CallToolResult {
+    let type_to_prefix: HashMap<&str, &str> = kg::TYPE_TO_PREFIX.iter().copied().collect();
+    let edge_rules: Vec<_> = kg::EDGE_TYPE_RULES
+        .iter()
+        .map(|(rel, src, tgt)| {
+            json!({
+                "relation": rel,
+                "valid_source_types": src,
+                "valid_target_types": tgt,
+            })
         })
+        .collect();
+
+    let schema_text = format!(
+        "## Valid Node Types\n{}\n\n## Valid Relations\n{}\n\n## Type to ID Prefix\n{}\n\n## Edge Rules\n{}",
+        kg::VALID_TYPES.join(", "),
+        kg::VALID_RELATIONS.join(", "),
+        type_to_prefix
+            .iter()
+            .map(|(node_type, prefix)| format!("{node_type} -> {prefix}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        edge_rules
+            .iter()
+            .map(|rule| format!(
+                "{}: {} -> {}",
+                rule["relation"], rule["valid_source_types"], rule["valid_target_types"]
+            ))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+
+    CallToolResult {
+        content: vec![Content::text(schema_text)],
+        structured_content: Some(json!({
+            "valid_node_types": kg::VALID_TYPES,
+            "valid_relations": kg::VALID_RELATIONS,
+            "type_to_prefix": type_to_prefix,
+            "edge_rules": edge_rules,
+        })),
+        is_error: Some(false),
+        meta: None,
     }
 }
 

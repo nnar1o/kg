@@ -319,11 +319,14 @@ pub fn setup_with_env(envs: &[(&str, &str)]) -> (TempDir, McpClient) {
 }
 
 pub fn run_kg(client: &mut McpClient, script: &str) -> Value {
-    client.call_tool("kg", json!({ "script": script }))
+    client.call_tool("kg", json!({ "script": script, "response_mode": "legacy" }))
 }
 
 pub fn run_kg_with_graph(client: &mut McpClient, graph: &str, script: &str) -> Value {
-    client.call_tool("kg", json!({ "graph": graph, "script": script }))
+    client.call_tool(
+        "kg",
+        json!({ "graph": graph, "script": script, "response_mode": "legacy" }),
+    )
 }
 
 pub fn run_kg_text(client: &mut McpClient, script: &str) -> String {

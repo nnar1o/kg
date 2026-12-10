@@ -87,7 +87,7 @@ fn graph_bytes(home: &Path, graph: &str) -> Vec<u8> {
 }
 
 fn call(client: &mut McpClient, script: &str, extra: Value) -> Value {
-    let mut arguments = json!({ "script": script });
+    let mut arguments = json!({ "script": script, "response_mode": "legacy" });
     arguments
         .as_object_mut()
         .expect("arguments object")
