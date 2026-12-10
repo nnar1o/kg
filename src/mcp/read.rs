@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::contract::{AppError, AppResult};
 use crate::app::graph_node_edge::{parse_match_mode, resolve_existing_node_id};
 use crate::graph::Node;
-use crate::mcp::scope::resolve_mcp_graph;
+use crate::mcp::scope::{ScopeError, graph_required_message, initial_graph};
 use crate::search::{
     MatchMode, QuerySpec, ScoreOrigin, SearchOptions, SearchRequest, SearchSession,
 };
@@ -219,11 +219,30 @@ fn error_dto(error: AppError, graph: Option<String>) -> Box<ErrorResponseDto> {
     })
 }
 
+/// Resolve one typed-read graph through the shared scope boundary: a
+/// nonblank explicit `graph` wins, otherwise the server's immutable
+/// instance default (startup `--graph` > `KG_DEFAULT_GRAPH` > nearest
+/// `.kg.toml` `default_graph`, resolved once by the server). A supplied
+/// blank graph is `invalid_argument`, never a silent fallback; no graph
+/// at all is `graph_required`.
+fn resolve_graph(explicit: Option<&str>, instance_default: Option<&str>) -> AppResult<String> {
+    match initial_graph(explicit, instance_default) {
+        Ok(Some(graph)) => Ok(graph),
+        Ok(None) => Err(AppError::graph_required(graph_required_message())),
+        Err(ScopeError::BlankGraph) => Err(AppError::invalid_argument(
+            "graph must not be blank: supply a graph name, omit `graph` to use the \
+             configured default, or configure --graph / KG_DEFAULT_GRAPH / \
+             default_graph in .kg.toml",
+        )),
+    }
+}
+
 fn open_readonly(
     cwd: &Path,
     args_graph: Option<&str>,
+    instance_default: Option<&str>,
 ) -> Result<(String, SearchSession), Box<ErrorResponseDto>> {
-    let graph = match resolve_mcp_graph(cwd, args_graph) {
+    let graph = match resolve_graph(args_graph, instance_default) {
         Ok(graph) => graph,
         Err(error) => return Err(error_dto(error, None)),
     };
@@ -322,12 +341,16 @@ fn hit_dto(
 
 /// Run `kg_find`: validate literally, resolve the graph once, evaluate one
 /// snapshot once, and enrich hits from that same snapshot.
-pub fn run_find(cwd: &Path, args: FindArgs) -> Result<FindResponseDto, Box<ErrorResponseDto>> {
+pub fn run_find(
+    cwd: &Path,
+    instance_default: Option<&str>,
+    args: FindArgs,
+) -> Result<FindResponseDto, Box<ErrorResponseDto>> {
     let validated = match validate_find(&args) {
         Ok(validated) => validated,
         Err(error) => return Err(error_dto(error, None)),
     };
-    let (graph, mut session) = open_readonly(cwd, args.graph.as_deref())?;
+    let (graph, mut session) = open_readonly(cwd, args.graph.as_deref(), instance_default)?;
 
     let request = SearchRequest {
         queries: vec![QuerySpec {
@@ -376,7 +399,11 @@ pub fn run_find(cwd: &Path, args: FindArgs) -> Result<FindResponseDto, Box<Error
 
 /// Run `kg_get`: shared normalized id resolution on one read-only snapshot,
 /// with notes and incident relations from that same snapshot.
-pub fn run_get(cwd: &Path, args: GetArgs) -> Result<GetResponseDto, Box<ErrorResponseDto>> {
+pub fn run_get(
+    cwd: &Path,
+    instance_default: Option<&str>,
+    args: GetArgs,
+) -> Result<GetResponseDto, Box<ErrorResponseDto>> {
     let raw_id = args.id.trim();
     if raw_id.is_empty() {
         return Err(error_dto(
@@ -388,7 +415,7 @@ pub fn run_get(cwd: &Path, args: GetArgs) -> Result<GetResponseDto, Box<ErrorRes
         Ok(detail) => detail,
         Err(error) => return Err(error_dto(error, None)),
     };
-    let (graph, session) = open_readonly(cwd, args.graph.as_deref())?;
+    let (graph, session) = open_readonly(cwd, args.graph.as_deref(), instance_default)?;
     let snapshot = session.snapshot();
 
     let id = resolve_existing_node_id(snapshot.graph(), raw_id);
@@ -494,6 +521,20 @@ pub fn run_get(cwd: &Path, args: GetArgs) -> Result<GetResponseDto, Box<ErrorRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolve_graph_prefers_explicit_then_instance_default() {
+        assert_eq!(
+            resolve_graph(Some(" explicit "), Some("from_env")).unwrap(),
+            "explicit"
+        );
+        assert_eq!(resolve_graph(None, Some("from_env")).unwrap(), "from_env");
+        // Blank explicit is an error, never a fallback to the default.
+        let blank = resolve_graph(Some("   "), Some("from_env")).unwrap_err();
+        assert_eq!(blank.category.as_str(), "invalid_argument");
+        let missing = resolve_graph(None, None).unwrap_err();
+        assert_eq!(missing.category.as_str(), "graph_required");
+    }
 
     fn find_args(query: &str) -> FindArgs {
         FindArgs {

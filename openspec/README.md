@@ -12,7 +12,7 @@ Planning baseline for the next cycle: master a1a70eb (2026-12-10). The supplied 
 
 | Sprint | Active change | Dependency / integration |
 |---|---|---|
-| 014 | [sprint-014-story-default-graph](changes/sprint-014-story-default-graph/proposal.md) | Scope/config owner; starts sprint 014 |
+| 014 | [sprint-014-story-default-graph](changes/sprint-014-story-default-graph/proposal.md) | Scope/config owner; starts sprint 014. Implemented (0d8979f..f4c7770); shared gate passed — see [verification.md](changes/sprint-014-story-default-graph/verification.md). Archive + spec sync deferred until the sprint-014 gate completes |
 | 014 | [sprint-014-story-graph-discovery](changes/sprint-014-story-graph-discovery/proposal.md) | Parallel inventory/tests; integrate shared scope hints after default-graph |
 | 014 | [sprint-014-story-typed-node-add](changes/sprint-014-story-typed-node-add/proposal.md) | Parallel write DTO/tests; integrate scope and shared dispatcher before sprint gate |
 | 014 | [sprint-014-story-typed-read-tools](changes/sprint-014-story-typed-read-tools/proposal.md) | Parallel DTO/tests; integrate after default-graph |

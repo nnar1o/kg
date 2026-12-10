@@ -18,6 +18,33 @@ use tempfile::TempDir;
 /// Default upper bound for one request/response round trip.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Extra spawn configuration for `kg-mcp` test processes.
+#[derive(Debug, Default)]
+pub struct SpawnOptions {
+    /// HOME/USERPROFILE for the child; defaults to the child cwd.
+    pub home: Option<PathBuf>,
+    /// Environment variables to set after the harness defaults.
+    pub envs: Vec<(String, String)>,
+    /// CLI arguments (for example `--graph <name>`).
+    pub args: Vec<String>,
+}
+
+impl SpawnOptions {
+    pub fn with_graph(graph: &str) -> Self {
+        Self {
+            args: vec!["--graph".to_owned(), graph.to_owned()],
+            ..Self::default()
+        }
+    }
+
+    pub fn with_env(key: &str, value: &str) -> Self {
+        Self {
+            envs: vec![(key.to_owned(), value.to_owned())],
+            ..Self::default()
+        }
+    }
+}
+
 pub struct McpClient {
     child: Child,
     stdin: ChildStdin,
@@ -38,16 +65,41 @@ impl McpClient {
     }
 
     pub fn spawn_with_env(cwd: &Path, request_timeout: Duration, envs: &[(&str, &str)]) -> Self {
+        Self::spawn_with_options(
+            cwd,
+            request_timeout,
+            &SpawnOptions {
+                envs: envs
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect(),
+                ..SpawnOptions::default()
+            },
+        )
+    }
+
+    /// Spawn with full control over HOME, environment and CLI args. The
+    /// inherited `KG_DEFAULT_GRAPH` is always removed first so a developer
+    /// shell cannot leak a default into unrelated tests; `envs` may set it
+    /// explicitly. `home` defaults to `cwd` (the historical behavior).
+    pub fn spawn_with_options(
+        cwd: &Path,
+        request_timeout: Duration,
+        options: &SpawnOptions,
+    ) -> Self {
         let exe = std::env!("CARGO_BIN_EXE_kg-mcp");
+        let home = options.home.clone().unwrap_or_else(|| cwd.to_path_buf());
         let mut command = Command::new(exe);
         command
             .current_dir(cwd)
-            .env("HOME", cwd)
-            .env("USERPROFILE", cwd)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env_remove("KG_DEFAULT_GRAPH")
+            .args(&options.args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        for (key, value) in envs {
+        for (key, value) in &options.envs {
             command.env(key, value);
         }
         let mut child = command.spawn().expect("failed to spawn kg-mcp");

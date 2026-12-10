@@ -463,7 +463,14 @@ fn tools_help_and_schema_describe_the_active_interface() {
     names.sort();
     assert_eq!(
         names,
-        vec!["kg", "kg_find", "kg_get", "kg_help", "kg_schema"]
+        vec![
+            "kg",
+            "kg_find",
+            "kg_get",
+            "kg_help",
+            "kg_node_add",
+            "kg_schema"
+        ]
     );
 
     let schema = client.call_tool("kg_schema", json!({}));

@@ -120,8 +120,9 @@ fn setup_fridge(envs: &[(&str, &str)]) -> (TempDir, McpClient) {
         ],
     );
 
-    let mut all_envs: Vec<(&str, &str)> = vec![("KG_DEFAULT_GRAPH", "")];
-    all_envs.extend_from_slice(envs);
+    // The harness removes any inherited KG_DEFAULT_GRAPH before applying
+    // `envs`; a blank value would now be a startup error, not "unset".
+    let all_envs: Vec<(&str, &str)> = envs.to_vec();
     let client = McpClient::spawn_with_env(&cwd, common::mcp::DEFAULT_REQUEST_TIMEOUT, &all_envs);
     (dir, client)
 }
@@ -186,9 +187,15 @@ fn tools_list_exposes_typed_reads_with_exact_schemas() {
     names.sort();
     assert_eq!(
         names,
-        vec!["kg", "kg_find", "kg_get", "kg_help", "kg_schema"],
-        "sprint 014 typed reads add exactly kg_find and kg_get (kg_node_add \
-         joins at sprint integration)"
+        vec![
+            "kg",
+            "kg_find",
+            "kg_get",
+            "kg_help",
+            "kg_node_add",
+            "kg_schema",
+        ],
+        "sprint-014 integrated inventory is exactly six tools"
     );
 
     let find_tool = tools
@@ -333,11 +340,7 @@ fn config_file_default_graph_and_explicit_override() {
     // typed reads resolve the configured default per call, so respawn to
     // mirror an instance started in the configured workspace.
     drop(client);
-    let client = McpClient::spawn_with_env(
-        dir.path(),
-        common::mcp::DEFAULT_REQUEST_TIMEOUT,
-        &[("KG_DEFAULT_GRAPH", "")],
-    );
+    let client = McpClient::spawn_with_env(dir.path(), common::mcp::DEFAULT_REQUEST_TIMEOUT, &[]);
     let mut client = client;
 
     let defaulted = client.call_tool("kg_find", json!({ "query": "fridge" }));

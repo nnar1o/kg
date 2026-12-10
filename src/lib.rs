@@ -57,7 +57,7 @@ pub use output::FindMode;
 pub(crate) use graph_clusters::{find_latest_score_snapshot, render_clusters};
 
 // Re-export config helpers for MCP server.
-pub use config::resolve_default_graph;
+pub use config::{resolve_default_graph, resolve_mcp_default_graph};
 
 // Re-export validation constants for schema tools.
 pub use validate::{
@@ -405,6 +405,14 @@ where
             ),
         }
     })?;
+    run_typed_cli(cli, cwd)
+}
+
+/// Execute an already-parsed typed command through the shared application
+/// boundary, without argv parsing. Typed front ends (for example the MCP
+/// `kg_node_add` adapter) build `Cli` values directly so literal field data
+/// never passes through script or shell quoting.
+pub(crate) fn run_typed_cli(cli: Cli, cwd: &Path) -> AppResult<ExecutionOutcome> {
     let graph_root = default_graph_root(cwd);
     execute_application(cli, cwd, &graph_root)
 }

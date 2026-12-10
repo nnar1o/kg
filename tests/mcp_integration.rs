@@ -44,7 +44,7 @@ fn add_review_node(cwd: &Path, graph: &str, id: &str, name: &str, valid_to: &str
 // ---------------------------------------------------------------------------
 
 #[test]
-fn mcp_lists_exactly_typed_read_tools() {
+fn mcp_lists_exactly_6_tools() {
     let (_dir, mut client) = setup();
 
     let response = client.list_tools();
@@ -52,9 +52,7 @@ fn mcp_lists_exactly_typed_read_tools() {
         .as_array()
         .expect("result.tools array");
 
-    // Sprint 014 typed reads add kg_find and kg_get; the sprint-final
-    // inventory also gains kg_node_add when that story integrates.
-    assert_eq!(tools.len(), 5, "expected exactly 5 MCP tools");
+    assert_eq!(tools.len(), 6, "expected exactly 6 MCP tools");
 
     let mut names: Vec<&str> = tools
         .iter()
@@ -64,7 +62,14 @@ fn mcp_lists_exactly_typed_read_tools() {
 
     assert_eq!(
         names,
-        vec!["kg", "kg_find", "kg_get", "kg_help", "kg_schema"]
+        vec![
+            "kg",
+            "kg_find",
+            "kg_get",
+            "kg_help",
+            "kg_node_add",
+            "kg_schema"
+        ]
     );
 
     let kg_tool = tools

@@ -12,9 +12,15 @@ kg(graph: "fridge", script: "node find refrigerator")
 ```
 
 If the `graph` argument is omitted, a graph-scoped operation must instead use
-`use <graph>` or an explicit canonical graph prefix. Without one of those
-three selections (`graph`, `use <graph>`, or a canonical prefix), the
-operation is rejected; do not rely on an implicit default graph. For example:
+`use <graph>`, an explicit canonical graph prefix, or the server's configured
+instance default graph. The instance default is resolved once when the MCP
+server starts — `--graph NAME` first, then `KG_DEFAULT_GRAPH`, then
+`default_graph` in the nearest `.kg.toml` to the server's startup directory —
+and it never changes between requests. Prefer passing `graph` explicitly when
+the target graph matters; use the configured default only when the server was
+deliberately set up for that graph. Without any of those selections (`graph`,
+`use <graph>`, a canonical prefix, or a configured instance default), the
+operation is rejected with `graph_required`. For example:
 
 ```text
 kg(script: "use fridge\nnode find refrigerator\nnode get concept:refrigerator")
@@ -22,8 +28,14 @@ kg(script: "graph fridge node find refrigerator")
 ```
 
 `use <graph>` persists over later lines in the same script, so the first
-example scopes both operations to `fridge`. A bare `find refrigerator` or
-`node find refrigerator` without graph selection is rejected.
+example scopes both operations to `fridge`. Scope resets on every request: a
+`use` in one request never leaks into the next. A bare `find refrigerator` or
+`node find refrigerator` is only accepted when this server instance was
+configured with a default graph — and that default also applies to graphless
+writes, so pass `graph` explicitly to write anywhere else. Changing the
+configuration (`--graph`, env var, or `.kg.toml`) requires restarting the MCP
+server. The nearest-`.kg.toml` lookup uses the server process's startup
+directory, not the chat's current directory.
 
 # 2. Node and Edge Structure
 
@@ -179,15 +191,16 @@ Workflow:
 `EXPIRED_VALIDITY` means `valid_to` is earlier than `as_of`; it does not mean
 the fact was false. `DUPLICATE_CANDIDATE` requires confirmation before a merge.
 
-# 3. Tools (5)
+# 3. Tools (6)
 
-All kg operations are exposed through 5 MCP tools (plus `kg_node_add` at sprint-014 integration). Prefer `kg_find`/`kg_get` for simple typed reads — one call, no schema/help needed first. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument.
+All kg operations are exposed through exactly six MCP tools: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, `kg_schema`. Prefer `kg_find`/`kg_get` for simple typed reads — one call, no schema/help needed first. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument.
 
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
 | `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
 | `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`) |
 | `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`) |
+| `kg_node_add` | Create one node with typed, literal fields (create-only, no upsert). Duplicate id → `conflict`; uncertain durability is reported, never retried. | `graph?`, `id`, `type`, `name`, `description`, `domain_area`, `provenance`, `sources` (nonempty), `confidence?` (0..1, default 0.8), `importance?` (0..1, default 0.5), `created_at?`, `valid_from?`, `valid_to?`, `facts?`, `aliases?` |
 | `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all` |
 | `kg_schema` | Return valid node types, relations, ID prefixes, and edge rules. | (none) |
 

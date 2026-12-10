@@ -24,6 +24,7 @@ kg(graph: "fridge", script: "node find refrigerator")
 ```sh
 ./target/release/kg-mcp    # binary
 cargo run --bin kg-mcp      # from source
+./target/release/kg-mcp --graph host   # optional: instance default graph (see below)
 ```
 
 Tip: during local development, prefer `cargo run --quiet --bin kg-mcp` in client config.
@@ -67,9 +68,9 @@ Installation stays the same:
 - `install.sh`
 - local `cargo run --bin kg-mcp` during development
 
-## Tools (5)
+## Tools (6)
 
-All kg operations are exposed through **5 tools** on this branch (`kg_node_add` joins at sprint-014 integration for the final six). The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_find` and `kg_get` are typed one-call reads. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
+All kg operations are exposed through exactly **six tools**: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, `kg_schema`. The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_find` and `kg_get` are typed one-call reads. `kg_node_add` creates one node with typed fields. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema. Typed tools omit `graph` to use the server's immutable instance default (startup `--graph` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`; restart to change).
 
 ### `kg_find` — Typed search
 
@@ -107,20 +108,104 @@ lines in the script:
 kg(graph: "fridge", script: "node find refrigerator --output-size 1200; node get concept:refrigerator --full")
 ```
 
-If `graph` is not supplied, every graph-scoped operation must select its graph
-in the script with `use <graph>` or with an explicit canonical graph prefix.
-Otherwise the operation is rejected; there is no implicit fallback graph.
+If `graph` is not supplied, a graph-scoped operation can instead select its
+graph in the script with `use <graph>`, with an explicit canonical graph
+prefix, or — when this server instance was configured with one — via the
+instance default graph described below. Otherwise the operation is rejected
+with `graph_required`; there is no heuristic fallback graph.
 For example, these are valid alternatives:
 
 ```text
 kg(script: "use fridge; node find refrigerator; node get concept:refrigerator")
 kg(script: "graph fridge node find refrigerator")
+kg(script: "node find refrigerator")   // only with a configured instance default
 ```
 
 `use <graph>` persists for all later lines in the same script, so one `use`
-line can scope multiple operations. A bare graph-scoped command such as
-`kg(script: "node find refrigerator")` is rejected when none of these three
+line can scope multiple operations. Scope resolves per line in this priority
+order: an explicit canonical prefix (`kg beta node ...`) for that line, then
+the script's current `use` selection, then the top-level `graph` argument,
+then the configured instance default. A bare graph-scoped command such as
+`kg(script: "node find refrigerator")` is rejected when none of these
 selection mechanisms is present.
+
+#### Configured instance default graph
+
+An MCP server instance may resolve one immutable default graph at startup,
+so graphless requests work without repeating `graph`/`use` selection
+everywhere. Resolution happens once, before serving, from the server
+process's startup working directory, in this priority order:
+
+1. `kg-mcp --graph NAME`
+2. `KG_DEFAULT_GRAPH=NAME` in the server environment (works with no
+   `.kg.toml` at all)
+3. `default_graph = "NAME"` in the nearest ancestor `.kg.toml`
+
+A typical multi-graph setup keeps a host-wide default in `$HOME/.kg.toml`
+and a nearer project default that shadows it for project-launched servers:
+
+```toml
+# $HOME/.kg.toml
+default_graph = "host"
+```
+
+```toml
+# /path/to/project/.kg.toml
+default_graph = "eyg"
+```
+
+The names above are examples only; any graph (or `[graphs]` alias) name works.
+Equivalent client configurations:
+
+```json
+{
+  "mcpServers": {
+    "kg": {
+      "command": "/absolute/path/to/kg-mcp",
+      "args": ["--graph", "host"]
+    }
+  }
+}
+```
+
+```json
+{
+  "mcpServers": {
+    "kg": {
+      "command": "/absolute/path/to/kg-mcp",
+      "env": { "KG_DEFAULT_GRAPH": "host" }
+    }
+  }
+}
+```
+
+Behavior and limits:
+
+- The default is a deliberate administrator choice, not a guess: it applies
+  to graphless **writes** as well as reads. To write to a reusable
+  cross-project graph from a project-default server, pass it explicitly,
+  e.g. `kg(graph: "general", script: "add concept:note --name \"…\"")`.
+- Nearest-`.kg.toml` lookup is relative to the MCP subprocess's **startup**
+  directory. If the client launches the server in `$HOME` even for a project
+  task, the default stays `host`; the agent must then pass `graph`
+  explicitly or use a project-configured instance. The server never infers a
+  graph from the chat's later `cwd`, a directory basename, or a graph-list
+  heuristic.
+- Because the env var outranks `.kg.toml`, do not set a global
+  `KG_DEFAULT_GRAPH` when nearer project configs should win.
+- A supplied blank or invalid `--graph`/`KG_DEFAULT_GRAPH`/`default_graph`
+  value, or an unreadable/malformed `.kg.toml` when it is consulted, fails
+  startup with an error on stderr (never on MCP stdout) instead of falling
+  back to another graph. When a higher-priority source supplies the value,
+  lower sources are not read at all.
+- There is no existence check at startup: a missing default graph reports
+  `not_found` per graph-scoped operation (without falling back to any other
+  graph), while global operations — `list graphs`, `kg graph create …` —
+  keep working, so the missing graph can still be created.
+- The default never changes between requests and restarts are required to
+  pick up `--graph`, env, or `.kg.toml` changes.
+- With no flag, env var, or config default, behavior is unchanged:
+  graph-scoped commands without a selection fail with `graph_required`.
 
 For example, a find-then-get flow can use the same explicit graph argument for
 every graph-scoped line:
@@ -201,17 +286,18 @@ the identical failing call.
 
 #### Migrating from the removed `kg_command` tool
 
-Older clients may reference a `kg_command` tool (or `kg_node_add`). Neither
-is registered by current `kg-mcp` — `tools/list` advertises `kg`, `kg_find`,
-`kg_get`, `kg_help` and `kg_schema` — and they are intentionally not reintroduced as
-duplicate shell/argv tools. Migrate as follows:
+Older clients may reference a `kg_command` tool. It is not registered by
+current `kg-mcp` — `tools/list` advertises exactly `kg`, `kg_find`, `kg_get`,
+`kg_help`, `kg_node_add` and `kg_schema` — and it is intentionally not
+reintroduced as a duplicate shell/argv tool. Migrate as follows:
 
 - `kg_command` with command arguments → `kg` with `script` set to the same
   SCL or canonical lines (semicolon/newline separated), plus the top-level
   `graph` argument when the commands are graph-scoped.
 - `kg_command --help` → `kg_help` with `domain: "node"` (or `"all"`).
-- `kg_node_add` → an SCL `add <id> --name "…"` line inside `kg`, or canonical
-  `kg <graph> node add …`.
+- `kg_node_add` is registered: prefer it for literal create-only node
+  creation (see below); canonical `kg <graph> node add …` via `kg` remains
+  supported with identical semantics.
 
 Calling an unregistered tool name is an MCP protocol error, distinct from a
 semantic tool failure (which is a typed `isError` result). Transport-level
@@ -235,8 +321,89 @@ commands keep their established text contract as the presentation of a typed
   this script only. An explicit canonical prefix (`kg beta node ...`) applies
   to that line only; it does not change the scope for later lines.
 - Scope never leaks between MCP requests. A new request with no `graph`,
-  `use` or explicit canonical prefix fails graph-scoped commands with
-  `graph_required` without mutating anything.
+  `use` or explicit canonical prefix uses the configured instance default
+  when one was resolved at startup; otherwise it fails graph-scoped commands
+  with `graph_required` without mutating anything.
+
+### `kg_node_add` — Typed node creation
+
+Creates exactly one node from typed JSON fields. This is the one-call create
+path: field values are literal data (quotes, spaces, semicolons and newlines
+are stored verbatim — nothing is parsed as a script or shell). It never
+upserts: a duplicate id is a `conflict` error, and an uncertain durability
+outcome is reported as `durability_uncertain`, never silently retried.
+
+Required fields: `id` (with matching type marker, e.g. `concept:fridge`),
+`type`, `name`, `description`, `domain_area`, `provenance` (`U`/`D`/`A`/`G`),
+and `sources` (nonempty array of nonblank source references such as
+`"DOC docs/fridge.md"`). Optional: `graph` (explicit scope wins; omit to use
+the server's configured default graph — an explicit graph never falls back
+to another), `confidence` (0..1, default 0.8), `importance` (0..1, default
+0.5), `created_at` (`YYYY-MM-DDTHH:MM:SSZ`, default current UTC),
+`valid_from`/`valid_to` (`YYYY-MM-DD` or UTC timestamp), `facts` and
+`aliases` (string arrays, default empty). Unknown fields, wrong types,
+out-of-range numbers and invalid dates are rejected before any mutation
+with a coded `not_committed` error — no source is invented and no type is
+inferred.
+
+```json
+{
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "type": "Concept",
+  "name": "Smart Fridge",
+  "description": "A fridge that reports itself; semicolons are literal",
+  "domain_area": "kitchen",
+  "provenance": "U",
+  "sources": ["DOC docs/fridge.md"],
+  "confidence": 0.9,
+  "importance": 0.8,
+  "created_at": "2026-01-01T00:00:00Z",
+  "facts": ["keeps food cold"],
+  "aliases": ["smart fridge"]
+}
+```
+
+Success receipt (`structuredContent`; the text content is the same DTO
+rendered, carrying the normalized id):
+
+```json
+{
+  "status": "ok",
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "operation": "node.add",
+  "commit": { "status": "committed" },
+  "warnings": []
+}
+```
+
+Errors are typed tool results (`isError: true`, not protocol errors) with
+`error.code`/`reason`/`recovery` and `commit.status` (`not_committed` or
+`durability_uncertain`) — e.g. a duplicate id:
+
+```json
+{
+  "status": "error",
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "error": {
+    "code": "conflict",
+    "reason": "duplicate_id",
+    "message": "node … already exists …",
+    "recovery": { "action": "check_existing_node" }
+  },
+  "commit": { "status": "not_committed" },
+  "warnings": []
+}
+```
+
+After creation, inspect or update the node through `kg` (`node get`,
+`node modify`), and attach a note with the legacy command:
+
+```text
+kg(graph: "fridge", script: "note add concept:smart_fridge --text \"serviced 2026-01-05\"")
+```
 
 ### `kg_help` — Dynamic documentation
 

@@ -76,6 +76,29 @@ After that:
 2. confirm the `kg` MCP server is available,
 3. start using the prompts below.
 
+Optionally, give the server one immutable default graph for graphless
+requests — resolved once at startup as `--graph NAME` >
+`KG_DEFAULT_GRAPH=NAME` > `default_graph` in the nearest `.kg.toml` to the
+server's startup directory (for example `default_graph = "host"` in
+`$HOME/.kg.toml`, shadowed by a project `.kg.toml`):
+
+```json
+{
+  "mcpServers": {
+    "kg": {
+      "command": "/absolute/path/to/kg-mcp",
+      "args": ["--graph", "host"]
+    }
+  }
+}
+```
+
+Explicit `graph`/`use`/canonical selection always overrides the default, the
+default also applies to graphless writes, and changing it requires an MCP
+restart. Without any configuration, graph-scoped commands still require an
+explicit selection (`graph_required`). Full details and limits:
+[`docs/mcp.md`](docs/mcp.md)
+
 Full MCP setup and reference: [`docs/mcp.md`](docs/mcp.md)
 
 ## SCL quickstart
@@ -280,6 +303,7 @@ backend = "json" # json backend writes native .kg files by default
 graph_dir = ".kg/graphs"
 graph_dirs = ["../shared-graphs", "../team-graphs"]
 user_short_uid = "dev_01"
+default_graph = "payments" # MCP instance default when the nearest .kg.toml is consulted
 
 [graphs]
 payments = "graphs/payments.kg"
@@ -291,6 +315,8 @@ Notes:
 - `backend = "redb"` stores graphs in `.db` files.
 - `graph_dir` sets a primary graph directory.
 - `graph_dirs` adds extra directories searched by `kg list` and graph resolution.
+- `default_graph` is only the MCP server instance default (lowest priority:
+  `--graph` and `KG_DEFAULT_GRAPH` win; see [`docs/mcp.md`](docs/mcp.md)).
 
 ### Keep Graphs in Git
 

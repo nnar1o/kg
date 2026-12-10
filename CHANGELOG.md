@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added
+- `kg-mcp` resolves a configured instance default graph once at startup
+  (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
+  so graphless SCL/canonical requests use it without repeating explicit
+  selection. Explicit per-line, `use`, and top-level `graph` selection still
+  outrank it per request, scope never leaks between requests, and global
+  operations are unaffected. Blank/invalid supplied values and unreadable
+  consulted configs fail startup on stderr instead of falling back.
+  Compatibility: servers launched without `--graph`, the env var, or a config
+  default behave exactly as before (`graph_required` without a selection);
+  no graph format changes.
+- MCP `kg_node_add` tool: create one node with typed, literal JSON fields
+  (required `id`/`type`/`name`/`description`/`domain_area`/`provenance`/
+  `sources`; optional `graph`, `confidence`, `importance`, `created_at`,
+  `valid_from`/`valid_to`, `facts`, `aliases`). Shares the canonical CLI
+  create path — same validation, locking and commit — with no script/shell
+  parsing of field values, no upsert on duplicate ids (`conflict`), and
+  actual commit state (`committed`/`not_committed`/`durability_uncertain`)
+  in the typed receipt. An explicit `graph` never falls back; an omitted
+  graph uses the server's configured default.
+
 ## [0.4.1] - 2026-12-10
 
 First published release of the 0.4 line (0.4.0 was prepared but never tagged).

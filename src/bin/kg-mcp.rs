@@ -23,9 +23,23 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use clap::Parser;
+
 use kg::mcp::help::get_help;
 use kg::mcp::read::{FindArgs, GetArgs};
-use kg::mcp::script::{ScriptMode, ScriptRequest, run_script};
+use kg::mcp::script::{ScriptMode, ScriptRequest, run_script_with_default};
+use kg::mcp::write::{NodeAddArgs, add_node};
+
+/// Command-line options for the kg MCP stdio server.
+#[derive(Debug, Parser)]
+#[command(name = "kg-mcp", about = "kg MCP stdio server")]
+struct McpArgs {
+    /// Default graph for graph-scoped commands that do not select one
+    /// explicitly. Overrides KG_DEFAULT_GRAPH and the nearest .kg.toml
+    /// `default_graph`. Resolved once at startup; restart to change it.
+    #[arg(long, value_name = "NAME")]
+    graph: Option<String>,
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct KgScriptArgs {
@@ -54,7 +68,7 @@ struct KgScriptArgs {
     script: String,
     #[serde(default)]
     #[schemars(
-        description = "Optional graph name used as the active graph for the entire script. Supply this for graph-scoped commands unless the script uses `use <graph>`; canonical commands may include the graph explicitly."
+        description = "Optional graph name used as the active graph for the entire script. Supply this for graph-scoped commands unless the script uses `use <graph>`, the command includes an explicit canonical graph, or this server was configured with an instance default graph (`--graph`, `KG_DEFAULT_GRAPH`, or `default_graph` in the nearest `.kg.toml`); canonical commands may include the graph explicitly."
     )]
     graph: Option<String>,
     /// best_effort (default) or strict
@@ -83,6 +97,10 @@ struct KgPromptArgs {
 #[derive(Clone)]
 struct KgMcpServer {
     cwd: PathBuf,
+    /// Immutable instance default graph, resolved once at startup. It is
+    /// never mutated by requests, so scope cannot leak between them; an
+    /// explicit per-call graph always wins for that call only.
+    default_graph: Option<String>,
     exec_lock: Arc<Mutex<()>>,
     debug_from_env: bool,
     tool_router: ToolRouter<KgMcpServer>,
@@ -91,9 +109,10 @@ struct KgMcpServer {
 
 #[tool_router]
 impl KgMcpServer {
-    fn new(cwd: PathBuf) -> anyhow::Result<Self> {
+    fn new(cwd: PathBuf, default_graph: Option<String>) -> anyhow::Result<Self> {
         Ok(Self {
             cwd,
+            default_graph,
             exec_lock: Arc::new(Mutex::new(())),
             debug_from_env: env_flag_enabled("KG_MCP_DEBUG"),
             tool_router: Self::tool_router(),
@@ -124,7 +143,7 @@ impl KgMcpServer {
             .lock()
             .map_err(|_| McpError::internal_error("kg command lock poisoned", None))?;
 
-        let outcome = run_script(
+        let outcome = run_script_with_default(
             &self.cwd,
             ScriptRequest {
                 script: args.script,
@@ -132,6 +151,7 @@ impl KgMcpServer {
                 mode,
                 debug,
             },
+            self.default_graph.clone(),
         )
         .map_err(|error| McpError::invalid_params(error.message, None))?;
 
@@ -151,7 +171,7 @@ impl KgMcpServer {
         description = "Search one graph by literal text and return typed hits (id, name, type, score). Omit `graph` to use the configured MCP default graph. The query is data, never script syntax; no schema or help call is needed first."
     )]
     fn kg_find(&self, Parameters(args): Parameters<FindArgs>) -> Result<CallToolResult, McpError> {
-        match kg::mcp::read::run_find(&self.cwd, args) {
+        match kg::mcp::read::run_find(&self.cwd, self.default_graph.as_deref(), args) {
             Ok(dto) => typed_tool_result(&dto, false),
             Err(error) => typed_tool_result(&error, true),
         }
@@ -162,7 +182,7 @@ impl KgMcpServer {
         description = "Fetch one node by canonical id from one graph and return its typed fields. Omit `graph` to use the configured MCP default graph."
     )]
     fn kg_get(&self, Parameters(args): Parameters<GetArgs>) -> Result<CallToolResult, McpError> {
-        match kg::mcp::read::run_get(&self.cwd, args) {
+        match kg::mcp::read::run_get(&self.cwd, self.default_graph.as_deref(), args) {
             Ok(dto) => typed_tool_result(&dto, false),
             Err(error) => typed_tool_result(&error, true),
         }
@@ -216,6 +236,29 @@ impl KgMcpServer {
                 "edge_rules": edge_rules,
             })),
             is_error: Some(false),
+            meta: None,
+        })
+    }
+
+    #[tool(
+        name = "kg_node_add",
+        description = "Create one node with typed fields (create-only, no upsert). Required: id, type, name, description, domain_area, provenance, sources. Optional: graph (defaults to the server's configured default graph), confidence, importance, created_at, valid_from, valid_to, facts, aliases. Field values are literal data, never parsed as a script. Returns the normalized id and actual commit state; a duplicate id is a conflict — inspect it with the kg tool (`node get`) and update it with `node modify`, or attach notes with the legacy kg `note add` command."
+    )]
+    fn kg_node_add(
+        &self,
+        Parameters(args): Parameters<NodeAddArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        let _guard = self
+            .exec_lock
+            .lock()
+            .map_err(|_| McpError::internal_error("kg command lock poisoned", None))?;
+
+        let outcome = add_node(&self.cwd, self.default_graph.as_deref(), args);
+
+        Ok(CallToolResult {
+            content: vec![Content::text(outcome.text)],
+            structured_content: Some(outcome.receipt),
+            is_error: Some(outcome.is_error),
             meta: None,
         })
     }
@@ -320,7 +363,7 @@ impl ServerHandler for KgMcpServer {
                 website_url: None,
             },
             instructions: Some(
-                "Prefer kg_find and kg_get for simple typed reads (omit `graph` to use the configured default). Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax."
+                "Prefer kg_find and kg_get for simple typed reads (omit `graph` to use the configured default). Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax. Use kg_node_add for typed create-only node creation with literal field values."
                     .to_owned(),
             ),
         }
@@ -461,8 +504,17 @@ fn env_flag_enabled(name: &str) -> bool {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args = McpArgs::parse();
     let cwd = std::env::current_dir()?;
-    let service = KgMcpServer::new(cwd)?;
+    // Resolve the instance default once, before serving: --graph >
+    // KG_DEFAULT_GRAPH > nearest .kg.toml default_graph. A blank/invalid
+    // supplied value or an unreadable config (when consulted) fails startup
+    // on stderr instead of silently picking another graph. No existence
+    // check: global operations such as graph create must stay possible.
+    let env_default_graph = std::env::var("KG_DEFAULT_GRAPH").ok();
+    let default_graph =
+        kg::resolve_mcp_default_graph(args.graph.as_deref(), env_default_graph.as_deref(), &cwd)?;
+    let service = KgMcpServer::new(cwd, default_graph)?;
     let server = service
         .serve((tokio::io::stdin(), tokio::io::stdout()))
         .await?;

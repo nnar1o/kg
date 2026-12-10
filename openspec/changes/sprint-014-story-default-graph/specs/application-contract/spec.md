@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Explicit graph scope
-Graph-scoped MCP operations SHALL resolve one graph from explicit per-command scope, the current script's use directive, explicit request graph, or an immutable configured instance default, in that descending priority order. Scope SHALL NOT leak across requests. Server configuration SHALL resolve --graph before KG_DEFAULT_GRAPH before the nearest project config's default_graph; an env-only configuration SHALL work without a project config. A provided invalid or missing selected graph SHALL NOT cause fallback to a different graph. Global operations SHALL NOT require a graph.
+Graph-scoped MCP operations SHALL resolve one graph in descending priority: explicit per-command scope, current use directive, explicit request graph, then immutable configured instance default. Scope SHALL NOT leak across requests. A provided invalid or missing selected graph SHALL NOT fall back to another graph. Global operations SHALL NOT require a graph.
 
 #### Scenario: Temporary canonical override
 - **WHEN** a script selects graph A, executes one explicitly graph-B command, then runs an unprefixed command
@@ -22,6 +22,14 @@ Graph-scoped MCP operations SHALL resolve one graph from explicit per-command sc
 #### Scenario: No fallback on missing selection
 - **WHEN** an explicit or configured selected graph does not exist and a graph-scoped read or write is requested
 - **THEN** the operation SHALL report not_found and SHALL NOT use or mutate any other graph
+
+#### Scenario: Server configuration priority
+- **WHEN** --graph, KG_DEFAULT_GRAPH, and a nearest project config default_graph are set in any combination
+- **THEN** the instance default SHALL be --graph if provided, else KG_DEFAULT_GRAPH, else the nearest config value
+
+#### Scenario: Invalid configured selection
+- **WHEN** a configured default is blank, invalid, or from an unreadable or malformed consulted config
+- **THEN** server startup SHALL fail without fallback to another graph
 
 #### Scenario: Global operation
 - **WHEN** a global graph list or create operation runs with or without an instance default

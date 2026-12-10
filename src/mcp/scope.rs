@@ -24,72 +24,38 @@ pub(crate) fn scl_requires_graph(line: &crate::scl::CanonicalLine) -> bool {
     }
 }
 
-pub(crate) fn graph_required_message() -> &'static str {
-    "graph is required: supply the top-level `graph` argument, add `use <graph>`, or prefix canonical syntax with `kg <graph> ...`"
+/// Why a request's initial graph scope cannot be resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScopeError {
+    /// A graph argument was supplied but is blank; never fall back silently.
+    BlankGraph,
 }
 
-/// Resolve the graph for a typed MCP read (`kg_find` / `kg_get`).
-///
-/// Priority: an explicit nonblank `graph` argument, then a nonempty
-/// `KG_DEFAULT_GRAPH`, then `default_graph` in the nearest `.kg.toml`
-/// (discovered from the server startup cwd). A provided blank argument is
-/// rejected instead of falling back; an explicit graph that does not exist
-/// resolves here and fails as not_found in the store, never as a fallback
-/// to the default. A configured-but-unreadable config is an error, not a
-/// silent `graph_required`.
-pub(crate) fn resolve_mcp_graph(
-    cwd: &std::path::Path,
-    explicit: Option<&str>,
-) -> crate::app::contract::AppResult<String> {
-    let env_default = std::env::var("KG_DEFAULT_GRAPH").ok();
-    resolve_mcp_graph_with_env(cwd, explicit, env_default.as_deref())
-}
-
-fn resolve_mcp_graph_with_env(
-    cwd: &std::path::Path,
-    explicit: Option<&str>,
-    env_default: Option<&str>,
-) -> crate::app::contract::AppResult<String> {
-    use crate::app::contract::AppError;
-
-    if let Some(raw) = explicit {
-        let graph = raw.trim();
-        if graph.is_empty() {
-            return Err(AppError::invalid_argument(
-                "graph must not be blank: supply a graph name, omit `graph` to use the \
-                 configured default, or configure KG_DEFAULT_GRAPH / default_graph in .kg.toml",
-            ));
-        }
-        return Ok(graph.to_owned());
-    }
-
-    if let Some(graph) = env_default.map(str::trim).filter(|graph| !graph.is_empty()) {
-        return Ok(graph.to_owned());
-    }
-
-    match crate::config::KgConfig::discover(cwd) {
-        Ok(Some((_, config))) => {
-            if let Some(graph) = config
-                .default_graph
-                .as_deref()
-                .map(str::trim)
-                .filter(|graph| !graph.is_empty())
-            {
-                return Ok(graph.to_owned());
+/// Resolve a request's initial graph: an explicitly supplied request graph
+/// wins, otherwise the server's immutable instance default applies. A
+/// supplied blank graph is an error rather than a silent fallback.
+pub(crate) fn initial_graph(
+    requested: Option<&str>,
+    instance_default: Option<&str>,
+) -> Result<Option<String>, ScopeError> {
+    match requested {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                Err(ScopeError::BlankGraph)
+            } else {
+                Ok(Some(trimmed.to_owned()))
             }
         }
-        Ok(None) => {}
-        Err(error) => {
-            return Err(AppError::io(format!(
-                "failed to load MCP default graph configuration: {error:#}"
-            )));
-        }
+        None => Ok(instance_default.and_then(|default| {
+            let trimmed = default.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        })),
     }
+}
 
-    Err(AppError::graph_required(
-        "graph is required: supply the `graph` argument, set KG_DEFAULT_GRAPH, or \
-         configure default_graph in .kg.toml",
-    ))
+pub(crate) fn graph_required_message() -> &'static str {
+    "graph is required: supply the top-level `graph` argument, add `use <graph>`, prefix canonical syntax with `kg <graph> ...`, or configure an instance default (`--graph`, `KG_DEFAULT_GRAPH`, or `default_graph` in `.kg.toml`)"
 }
 
 /// Recovery example for unsupported shorthand forms that look canonical but
@@ -483,49 +449,27 @@ mod tests {
     }
 
     #[test]
-    fn resolve_mcp_graph_prefers_explicit_then_env_then_config() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        std::fs::write(
-            dir.path().join(".kg.toml"),
-            "default_graph = \"from_config\"\n",
-        )
-        .expect("write config");
-
+    fn initial_graph_prefers_request_then_instance_default() {
         assert_eq!(
-            resolve_mcp_graph_with_env(dir.path(), Some(" explicit "), Some("from_env")).unwrap(),
-            "explicit"
+            initial_graph(Some(" b "), Some("a")),
+            Ok(Some("b".to_owned()))
         );
-        assert_eq!(
-            resolve_mcp_graph_with_env(dir.path(), None, Some("from_env")).unwrap(),
-            "from_env"
-        );
-        // Blank env is unset, so the config default applies.
-        assert_eq!(
-            resolve_mcp_graph_with_env(dir.path(), None, Some("  ")).unwrap(),
-            "from_config"
-        );
-        assert_eq!(
-            resolve_mcp_graph_with_env(dir.path(), None, None).unwrap(),
-            "from_config"
-        );
+        assert_eq!(initial_graph(None, Some("a")), Ok(Some("a".to_owned())));
+        assert_eq!(initial_graph(None, None), Ok(None));
+        assert_eq!(initial_graph(None, Some("  ")), Ok(None));
     }
 
     #[test]
-    fn resolve_mcp_graph_rejects_blank_explicit_and_reports_missing() {
-        let dir = tempfile::tempdir().expect("temp dir");
-
-        let blank =
-            resolve_mcp_graph_with_env(dir.path(), Some("   "), Some("from_env")).unwrap_err();
-        assert_eq!(blank.category.as_str(), "invalid_argument");
-
-        let missing = resolve_mcp_graph_with_env(dir.path(), None, None).unwrap_err();
-        assert_eq!(missing.category.as_str(), "graph_required");
-
-        // Malformed config is an error when consulted, never a silent
-        // fallback to another graph.
-        std::fs::write(dir.path().join(".kg.toml"), "default_graph = [\n").expect("write config");
-        let broken = resolve_mcp_graph_with_env(dir.path(), None, None).unwrap_err();
-        assert_eq!(broken.category.as_str(), "io");
+    fn initial_graph_rejects_provided_blank_graph() {
+        assert_eq!(
+            initial_graph(Some(""), Some("a")),
+            Err(ScopeError::BlankGraph)
+        );
+        assert_eq!(
+            initial_graph(Some(" \t "), Some("a")),
+            Err(ScopeError::BlankGraph)
+        );
+        assert_eq!(initial_graph(Some("  "), None), Err(ScopeError::BlankGraph));
     }
 
     #[test]

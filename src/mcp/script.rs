@@ -15,8 +15,8 @@ use crate::app::contract::{
 };
 use crate::mcp::help::{get_help, scl_cheat_sheet};
 use crate::mcp::scope::{
-    CanonicalScope, classify_canonical_scope, graph_required_message, normalize_canonical_args,
-    redact_cli_args, scl_requires_graph, unsupported_graph_form_example,
+    CanonicalScope, classify_canonical_scope, graph_required_message, initial_graph,
+    normalize_canonical_args, redact_cli_args, scl_requires_graph, unsupported_graph_form_example,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,7 +124,7 @@ pub struct StepError {
 }
 
 impl StepError {
-    fn from_app(error: &AppError) -> Self {
+    pub(crate) fn from_app(error: &AppError) -> Self {
         let mut step = Self {
             code: error.category.as_str().to_owned(),
             message: error.message.clone(),
@@ -151,7 +151,7 @@ impl StepError {
         step
     }
 
-    fn new(category: ErrorCategory, message: impl Into<String>) -> Self {
+    pub(crate) fn new(category: ErrorCategory, message: impl Into<String>) -> Self {
         Self {
             code: category.as_str().to_owned(),
             message: message.into(),
@@ -160,7 +160,7 @@ impl StepError {
         }
     }
 
-    fn with_reason_recovery(mut self, reason: ErrorReason, recovery: Recovery) -> Self {
+    pub(crate) fn with_reason_recovery(mut self, reason: ErrorReason, recovery: Recovery) -> Self {
         self.reason = Some(reason);
         self.recovery = Some(recovery.sanitized());
         self
@@ -173,7 +173,7 @@ impl StepError {
 
     /// Attach bounded existing-graph hints to a missing-graph error without
     /// choosing a graph for the caller.
-    fn with_graph_hints(mut self, cwd: &Path) -> Self {
+    pub(crate) fn with_graph_hints(mut self, cwd: &Path) -> Self {
         if self.reason == Some(ErrorReason::GraphNotFound) {
             let recovery = self
                 .recovery
@@ -185,12 +185,24 @@ impl StepError {
 }
 
 pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, ScriptRequestError> {
-    let mut selected_graph = request
-        .graph
-        .as_deref()
-        .map(str::trim)
-        .filter(|graph| !graph.is_empty())
-        .map(str::to_owned);
+    run_script_with_default(cwd, request, None)
+}
+
+/// Run a script with an immutable instance default graph (resolved once at
+/// server startup). The default only supplies the initial scope for requests
+/// that do not pass `graph`; `use` directives and explicit canonical prefixes
+/// still override it per script/line, and it never changes between requests.
+pub fn run_script_with_default(
+    cwd: &Path,
+    request: ScriptRequest,
+    instance_default_graph: Option<String>,
+) -> Result<ScriptOutcome, ScriptRequestError> {
+    let mut selected_graph =
+        initial_graph(request.graph.as_deref(), instance_default_graph.as_deref()).map_err(
+            |_| ScriptRequestError {
+                message: "invalid_argument: graph must not be blank when supplied".to_owned(),
+            },
+        )?;
     let mut scl_ctx = crate::scl::Ctx::new(selected_graph.clone().unwrap_or_default(), false);
     let mut text = String::new();
     let mut steps: Vec<ScriptStep> = Vec::new();
@@ -921,7 +933,7 @@ fn scl_error_category(category: &str) -> ErrorCategory {
     }
 }
 
-fn discover_graph_names(cwd: &Path) -> Vec<String> {
+pub(crate) fn discover_graph_names(cwd: &Path) -> Vec<String> {
     let mut names = Vec::new();
     if let Ok(entries) = std::fs::read_dir(crate::default_graph_root(cwd)) {
         for entry in entries.flatten() {

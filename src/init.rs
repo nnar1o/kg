@@ -52,9 +52,9 @@ fn render_mcp(client: Option<&str>) -> String {
         "Example script:",
         "  use fridge; find \"smart fridge\"; get concept:refrigerator",
         "",
-        "The MCP surface has `kg`, `kg_find`, `kg_get`, `kg_help`, and `kg_schema`.",
+        "The MCP surface has exactly six tools: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, and `kg_schema`.",
         "Prefer `kg_find`/`kg_get` for simple typed reads (omit `graph` to use the configured default).",
-        "Use `kg_help` for command syntax and `kg_schema` for node types and relations.",
+        "Use `kg_help` for command syntax, `kg_schema` for node types and relations, and `kg_node_add` for typed create-only node creation.",
         "",
     ]
     .iter()
