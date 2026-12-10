@@ -140,10 +140,9 @@ struct ValidatedFind {
     match_mode: MatchMode,
     include_features: bool,
     detail: Detail,
-    budget: usize,
 }
 
-fn validate_find(args: &FindArgs, budget: usize) -> AppResult<ValidatedFind> {
+fn validate_find(args: &FindArgs) -> AppResult<ValidatedFind> {
     let query = args.query.trim();
     if query.is_empty() {
         return Err(AppError::invalid_argument(
@@ -184,7 +183,6 @@ fn validate_find(args: &FindArgs, budget: usize) -> AppResult<ValidatedFind> {
         match_mode: parse_match_mode(args.match_mode.as_deref())?,
         include_features: args.include_features.unwrap_or(false),
         detail: parse_detail(args.detail.as_deref())?,
-        budget,
     })
 }
 
@@ -220,7 +218,7 @@ pub fn run_find(
         Ok(budget) => budget,
         Err(error) => return error_result(error, None, DEFAULT_FIND_BUDGET_BYTES),
     };
-    let validated = match validate_find(&args, budget) {
+    let validated = match validate_find(&args) {
         Ok(validated) => validated,
         Err(error) => return error_result(error, None, budget),
     };
@@ -399,7 +397,7 @@ mod tests {
     }
 
     fn validate(args: &FindArgs) -> AppResult<ValidatedFind> {
-        validate_find(args, DEFAULT_FIND_BUDGET_BYTES)
+        validate_find(args)
     }
 
     #[test]

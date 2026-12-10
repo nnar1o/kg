@@ -235,12 +235,6 @@ fn is_zero(value: &usize) -> bool {
     *value == 0
 }
 
-impl OmittedFindDto {
-    fn is_empty(&self) -> bool {
-        self.facts == 0 && self.aliases == 0
-    }
-}
-
 impl OmittedNodeDto {
     fn is_empty(&self) -> bool {
         self.facts == 0
