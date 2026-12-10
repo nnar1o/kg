@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer, de};
 
 #[derive(Debug, Default, Deserialize)]
@@ -84,6 +84,59 @@ pub fn resolve_default_graph(cwd: &Path) -> Option<String> {
         Ok(Some((_, cfg))) => cfg.default_graph(cwd),
         _ => None,
     }
+}
+
+/// Resolve the MCP server's immutable instance default graph.
+///
+/// Priority, highest first: an explicit startup flag, then `KG_DEFAULT_GRAPH`,
+/// then `default_graph` from the nearest ancestor `.kg.toml` (relative to the
+/// server's startup working directory). The config is only read when neither
+/// the flag nor the env var supplies a value, so an env-only setup works with
+/// no `.kg.toml` at all and a malformed config cannot break a flag/env launch.
+///
+/// A supplied blank or invalid value is an error, never a fallback to the next
+/// source. Names follow the same convention as MCP graph selection elsewhere:
+/// letters, digits, `_`, `-` and `.`, excluding `.` and `..`.
+pub fn resolve_mcp_default_graph(
+    flag_graph: Option<&str>,
+    env_graph: Option<&str>,
+    cwd: &Path,
+) -> Result<Option<String>> {
+    if let Some(raw) = flag_graph {
+        return validate_default_graph_name("--graph", raw).map(Some);
+    }
+    if let Some(raw) = env_graph {
+        return validate_default_graph_name("KG_DEFAULT_GRAPH", raw).map(Some);
+    }
+    match KgConfig::discover(cwd)? {
+        Some((path, config)) => match config.default_graph {
+            Some(raw) => {
+                let source = format!("default_graph in {}", path.display());
+                validate_default_graph_name(&source, &raw).map(Some)
+            }
+            None => Ok(None),
+        },
+        None => Ok(None),
+    }
+}
+
+fn validate_default_graph_name(source: &str, raw: &str) -> Result<String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        bail!("{source}: graph name must not be blank");
+    }
+    let valid = name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if !valid {
+        bail!(
+            "{source}: invalid graph name {name:?} \
+             (allowed characters: letters, digits, '_', '-', '.')"
+        );
+    }
+    Ok(name.to_owned())
 }
 
 fn home_or_cwd(cwd: &Path) -> PathBuf {
@@ -222,8 +275,190 @@ fn persist_user_short_uid(config_path: &Path, uid: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KgConfig, normalize_user_short_uid, resolve_user_short_uid_with_env};
-    use std::path::PathBuf;
+    use super::{
+        KgConfig, normalize_user_short_uid, resolve_mcp_default_graph,
+        resolve_user_short_uid_with_env,
+    };
+    use std::path::{Path, PathBuf};
+
+    fn write_config(dir: &Path, contents: &str) {
+        std::fs::write(dir.join(".kg.toml"), contents).expect("write config");
+    }
+
+    #[test]
+    fn mcp_default_graph_priority_flag_over_env_over_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_config(dir.path(), "default_graph = \"config_g\"\n");
+
+        assert_eq!(
+            resolve_mcp_default_graph(Some("flag_g"), Some("env_g"), dir.path()).expect("resolve"),
+            Some("flag_g".to_owned())
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(None, Some("env_g"), dir.path()).expect("resolve"),
+            Some("env_g".to_owned())
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, dir.path()).expect("resolve"),
+            Some("config_g".to_owned())
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_env_works_without_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let nested = dir.path().join("a").join("b");
+        std::fs::create_dir_all(&nested).expect("nested dirs");
+
+        assert_eq!(
+            resolve_mcp_default_graph(None, Some("env_only"), &nested).expect("resolve"),
+            Some("env_only".to_owned())
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_uses_nearest_ancestor_config() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_config(dir.path(), "default_graph = \"root_g\"\n");
+        let project = dir.path().join("project");
+        let deep = project.join("src").join("deep");
+        std::fs::create_dir_all(&deep).expect("deep dirs");
+        write_config(&project, "default_graph = \"project_g\"\n");
+
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, &deep).expect("resolve"),
+            Some("project_g".to_owned()),
+            "nested project config shadows the ancestor config"
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, dir.path()).expect("resolve"),
+            Some("root_g".to_owned()),
+            "startup in the outer directory still sees its own config"
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_home_host_vs_nested_project() {
+        let home = tempfile::tempdir().expect("home");
+        write_config(home.path(), "default_graph = \"host\"\n");
+        let project = home.path().join("work").join("eyg");
+        let sub = project.join("sub");
+        std::fs::create_dir_all(&sub).expect("project dirs");
+        write_config(&project, "default_graph = \"eyg\"\n");
+
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, home.path()).expect("resolve"),
+            Some("host".to_owned())
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, &sub).expect("resolve"),
+            Some("eyg".to_owned())
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_none_when_unconfigured() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let plain = dir.path().join("plain");
+        std::fs::create_dir_all(&plain).expect("plain dir");
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, &plain).expect("resolve"),
+            None
+        );
+
+        write_config(dir.path(), "backend = \"json\"\n");
+        assert_eq!(
+            resolve_mcp_default_graph(None, None, dir.path()).expect("resolve"),
+            None,
+            "a config without default_graph means no default, not an error"
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_trims_surrounding_whitespace() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert_eq!(
+            resolve_mcp_default_graph(Some("  host\t"), None, dir.path()).expect("resolve"),
+            Some("host".to_owned())
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_rejects_blank_values_without_fallback() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_config(dir.path(), "default_graph = \"config_g\"\n");
+
+        for (flag, env) in [
+            (Some("   "), Some("env_g")),
+            (Some(""), None),
+            (None, Some("  ")),
+            (None, Some("")),
+        ] {
+            let err = resolve_mcp_default_graph(flag, env, dir.path())
+                .expect_err("blank explicit default must be rejected, not skipped");
+            assert!(err.to_string().contains("blank"), "{err}");
+        }
+
+        let blank = tempfile::tempdir().expect("tempdir");
+        write_config(blank.path(), "default_graph = \" \"\n");
+        let err = resolve_mcp_default_graph(None, None, blank.path())
+            .expect_err("blank config default must be rejected");
+        assert!(err.to_string().contains("blank"), "{err}");
+    }
+
+    #[test]
+    fn mcp_default_graph_rejects_invalid_names_without_fallback() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_config(dir.path(), "default_graph = \"config_g\"\n");
+
+        for invalid in ["bad name", "bad/name", "..", ".", "bad\\name", "g*"] {
+            assert!(
+                resolve_mcp_default_graph(Some(invalid), Some("env_g"), dir.path()).is_err(),
+                "invalid flag value {invalid:?} must be rejected"
+            );
+            assert!(
+                resolve_mcp_default_graph(None, Some(invalid), dir.path()).is_err(),
+                "invalid env value {invalid:?} must be rejected"
+            );
+        }
+
+        let bad = tempfile::tempdir().expect("tempdir");
+        write_config(bad.path(), "default_graph = \"bad name\"\n");
+        assert!(resolve_mcp_default_graph(None, None, bad.path()).is_err());
+    }
+
+    #[test]
+    fn mcp_default_graph_config_errors_only_when_consulted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        write_config(dir.path(), "default_graph = [\n");
+
+        assert!(
+            resolve_mcp_default_graph(None, None, dir.path()).is_err(),
+            "malformed config is a startup error when consulted"
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(Some("flag_g"), None, dir.path()).expect("flag wins"),
+            Some("flag_g".to_owned()),
+            "config must not be read when the flag supplies the default"
+        );
+        assert_eq!(
+            resolve_mcp_default_graph(None, Some("env_g"), dir.path()).expect("env wins"),
+            Some("env_g".to_owned()),
+            "config must not be read when the env supplies the default"
+        );
+    }
+
+    #[test]
+    fn mcp_default_graph_unreadable_config_errors_when_consulted() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir(dir.path().join(".kg.toml")).expect("config-shaped directory");
+
+        assert!(resolve_mcp_default_graph(None, None, dir.path()).is_err());
+        assert_eq!(
+            resolve_mcp_default_graph(None, Some("env_g"), dir.path()).expect("env wins"),
+            Some("env_g".to_owned())
+        );
+    }
 
     #[test]
     fn user_short_uid_accepts_valid_value() {

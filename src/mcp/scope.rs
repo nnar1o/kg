@@ -24,6 +24,36 @@ pub(crate) fn scl_requires_graph(line: &crate::scl::CanonicalLine) -> bool {
     }
 }
 
+/// Why a request's initial graph scope cannot be resolved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScopeError {
+    /// A graph argument was supplied but is blank; never fall back silently.
+    BlankGraph,
+}
+
+/// Resolve a request's initial graph: an explicitly supplied request graph
+/// wins, otherwise the server's immutable instance default applies. A
+/// supplied blank graph is an error rather than a silent fallback.
+pub(crate) fn initial_graph(
+    requested: Option<&str>,
+    instance_default: Option<&str>,
+) -> Result<Option<String>, ScopeError> {
+    match requested {
+        Some(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                Err(ScopeError::BlankGraph)
+            } else {
+                Ok(Some(trimmed.to_owned()))
+            }
+        }
+        None => Ok(instance_default.and_then(|default| {
+            let trimmed = default.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        })),
+    }
+}
+
 pub(crate) fn graph_required_message() -> &'static str {
     "graph is required: supply the top-level `graph` argument, add `use <graph>`, or prefix canonical syntax with `kg <graph> ...`"
 }
@@ -416,6 +446,30 @@ mod tests {
         assert!(unsupported_graph_form_example("graph fridge stats").is_none());
         assert!(unsupported_graph_form_example("graph use").is_none());
         assert!(unsupported_graph_form_example("kg graph fridge stats").is_none());
+    }
+
+    #[test]
+    fn initial_graph_prefers_request_then_instance_default() {
+        assert_eq!(
+            initial_graph(Some(" b "), Some("a")),
+            Ok(Some("b".to_owned()))
+        );
+        assert_eq!(initial_graph(None, Some("a")), Ok(Some("a".to_owned())));
+        assert_eq!(initial_graph(None, None), Ok(None));
+        assert_eq!(initial_graph(None, Some("  ")), Ok(None));
+    }
+
+    #[test]
+    fn initial_graph_rejects_provided_blank_graph() {
+        assert_eq!(
+            initial_graph(Some(""), Some("a")),
+            Err(ScopeError::BlankGraph)
+        );
+        assert_eq!(
+            initial_graph(Some(" \t "), Some("a")),
+            Err(ScopeError::BlankGraph)
+        );
+        assert_eq!(initial_graph(Some("  "), None), Err(ScopeError::BlankGraph));
     }
 
     #[test]

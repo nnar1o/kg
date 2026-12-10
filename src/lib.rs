@@ -57,7 +57,7 @@ pub use output::FindMode;
 pub(crate) use graph_clusters::{find_latest_score_snapshot, render_clusters};
 
 // Re-export config helpers for MCP server.
-pub use config::resolve_default_graph;
+pub use config::{resolve_default_graph, resolve_mcp_default_graph};
 
 // Re-export validation constants for schema tools.
 pub use validate::{

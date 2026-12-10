@@ -23,8 +23,21 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use clap::Parser;
+
 use kg::mcp::help::get_help;
-use kg::mcp::script::{ScriptMode, ScriptRequest, run_script};
+use kg::mcp::script::{ScriptMode, ScriptRequest, run_script_with_default};
+
+/// Command-line options for the kg MCP stdio server.
+#[derive(Debug, Parser)]
+#[command(name = "kg-mcp", about = "kg MCP stdio server")]
+struct McpArgs {
+    /// Default graph for graph-scoped commands that do not select one
+    /// explicitly. Overrides KG_DEFAULT_GRAPH and the nearest .kg.toml
+    /// `default_graph`. Resolved once at startup; restart to change it.
+    #[arg(long, value_name = "NAME")]
+    graph: Option<String>,
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct KgScriptArgs {
@@ -53,7 +66,7 @@ struct KgScriptArgs {
     script: String,
     #[serde(default)]
     #[schemars(
-        description = "Optional graph name used as the active graph for the entire script. Supply this for graph-scoped commands unless the script uses `use <graph>`; canonical commands may include the graph explicitly."
+        description = "Optional graph name used as the active graph for the entire script. Supply this for graph-scoped commands unless the script uses `use <graph>`, the command includes an explicit canonical graph, or this server was configured with an instance default graph (`--graph`, `KG_DEFAULT_GRAPH`, or `default_graph` in the nearest `.kg.toml`); canonical commands may include the graph explicitly."
     )]
     graph: Option<String>,
     /// best_effort (default) or strict
@@ -82,6 +95,9 @@ struct KgPromptArgs {
 #[derive(Clone)]
 struct KgMcpServer {
     cwd: PathBuf,
+    /// Immutable instance default graph, resolved once at startup. It is
+    /// never mutated by requests, so scope cannot leak between them.
+    default_graph: Option<String>,
     exec_lock: Arc<Mutex<()>>,
     debug_from_env: bool,
     tool_router: ToolRouter<KgMcpServer>,
@@ -90,9 +106,10 @@ struct KgMcpServer {
 
 #[tool_router]
 impl KgMcpServer {
-    fn new(cwd: PathBuf) -> anyhow::Result<Self> {
+    fn new(cwd: PathBuf, default_graph: Option<String>) -> anyhow::Result<Self> {
         Ok(Self {
             cwd,
+            default_graph,
             exec_lock: Arc::new(Mutex::new(())),
             debug_from_env: env_flag_enabled("KG_MCP_DEBUG"),
             tool_router: Self::tool_router(),
@@ -123,7 +140,7 @@ impl KgMcpServer {
             .lock()
             .map_err(|_| McpError::internal_error("kg command lock poisoned", None))?;
 
-        let outcome = run_script(
+        let outcome = run_script_with_default(
             &self.cwd,
             ScriptRequest {
                 script: args.script,
@@ -131,6 +148,7 @@ impl KgMcpServer {
                 mode,
                 debug,
             },
+            self.default_graph.clone(),
         )
         .map_err(|error| McpError::invalid_params(error.message, None))?;
 
@@ -423,8 +441,17 @@ fn env_flag_enabled(name: &str) -> bool {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let args = McpArgs::parse();
     let cwd = std::env::current_dir()?;
-    let service = KgMcpServer::new(cwd)?;
+    // Resolve the instance default once, before serving: --graph >
+    // KG_DEFAULT_GRAPH > nearest .kg.toml default_graph. A blank/invalid
+    // supplied value or an unreadable config (when consulted) fails startup
+    // on stderr instead of silently picking another graph. No existence
+    // check: global operations such as graph create must stay possible.
+    let env_default_graph = std::env::var("KG_DEFAULT_GRAPH").ok();
+    let default_graph =
+        kg::resolve_mcp_default_graph(args.graph.as_deref(), env_default_graph.as_deref(), &cwd)?;
+    let service = KgMcpServer::new(cwd, default_graph)?;
     let server = service
         .serve((tokio::io::stdin(), tokio::io::stdout()))
         .await?;

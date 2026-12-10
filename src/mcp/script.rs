@@ -15,8 +15,8 @@ use crate::app::contract::{
 };
 use crate::mcp::help::{get_help, scl_cheat_sheet};
 use crate::mcp::scope::{
-    CanonicalScope, classify_canonical_scope, graph_required_message, normalize_canonical_args,
-    redact_cli_args, scl_requires_graph, unsupported_graph_form_example,
+    CanonicalScope, classify_canonical_scope, graph_required_message, initial_graph,
+    normalize_canonical_args, redact_cli_args, scl_requires_graph, unsupported_graph_form_example,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,12 +185,24 @@ impl StepError {
 }
 
 pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, ScriptRequestError> {
-    let mut selected_graph = request
-        .graph
-        .as_deref()
-        .map(str::trim)
-        .filter(|graph| !graph.is_empty())
-        .map(str::to_owned);
+    run_script_with_default(cwd, request, None)
+}
+
+/// Run a script with an immutable instance default graph (resolved once at
+/// server startup). The default only supplies the initial scope for requests
+/// that do not pass `graph`; `use` directives and explicit canonical prefixes
+/// still override it per script/line, and it never changes between requests.
+pub fn run_script_with_default(
+    cwd: &Path,
+    request: ScriptRequest,
+    instance_default_graph: Option<String>,
+) -> Result<ScriptOutcome, ScriptRequestError> {
+    let mut selected_graph =
+        initial_graph(request.graph.as_deref(), instance_default_graph.as_deref()).map_err(
+            |_| ScriptRequestError {
+                message: "invalid_argument: graph must not be blank when supplied".to_owned(),
+            },
+        )?;
     let mut scl_ctx = crate::scl::Ctx::new(selected_graph.clone().unwrap_or_default(), false);
     let mut text = String::new();
     let mut steps: Vec<ScriptStep> = Vec::new();
