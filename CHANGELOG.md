@@ -2,7 +2,23 @@
 
 ## [Unreleased]
 
-<### Added
+### Added
+- Typed MCP reads `kg_find` and `kg_get` now take `budget_bytes`
+  (512..=16384; defaults 1200 and 3000) and are bounded to the UTF-8 bytes of
+  the complete compact JSON tool result, including the text mirror,
+  `structuredContent` and `isError`. Packing is deterministic and preserves
+  the ranked prefix: canonical ids, scores, counts, status and graph are never
+  partially truncated, only names, descriptions, facts, aliases and note
+  bodies are shortened at UTF-8 boundaries. Responses report `truncated`,
+  `truncated_fields`, exact per-collection `omitted` counts and a
+  `next_offset` that advances by exactly `returned`; a budget too small for
+  the mandatory identity is a coded `response_budget_too_small` error rather
+  than a non-advancing page. The text and `structuredContent` fields serialize
+  the same compact DTO (no verbose duplicate), and the legacy `kg` script
+  runner remains the explicit unbounded compatibility path. Byte budgets are
+  not token counts. Measured on the fixed project-memory fixtures: typed
+  compact result p50/p95/max 1138/1196/1198 bytes, full detail 1016/1070/1156
+  bytes, conditional expected-id coverage 66/67 with hit@5 66/69.
 - `kg-mcp` resolves a configured instance default graph once at startup
   (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
   so graphless SCL/canonical requests use it without repeating explicit

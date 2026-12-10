@@ -329,7 +329,10 @@ fn sync_find(dto: &mut FindResponseDto) {
 /// Identity is admitted first for every candidate that fits, then direct
 /// evidence in the same rank order. The first mandatory identity must fit;
 /// a later candidate that does not fit ends the page.
-pub fn pack_find(page: FindPage, candidates: Vec<FindCandidate>) -> Result<FindResponseDto, AppError> {
+pub fn pack_find(
+    page: FindPage,
+    candidates: Vec<FindCandidate>,
+) -> Result<FindResponseDto, AppError> {
     let budget = page.budget;
     let mut dto = FindResponseDto {
         status: "ok",
@@ -368,8 +371,7 @@ pub fn pack_find(page: FindPage, candidates: Vec<FindCandidate>) -> Result<FindR
         if cut {
             dto.hits[index].name = short;
             if fits(&dto) {
-                dto.truncated_fields
-                    .push(format!("hits[{index}].name"));
+                dto.truncated_fields.push(format!("hits[{index}].name"));
                 continue;
             }
         }
@@ -691,16 +693,13 @@ pub fn pack_get(page: GetPage, candidate: GetCandidate) -> Result<GetResponseDto
         let mut added = 0;
         for (note_index, note) in candidate.notes.iter().enumerate() {
             let (body, cut) = truncate_snippet(&note.body, MAX_SNIPPET_BYTES);
-            dto.node
-                .notes
-                .get_or_insert_with(Vec::new)
-                .push(NoteDto {
-                    id: note.id.clone(),
-                    body,
-                    tags: note.tags.clone(),
-                    author: note.author.clone(),
-                    created_at: note.created_at.clone(),
-                });
+            dto.node.notes.get_or_insert_with(Vec::new).push(NoteDto {
+                id: note.id.clone(),
+                body,
+                tags: note.tags.clone(),
+                author: note.author.clone(),
+                created_at: note.created_at.clone(),
+            });
             if fits(&dto) {
                 if cut {
                     dto.truncated_fields
@@ -746,6 +745,18 @@ pub fn pack_get(page: GetPage, candidate: GetCandidate) -> Result<GetResponseDto
     Ok(dto)
 }
 
+/// Drop one optional metadata field, most expendable first. The short-circuit
+/// chain keeps the choice deterministic while trimming.
+fn drop_optional_metadata(node: &mut NodeDto) -> bool {
+    node.valid_to.take().is_some()
+        || node.valid_from.take().is_some()
+        || node.created_at.take().is_some()
+        || node.confidence.take().is_some()
+        || node.provenance.take().is_some()
+        || node.domain_area.take().is_some()
+        || node.importance.take().is_some()
+}
+
 fn trim_get_once(
     dto: &mut GetResponseDto,
     omitted: &mut OmittedNodeDto,
@@ -772,13 +783,7 @@ fn trim_get_once(
     } else if let Some(sources) = dto.node.sources.as_mut().filter(|list| !list.is_empty()) {
         sources.pop();
         omitted.sources += 1;
-    } else if dto.node.valid_to.take().is_some() {
-    } else if dto.node.valid_from.take().is_some() {
-    } else if dto.node.created_at.take().is_some() {
-    } else if dto.node.confidence.take().is_some() {
-    } else if dto.node.provenance.take().is_some() {
-    } else if dto.node.domain_area.take().is_some() {
-    } else if dto.node.importance.take().is_some() {
+    } else if drop_optional_metadata(&mut dto.node) {
     } else if dto.node.description.take().is_some() {
         dto.truncated_fields
             .retain(|entry| entry != "node.description");
@@ -986,7 +991,7 @@ mod tests {
                     &format!("concept:hit_{index}"),
                     &format!("Hit {index}"),
                     &"description ".repeat(40),
-                    (0..4).map(|fact| "fact data ".repeat(20)).collect(),
+                    (0..4).map(|_| "fact data ".repeat(20)).collect(),
                 );
                 candidate.aliases = vec!["alias".to_owned()];
                 candidate

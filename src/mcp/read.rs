@@ -55,8 +55,10 @@ pub struct FindArgs {
     pub match_mode: Option<String>,
     #[schemars(description = "Include Feature (metadata) nodes, which are hidden by default.")]
     pub include_features: Option<bool>,
-    #[schemars(description = "Hit detail: compact (default) or full. Compact carries identity \
-         and a bounded description; full additionally carries stored facts and aliases.")]
+    #[schemars(
+        description = "Hit detail: compact (default) or full. Compact carries identity \
+         and a bounded description; full additionally carries stored facts and aliases."
+    )]
     pub detail: Option<String>,
     #[schemars(
         description = "Maximum UTF-8 bytes of the complete compact JSON tool result, including \
@@ -76,8 +78,10 @@ pub struct GetArgs {
     #[schemars(description = "Graph name. Omit to use the configured MCP default \
          (KG_DEFAULT_GRAPH or default_graph in .kg.toml).")]
     pub graph: Option<String>,
-    #[schemars(description = "Node detail: compact (default) or full. Compact carries identity, \
-         a bounded description, up to two facts and one source; full adds the remaining stored fields.")]
+    #[schemars(
+        description = "Node detail: compact (default) or full. Compact carries identity, \
+         a bounded description, up to two facts and one source; full adds the remaining stored fields."
+    )]
     pub detail: Option<String>,
     #[schemars(
         description = "Maximum UTF-8 bytes of the complete compact JSON tool result, including \
@@ -209,11 +213,7 @@ fn find_candidate(node: &Node, score: Option<i64>, origin: Option<ScoreOrigin>) 
 
 /// Run `kg_find`: validate literally, resolve the graph once, evaluate one
 /// snapshot once, and pack ranked hits from that same snapshot.
-pub fn run_find(
-    cwd: &Path,
-    instance_default: Option<&str>,
-    args: FindArgs,
-) -> CallToolResult {
+pub fn run_find(cwd: &Path, instance_default: Option<&str>, args: FindArgs) -> CallToolResult {
     let budget = match resolve_budget(args.budget_bytes, DEFAULT_FIND_BUDGET_BYTES) {
         Ok(budget) => budget,
         Err(error) => return error_result(error, None, DEFAULT_FIND_BUDGET_BYTES),
@@ -274,11 +274,7 @@ pub fn run_find(
 
 /// Run `kg_get`: shared normalized id resolution on one read-only snapshot,
 /// with notes and incident relations from that same snapshot.
-pub fn run_get(
-    cwd: &Path,
-    instance_default: Option<&str>,
-    args: GetArgs,
-) -> CallToolResult {
+pub fn run_get(cwd: &Path, instance_default: Option<&str>, args: GetArgs) -> CallToolResult {
     let budget = match resolve_budget(args.budget_bytes, DEFAULT_GET_BUDGET_BYTES) {
         Ok(budget) => budget,
         Err(error) => return error_result(error, None, DEFAULT_GET_BUDGET_BYTES),

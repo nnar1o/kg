@@ -1039,7 +1039,8 @@ fn typed_reads_default_to_hard_byte_budgets_with_explicit_bounds() {
     assert!(!McpClient::tool_is_error(&tight), "{tight}");
     assert_within_budget(&tight, 512, "kg_find explicit minimum");
     assert_eq!(
-        structured(&tight)["returned"], 0,
+        structured(&tight)["returned"],
+        0,
         "minimum budget fits a no-match response"
     );
 
@@ -1098,7 +1099,10 @@ fn oversized_unicode_evidence_fits_budget_and_reports_truncation() {
         "description snippet is {} bytes: {description}",
         description.len()
     );
-    assert!(description.ends_with('…'), "shortened text is marked: {body}");
+    assert!(
+        description.ends_with('…'),
+        "shortened text is marked: {body}"
+    );
     assert_eq!(body["truncated"], true, "{body}");
     assert!(
         !body["truncated_fields"]
@@ -1242,12 +1246,10 @@ fn budgeted_find_pages_advance_by_returned_and_never_skip_hits() {
                 "next_offset advances by returned hits: {body}"
             );
         }
-        ids.extend(hits.iter().map(|hit| {
-            hit["id"]
-                .as_str()
-                .expect("budgeted hit id")
-                .to_owned()
-        }));
+        ids.extend(
+            hits.iter()
+                .map(|hit| hit["id"].as_str().expect("budgeted hit id").to_owned()),
+        );
         offset = match next {
             Some(next) => next,
             None => break,
@@ -1255,7 +1257,10 @@ fn budgeted_find_pages_advance_by_returned_and_never_skip_hits() {
         pages += 1;
         assert!(pages < 100, "paging did not terminate");
     }
-    assert!(pages > 1, "a 700 byte budget must force multiple pages here");
+    assert!(
+        pages > 1,
+        "a 700 byte budget must force multiple pages here"
+    );
     assert_eq!(
         ids, reference_ids,
         "budget paging never skips an earlier ranked hit"
