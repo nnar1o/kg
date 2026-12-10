@@ -3,17 +3,23 @@
 //! These adapters share the existing search/get execution boundary: one
 //! read-only [`SearchSession`](crate::search::SearchSession) snapshot per
 //! request, no SCL string interpolation, no second ranker, and no graph or
-//! access-log writes. Text and `structuredContent` are derived from the
-//! same DTO by the caller in `kg-mcp`.
+//! access-log writes. Candidate data is packed into one budgeted DTO in
+//! [`crate::mcp::read_budget`]; text and `structuredContent` are the same
+//! compact JSON representation.
 
 use std::path::Path;
 
+use rmcp::model::CallToolResult;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::app::contract::{AppError, AppResult, ErrorReason, Recovery, RecoveryAction};
 use crate::app::graph_node_edge::{parse_match_mode, resolve_existing_node_id};
 use crate::graph::Node;
+use crate::mcp::read_budget::{
+    DEFAULT_FIND_BUDGET_BYTES, DEFAULT_GET_BUDGET_BYTES, FindCandidate, FindPage, GetCandidate,
+    GetPage, NoteDto, RelationDto, error_result, pack_find, pack_get, resolve_budget, typed_result,
+};
 use crate::mcp::scope::{ScopeError, graph_required_message, initial_graph};
 use crate::search::{
     MatchMode, QuerySpec, ScoreOrigin, SearchOptions, SearchRequest, SearchSession,
@@ -49,8 +55,16 @@ pub struct FindArgs {
     pub match_mode: Option<String>,
     #[schemars(description = "Include Feature (metadata) nodes, which are hidden by default.")]
     pub include_features: Option<bool>,
-    #[schemars(description = "Hit detail: compact (default) or full.")]
+    #[schemars(
+        description = "Hit detail: compact (default) or full. Compact carries identity \
+         and a bounded description; full additionally carries stored facts and aliases."
+    )]
     pub detail: Option<String>,
+    #[schemars(
+        description = "Maximum UTF-8 bytes of the complete compact JSON tool result, including \
+         both text and structuredContent copies, 512..=16384 (default 1200). Bytes are not tokens."
+    )]
+    pub budget_bytes: Option<i64>,
 }
 
 /// Typed arguments for `kg_get`.
@@ -64,8 +78,16 @@ pub struct GetArgs {
     #[schemars(description = "Graph name. Omit to use the configured MCP default \
          (KG_DEFAULT_GRAPH or default_graph in .kg.toml).")]
     pub graph: Option<String>,
-    #[schemars(description = "Node detail: compact (default) or full.")]
+    #[schemars(
+        description = "Node detail: compact (default) or full. Compact carries identity, \
+         a bounded description, up to two facts and one source; full adds the remaining stored fields."
+    )]
     pub detail: Option<String>,
+    #[schemars(
+        description = "Maximum UTF-8 bytes of the complete compact JSON tool result, including \
+         both text and structuredContent copies, 512..=16384 (default 3000). Bytes are not tokens."
+    )]
+    pub budget_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,141 +104,6 @@ fn parse_detail(raw: Option<&str>) -> AppResult<Detail> {
             "invalid detail: {other} (expected compact or full)"
         ))),
     }
-}
-
-/// One `kg_find` hit, enriched from the same snapshot that ranked it.
-#[derive(Debug, Clone, Serialize)]
-pub struct FindHitDto {
-    pub id: String,
-    pub name: String,
-    #[serde(rename = "type")]
-    pub node_type: String,
-    pub score: Option<i64>,
-    pub origin: Option<ScoreOrigin>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facts: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aliases: Option<Vec<String>>,
-}
-
-/// Successful `kg_find` result.
-#[derive(Debug, Clone, Serialize)]
-pub struct FindResponseDto {
-    pub status: &'static str,
-    pub graph: String,
-    pub matched_total: usize,
-    pub total: usize,
-    pub returned: usize,
-    pub offset: usize,
-    pub hits: Vec<FindHitDto>,
-    /// True when another page exists (`next_offset` is set).
-    pub truncated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_offset: Option<usize>,
-}
-
-/// One attached note in a full `kg_get` result.
-#[derive(Debug, Clone, Serialize)]
-pub struct NoteDto {
-    pub id: String,
-    pub body: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub author: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub created_at: String,
-}
-
-/// One incident edge in a full `kg_get` result (direct only, no recursion).
-#[derive(Debug, Clone, Serialize)]
-pub struct RelationDto {
-    pub relation: String,
-    pub source_id: String,
-    pub target_id: String,
-}
-
-/// The node object of a `kg_get` result. Compact carries the direct
-/// description and at most two stored facts; full adds supported node
-/// metadata, aliases, all facts, sources, attached notes and incident
-/// relations.
-#[derive(Debug, Clone, Serialize)]
-pub struct NodeDto {
-    pub id: String,
-    pub name: String,
-    #[serde(rename = "type")]
-    pub node_type: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub facts: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sources: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aliases: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub domain_area: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provenance: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confidence: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub importance: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub valid_from: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub valid_to: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<Vec<NoteDto>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relations: Option<Vec<RelationDto>>,
-}
-
-/// Successful `kg_get` result.
-#[derive(Debug, Clone, Serialize)]
-pub struct GetResponseDto {
-    pub status: &'static str,
-    pub graph: String,
-    pub node: NodeDto,
-    /// True when compact detail omitted stored facts beyond the first two.
-    pub truncated: bool,
-}
-
-/// Typed error body shared by both tools; `graph` is present once graph
-/// resolution succeeded.
-#[derive(Debug, Clone, Serialize)]
-pub struct ErrorResponseDto {
-    pub status: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub graph: Option<String>,
-    pub error: ErrorBodyDto,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ErrorBodyDto {
-    pub code: String,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<crate::app::contract::ErrorReason>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub recovery: Option<crate::app::contract::Recovery>,
-}
-
-fn error_dto(error: AppError, graph: Option<String>) -> Box<ErrorResponseDto> {
-    Box::new(ErrorResponseDto {
-        status: "error",
-        graph,
-        error: ErrorBodyDto {
-            code: error.category.as_str().to_owned(),
-            message: error.message.clone(),
-            reason: error.reason,
-            recovery: error.recovery.as_deref().cloned(),
-        },
-    })
 }
 
 /// Resolve one typed-read graph through the shared scope boundary: a
@@ -241,11 +128,8 @@ fn open_readonly(
     cwd: &Path,
     args_graph: Option<&str>,
     instance_default: Option<&str>,
-) -> Result<(String, SearchSession), Box<ErrorResponseDto>> {
-    let graph = match resolve_graph(args_graph, instance_default) {
-        Ok(graph) => graph,
-        Err(error) => return Err(error_dto(error, None)),
-    };
+) -> Result<(String, SearchSession), (AppError, Option<String>)> {
+    let graph = resolve_graph(args_graph, instance_default).map_err(|error| (error, None))?;
     match SearchSession::open_readonly(cwd, &graph, false) {
         Ok(session) => Ok((graph, session)),
         Err(mut error) => {
@@ -258,7 +142,7 @@ fn open_readonly(
                     cwd,
                 )));
             }
-            Err(error_dto(error, Some(graph)))
+            Err((error, Some(graph)))
         }
     }
 }
@@ -325,43 +209,34 @@ fn non_empty(value: &str) -> Option<String> {
     }
 }
 
-fn hit_dto(
-    node: &Node,
-    score: Option<i64>,
-    origin: Option<ScoreOrigin>,
-    detail: Detail,
-) -> FindHitDto {
-    let (facts, aliases) = match detail {
-        Detail::Full => (
-            (!node.properties.key_facts.is_empty()).then(|| node.properties.key_facts.clone()),
-            (!node.properties.alias.is_empty()).then(|| node.properties.alias.clone()),
-        ),
-        Detail::Compact => (None, None),
-    };
-    FindHitDto {
+fn find_candidate(node: &Node, score: Option<i64>, origin: Option<ScoreOrigin>) -> FindCandidate {
+    FindCandidate {
         id: node.id.clone(),
         name: node.name.clone(),
         node_type: node.r#type.clone(),
         score,
         origin,
-        description: non_empty(&node.properties.description),
-        facts,
-        aliases,
+        description: node.properties.description.clone(),
+        facts: node.properties.key_facts.clone(),
+        aliases: node.properties.alias.clone(),
     }
 }
 
 /// Run `kg_find`: validate literally, resolve the graph once, evaluate one
-/// snapshot once, and enrich hits from that same snapshot.
-pub fn run_find(
-    cwd: &Path,
-    instance_default: Option<&str>,
-    args: FindArgs,
-) -> Result<FindResponseDto, Box<ErrorResponseDto>> {
+/// snapshot once, and pack ranked hits from that same snapshot.
+pub fn run_find(cwd: &Path, instance_default: Option<&str>, args: FindArgs) -> CallToolResult {
+    let budget = match resolve_budget(args.budget_bytes, DEFAULT_FIND_BUDGET_BYTES) {
+        Ok(budget) => budget,
+        Err(error) => return error_result(error, None, DEFAULT_FIND_BUDGET_BYTES),
+    };
     let validated = match validate_find(&args) {
         Ok(validated) => validated,
-        Err(error) => return Err(error_dto(error, None)),
+        Err(error) => return error_result(error, None, budget),
     };
-    let (graph, mut session) = open_readonly(cwd, args.graph.as_deref(), instance_default)?;
+    let (graph, mut session) = match open_readonly(cwd, args.graph.as_deref(), instance_default) {
+        Ok(opened) => opened,
+        Err((error, graph)) => return error_result(error, graph, budget),
+    };
 
     let request = SearchRequest {
         queries: vec![QuerySpec {
@@ -377,156 +252,124 @@ pub fn run_find(
     };
     let response = match session.search(&request) {
         Ok(response) => response,
-        Err(error) => return Err(error_dto(error, Some(graph))),
+        Err(error) => return error_result(error, Some(graph), budget),
     };
     let page = &response.pages[0];
     let snapshot = session.snapshot();
-    let hits: Vec<FindHitDto> = page
+    let candidates: Vec<FindCandidate> = page
         .hits
         .iter()
         .filter_map(|hit| {
             snapshot
                 .node(&hit.id)
-                .map(|node| hit_dto(node, hit.score, hit.origin, validated.detail))
+                .map(|node| find_candidate(node, hit.score, hit.origin))
         })
         .collect();
 
-    let next_offset = page
-        .offset
-        .checked_add(page.returned)
-        .filter(|next| *next < page.total);
-    Ok(FindResponseDto {
-        status: "ok",
-        graph,
-        matched_total: page.matched_total,
-        total: page.total,
-        returned: page.returned,
-        offset: page.offset,
-        hits,
-        truncated: next_offset.is_some(),
-        next_offset,
-    })
+    let packed = pack_find(
+        FindPage {
+            graph: graph.clone(),
+            matched_total: page.matched_total,
+            total: page.total,
+            offset: page.offset,
+            budget,
+            full: validated.detail == Detail::Full,
+        },
+        candidates,
+    );
+    match packed {
+        Ok(dto) => typed_result(&dto, false),
+        Err(error) => error_result(error, Some(graph), budget),
+    }
 }
 
 /// Run `kg_get`: shared normalized id resolution on one read-only snapshot,
 /// with notes and incident relations from that same snapshot.
-pub fn run_get(
-    cwd: &Path,
-    instance_default: Option<&str>,
-    args: GetArgs,
-) -> Result<GetResponseDto, Box<ErrorResponseDto>> {
+pub fn run_get(cwd: &Path, instance_default: Option<&str>, args: GetArgs) -> CallToolResult {
+    let budget = match resolve_budget(args.budget_bytes, DEFAULT_GET_BUDGET_BYTES) {
+        Ok(budget) => budget,
+        Err(error) => return error_result(error, None, DEFAULT_GET_BUDGET_BYTES),
+    };
     let raw_id = args.id.trim();
     if raw_id.is_empty() {
-        return Err(error_dto(
+        return error_result(
             AppError::invalid_argument("id must not be blank"),
             None,
-        ));
+            budget,
+        );
     }
     let detail = match parse_detail(args.detail.as_deref()) {
         Ok(detail) => detail,
-        Err(error) => return Err(error_dto(error, None)),
+        Err(error) => return error_result(error, None, budget),
     };
-    let (graph, session) = open_readonly(cwd, args.graph.as_deref(), instance_default)?;
+    let (graph, session) = match open_readonly(cwd, args.graph.as_deref(), instance_default) {
+        Ok(opened) => opened,
+        Err((error, graph)) => return error_result(error, graph, budget),
+    };
     let snapshot = session.snapshot();
 
     let id = resolve_existing_node_id(snapshot.graph(), raw_id);
     let Some(node) = snapshot.node(&id) else {
-        return Err(error_dto(
+        return error_result(
             AppError::node_not_found(format!("node not found: {id}")),
             Some(graph),
-        ));
+            budget,
+        );
     };
 
-    let (facts, truncated) = match detail {
-        Detail::Compact => (
-            (!node.properties.key_facts.is_empty())
-                .then(|| node.properties.key_facts.iter().take(2).cloned().collect()),
-            node.properties.key_facts.len() > 2,
-        ),
-        Detail::Full => (
-            (!node.properties.key_facts.is_empty()).then(|| node.properties.key_facts.clone()),
-            false,
-        ),
-    };
+    let notes: Vec<NoteDto> = snapshot
+        .notes_for(&node.id)
+        .iter()
+        .map(|note| NoteDto {
+            id: note.id.clone(),
+            body: note.body.clone(),
+            tags: note.tags.clone(),
+            author: note.author.clone(),
+            created_at: note.created_at.clone(),
+        })
+        .collect();
+    let graph_file = snapshot.graph();
+    let relations: Vec<RelationDto> = snapshot
+        .incident_edges(&node.id)
+        .iter()
+        .filter_map(|idx| graph_file.edges.get(*idx))
+        .map(|edge| RelationDto {
+            relation: edge.relation.clone(),
+            source_id: edge.source_id.clone(),
+            target_id: edge.target_id.clone(),
+        })
+        .collect();
 
-    let (
-        sources,
-        aliases,
-        domain_area,
-        provenance,
-        confidence,
-        importance,
-        created_at,
-        valid_from,
-        valid_to,
+    let candidate = GetCandidate {
+        id: node.id.clone(),
+        name: node.name.clone(),
+        node_type: node.r#type.clone(),
+        description: node.properties.description.clone(),
+        facts: node.properties.key_facts.clone(),
+        sources: node.source_files.clone(),
+        aliases: node.properties.alias.clone(),
+        domain_area: non_empty(&node.properties.domain_area),
+        provenance: non_empty(&node.properties.provenance),
+        confidence: node.properties.confidence,
+        importance: node.properties.importance,
+        created_at: non_empty(&node.properties.created_at),
+        valid_from: non_empty(&node.properties.valid_from),
+        valid_to: non_empty(&node.properties.valid_to),
         notes,
         relations,
-    ) = match detail {
-        Detail::Compact => (
-            None, None, None, None, None, None, None, None, None, None, None,
-        ),
-        Detail::Full => {
-            let notes: Vec<NoteDto> = snapshot
-                .notes_for(&node.id)
-                .iter()
-                .map(|note| NoteDto {
-                    id: note.id.clone(),
-                    body: note.body.clone(),
-                    tags: note.tags.clone(),
-                    author: note.author.clone(),
-                    created_at: note.created_at.clone(),
-                })
-                .collect();
-            let graph_file = snapshot.graph();
-            let relations: Vec<RelationDto> = snapshot
-                .incident_edges(&node.id)
-                .iter()
-                .filter_map(|idx| graph_file.edges.get(*idx))
-                .map(|edge| RelationDto {
-                    relation: edge.relation.clone(),
-                    source_id: edge.source_id.clone(),
-                    target_id: edge.target_id.clone(),
-                })
-                .collect();
-            (
-                (!node.source_files.is_empty()).then(|| node.source_files.clone()),
-                (!node.properties.alias.is_empty()).then(|| node.properties.alias.clone()),
-                non_empty(&node.properties.domain_area),
-                non_empty(&node.properties.provenance),
-                node.properties.confidence,
-                Some(node.properties.importance),
-                non_empty(&node.properties.created_at),
-                non_empty(&node.properties.valid_from),
-                non_empty(&node.properties.valid_to),
-                (!notes.is_empty()).then_some(notes),
-                (!relations.is_empty()).then_some(relations),
-            )
-        }
     };
 
-    Ok(GetResponseDto {
-        status: "ok",
-        truncated,
-        graph,
-        node: NodeDto {
-            id: node.id.clone(),
-            name: node.name.clone(),
-            node_type: node.r#type.clone(),
-            description: non_empty(&node.properties.description),
-            facts,
-            sources,
-            aliases,
-            domain_area,
-            provenance,
-            confidence,
-            importance,
-            created_at,
-            valid_from,
-            valid_to,
-            notes,
-            relations,
+    match pack_get(
+        GetPage {
+            graph: graph.clone(),
+            budget,
+            full: detail == Detail::Full,
         },
-    })
+        candidate,
+    ) {
+        Ok(dto) => typed_result(&dto, false),
+        Err(error) => error_result(error, Some(graph), budget),
+    }
 }
 
 #[cfg(test)]
@@ -556,27 +399,26 @@ mod tests {
             match_mode: None,
             include_features: None,
             detail: None,
+            budget_bytes: None,
         }
+    }
+
+    fn validate(args: &FindArgs) -> AppResult<ValidatedFind> {
+        validate_find(args)
     }
 
     #[test]
     fn validate_rejects_blank_and_oversized_query() {
         assert_eq!(
-            validate_find(&find_args("  "))
-                .unwrap_err()
-                .category
-                .as_str(),
+            validate(&find_args("  ")).unwrap_err().category.as_str(),
             "invalid_argument"
         );
         let long = "x".repeat(MAX_QUERY_BYTES + 1);
         assert_eq!(
-            validate_find(&find_args(&long))
-                .unwrap_err()
-                .category
-                .as_str(),
+            validate(&find_args(&long)).unwrap_err().category.as_str(),
             "invalid_argument"
         );
-        assert!(validate_find(&find_args(&"x".repeat(MAX_QUERY_BYTES))).is_ok());
+        assert!(validate(&find_args(&"x".repeat(MAX_QUERY_BYTES))).is_ok());
     }
 
     #[test]
@@ -591,7 +433,7 @@ mod tests {
             args.limit = limit;
             args.offset = offset;
             assert_eq!(
-                validate_find(&args).unwrap_err().category.as_str(),
+                validate(&args).unwrap_err().category.as_str(),
                 "invalid_argument",
                 "limit={limit:?} offset={offset:?}"
             );
@@ -602,10 +444,10 @@ mod tests {
         args.limit = Some(MAX_LIMIT);
         args.offset = Some(i64::MAX);
         if usize::BITS == 64 {
-            assert!(validate_find(&args).is_ok());
+            assert!(validate(&args).is_ok());
         } else {
             assert_eq!(
-                validate_find(&args).unwrap_err().category.as_str(),
+                validate(&args).unwrap_err().category.as_str(),
                 "invalid_argument"
             );
         }
@@ -616,7 +458,7 @@ mod tests {
         let mut args = find_args("fridge");
         args.match_mode = Some("exact-id".to_owned());
         args.detail = Some("full".to_owned());
-        let validated = validate_find(&args).unwrap();
+        let validated = validate(&args).unwrap();
         assert_eq!(validated.match_mode, MatchMode::ExactId);
         assert_eq!(validated.detail, Detail::Full);
         assert_eq!(validated.limit, DEFAULT_LIMIT as usize);
@@ -624,7 +466,7 @@ mod tests {
 
         args.match_mode = Some("bogus".to_owned());
         assert_eq!(
-            validate_find(&args).unwrap_err().category.as_str(),
+            validate(&args).unwrap_err().category.as_str(),
             "invalid_argument"
         );
     }

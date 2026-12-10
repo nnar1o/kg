@@ -63,6 +63,8 @@ pub enum ErrorReason {
     GraphRequired,
     DuplicateId,
     DurabilityUncertain,
+    /// The requested response budget cannot fit the mandatory result identity.
+    ResponseBudgetTooSmall,
 }
 
 impl ErrorReason {
@@ -77,6 +79,7 @@ impl ErrorReason {
             Self::GraphRequired => "graph_required",
             Self::DuplicateId => "duplicate_id",
             Self::DurabilityUncertain => "durability_uncertain",
+            Self::ResponseBudgetTooSmall => "response_budget_too_small",
         }
     }
 }
