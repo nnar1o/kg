@@ -19,3 +19,19 @@ improve metrics; regenerate only with `python3 gen.py` (deterministic).
 Gates (tests/agent_retrieval.rs, Agent mode): hit@5 >= 0.90, exact top1
 = 1.0, zero negative hits, no duplicates, micro precision >= 0.80,
 multi recall@5 >= 0.80.
+
+## Verification evidence (task 1.4, same host, release build)
+
+Agent profile on `graph-noisy.json` (33 positives, 18 negatives, k=5):
+hit@5=1.0000, exact_top1=9/9 (1.0), micro returned precision=1.0000,
+P@5=0.2485, multi recall@5=1.0000, MRR=1.0000, nDCG=1.0000,
+found=41 returned=41, negative hits=0, duplicates=0.
+Ranked parity vs frozen `baseline-ranked.json`: exact (metrics + returned
+ids). Named suites green: agent_retrieval (15), search_contract,
+search_corpus, retrieval_quality, project_memory_gate.
+
+Warm latency on the noisy graph (2044 nodes, 51 corpus queries x 20,
+median): ranked 2.05ms, all 16.41ms, agent 18.37ms; mean page bytes
+ranked 705, agent 440. Agent is a direct scan at the pre-existing `all`
+mode cost (reported separately per design); the ranked evaluation path
+is unchanged, so no ranked latency regression applies.
