@@ -1,0 +1,8 @@
+{
+  "category": "debugging",
+  "expected_graph": "project",
+  "graph_required": true,
+  "id": "dbg-null-order-crash",
+  "pass_threshold": 0.5,
+  "phases": 1
+}

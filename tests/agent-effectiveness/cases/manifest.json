@@ -1,0 +1,79 @@
+{
+  "cases": [
+    {
+      "dir": "cases/dbg-cache-timeout-stale",
+      "id": "dbg-cache-timeout-stale",
+      "sha256": "4c2f55c7cebf41ab35ef2795ba81eea16061c046d6a2e6d2549f2928a1e5e605"
+    },
+    {
+      "dir": "cases/dbg-null-order-crash",
+      "id": "dbg-null-order-crash",
+      "sha256": "803d78051f884ef7efc244e5e7b93828adeac24285d0bbdb32e76f662254163d"
+    },
+    {
+      "dir": "cases/dbg-retry-storm",
+      "id": "dbg-retry-storm",
+      "sha256": "ed0370420c7b4cb545e00e31b1b69dad3ca5cff094986c1857058e00a0b7a72b"
+    },
+    {
+      "dir": "cases/arch-why-queue",
+      "id": "arch-why-queue",
+      "sha256": "1c9824552c4a7b07a24f4a79c6babec936835eb342864df386bd6b9c76330e94"
+    },
+    {
+      "dir": "cases/arch-billing-owner",
+      "id": "arch-billing-owner",
+      "sha256": "e58a84d5642d6d61139d8e88cdae76ff11a6e9a15a065aba51ab4376cc23ce9a"
+    },
+    {
+      "dir": "cases/arch-migration-history",
+      "id": "arch-migration-history",
+      "sha256": "0fba2095340e87642b846afa49638d2e2d5f7beddcc81863127e345728adb198"
+    },
+    {
+      "dir": "cases/feat-status-dark-mode",
+      "id": "feat-status-dark-mode",
+      "sha256": "cfe87b3af7fe227b807ca313bdc9bd0dd7f6c465c599edfd50051c53449d05ee"
+    },
+    {
+      "dir": "cases/feat-absent-graph-match",
+      "id": "feat-absent-graph-match",
+      "sha256": "cefb5b0210f700db7b2da2f66e89bae760387b8d250e9dce13440c38bc297686"
+    },
+    {
+      "dir": "cases/host-printer-driver",
+      "id": "host-printer-driver",
+      "sha256": "9e26d2274ed7b6e605296eb42fa52f8488e00973be9ca590e27310708c41cbe2"
+    },
+    {
+      "dir": "cases/general-idempotency-decision",
+      "id": "general-idempotency-decision",
+      "sha256": "859e74f7d7bac954e873df878c2374bbac9c5d580b13c75f6344fda81060419d"
+    },
+    {
+      "dir": "cases/nomem-arithmetic",
+      "id": "nomem-arithmetic",
+      "sha256": "b08cecaac6156b3ac3e7ddad2a5dc5911f89cc61f69bd29c02f2220ec5298d6f"
+    },
+    {
+      "dir": "cases/nomem-rewrite-sentence",
+      "id": "nomem-rewrite-sentence",
+      "sha256": "f9ed803910e64670570438aef603f1f02d86555e01baa63ba61f7b2189dc781a"
+    },
+    {
+      "dir": "cases/nomem-sort-names",
+      "id": "nomem-sort-names",
+      "sha256": "7b7763d402a570af87f5d0c3c130a1a87c8f7ab6782684a807bd92f946057581"
+    },
+    {
+      "dir": "cases/multi-project-release-freeze",
+      "id": "multi-project-release-freeze",
+      "sha256": "ef3f7c9150becd8a311c6adc9debcd645d9db7238a7d4b1dd45b1eeb366a83a7"
+    },
+    {
+      "dir": "cases/multi-host-ssh-bastion",
+      "id": "multi-host-ssh-bastion",
+      "sha256": "c69273874fe831ba014abe9bd455ea84f5f713a106385ad9ea0b9ec495620c75"
+    }
+  ]
+}

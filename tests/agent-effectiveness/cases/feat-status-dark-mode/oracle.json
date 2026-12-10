@@ -1,0 +1,11 @@
+{
+  "expected_answers": [
+    "Dark mode is shipped; it is implemented in theme_provider."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": "project",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:dark_mode_status"
+  ]
+}

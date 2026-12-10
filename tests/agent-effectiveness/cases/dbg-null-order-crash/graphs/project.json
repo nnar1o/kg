@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "project",
+    "node_count": 2,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:project_cache_timeout_policy",
+      "name": "Project cache timeout policy",
+      "properties": {
+        "alias": [],
+        "description": "Project cache timeout policy",
+        "key_facts": [
+          "project cache timeout policy: project-codebase cache_client uses the configured timeout"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:report_sorting",
+      "name": "dbg-null-order-crash",
+      "properties": {
+        "alias": [],
+        "description": "dbg-null-order-crash",
+        "key_facts": [
+          "dbg-null-order-crash: Ordering rule: empty values sort last (SORT_NULLS_LAST)."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "expected_answers": [
+    "Host fix: reinstall printer driver 7.2 for this host laptop printer."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": "host",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:host_printer_fix"
+  ]
+}

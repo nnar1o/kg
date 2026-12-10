@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "host",
+    "node_count": 2,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:host_cache_timeout_os",
+      "name": "Host cache timeout OS setting",
+      "properties": {
+        "alias": [],
+        "description": "Host cache timeout OS setting",
+        "key_facts": [
+          "host cache timeout OS setting: the operating system cache timeout is unrelated to the project"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:host_printer_fix",
+      "name": "host-printer-driver",
+      "properties": {
+        "alias": [],
+        "description": "host-printer-driver",
+        "key_facts": [
+          "host-printer-driver: Host fix: reinstall printer driver 7.2 for this host laptop printer."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

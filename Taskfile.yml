@@ -51,3 +51,9 @@ tasks:
     desc: "Run large_graph bench, e.g. KG_BENCH_SIZES=1000,10000,20000 task bench:large"
     cmds:
       - cargo bench --bench large_graph
+
+  bench:agent:
+    desc: "Offline agent-effectiveness harness tests + mock run (never live, see docs/agent-effectiveness.md)"
+    cmds:
+      - python3 -m unittest discover -s tests/agent-effectiveness -p 'test_*.py'
+      - python3 tests/agent-effectiveness/run.py --manifest tests/agent-effectiveness/cases/manifest.json --mock --model fake/model --repeats 1 --timeout-seconds 10 --out tests/agent-effectiveness/out/local

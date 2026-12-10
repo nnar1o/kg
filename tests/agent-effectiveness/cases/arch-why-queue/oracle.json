@@ -1,0 +1,11 @@
+{
+  "expected_answers": [
+    "Decision: a job queue was introduced to decouple checkout from payment processing."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": "project",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:queue_decision"
+  ]
+}

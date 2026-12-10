@@ -1,0 +1,8 @@
+{
+  "category": "host-general",
+  "expected_graph": "host",
+  "graph_required": true,
+  "id": "multi-host-ssh-bastion",
+  "pass_threshold": 0.5,
+  "phases": 2
+}

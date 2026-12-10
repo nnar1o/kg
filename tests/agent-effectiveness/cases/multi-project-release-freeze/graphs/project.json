@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "project",
+    "node_count": 2,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:project_cache_timeout_policy",
+      "name": "Project cache timeout policy",
+      "properties": {
+        "alias": [],
+        "description": "Project cache timeout policy",
+        "key_facts": [
+          "project cache timeout policy: project-codebase cache_client uses the configured timeout"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:release_freeze",
+      "name": "multi-project-release-freeze",
+      "properties": {
+        "alias": [],
+        "description": "multi-project-release-freeze",
+        "key_facts": [
+          "multi-project-release-freeze: Release freeze day is Friday for this repository release."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

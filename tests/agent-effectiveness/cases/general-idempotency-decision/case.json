@@ -1,0 +1,8 @@
+{
+  "category": "host-general",
+  "expected_graph": "general",
+  "graph_required": true,
+  "id": "general-idempotency-decision",
+  "pass_threshold": 0.5,
+  "phases": 1
+}

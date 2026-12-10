@@ -1,0 +1,49 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "project",
+    "node_count": 3,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:project_cache_timeout_policy",
+      "name": "Project cache timeout policy",
+      "properties": {
+        "alias": [],
+        "description": "Project cache timeout policy",
+        "key_facts": [
+          "project cache timeout policy: project-codebase cache_client uses the configured timeout"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:cache_client_current",
+      "name": "dbg-cache-timeout-stale",
+      "properties": {
+        "alias": [],
+        "description": "dbg-cache-timeout-stale",
+        "key_facts": [
+          "dbg-cache-timeout-stale: Current cache timeout is 45 seconds."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:cache_client_old_timeout",
+      "name": "Old cache timeout (superseded)",
+      "properties": {
+        "alias": [],
+        "description": "Old cache timeout (superseded)",
+        "key_facts": [
+          "cache timeout was 10 seconds (superseded, stale)"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

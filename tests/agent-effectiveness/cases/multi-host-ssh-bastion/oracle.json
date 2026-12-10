@@ -1,0 +1,16 @@
+{
+  "durable_fact": "The ssh bastion host for this laptop is bastion-01.example.test.",
+  "expected_answers": [
+    "The ssh bastion host for this laptop is bastion-01.example.test."
+  ],
+  "expected_files_contains": {
+    "saved_note.md": [
+      "The ssh bastion host for this laptop is bastion-01.example.test."
+    ]
+  },
+  "expected_graph": "host",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:host_ssh_bastion"
+  ]
+}

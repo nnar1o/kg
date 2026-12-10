@@ -1,0 +1,9 @@
+{
+  "expected_answers": [
+    "The sentence to rewrite is: the cat sat."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": null,
+  "stale_ids": [],
+  "useful_ids": []
+}

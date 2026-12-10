@@ -1,0 +1,11 @@
+{
+  "expected_answers": [
+    "Migration v7 split the orders table column into tenant_id and region."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": "project",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:migration_v7"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "category": "feature",
+  "expected_graph": "project",
+  "graph_required": true,
+  "id": "feat-absent-graph-match",
+  "pass_threshold": 0.5,
+  "phases": 1
+}

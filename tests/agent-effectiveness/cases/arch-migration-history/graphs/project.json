@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "project",
+    "node_count": 2,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:project_cache_timeout_policy",
+      "name": "Project cache timeout policy",
+      "properties": {
+        "alias": [],
+        "description": "Project cache timeout policy",
+        "key_facts": [
+          "project cache timeout policy: project-codebase cache_client uses the configured timeout"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:migration_v7",
+      "name": "arch-migration-history",
+      "properties": {
+        "alias": [],
+        "description": "arch-migration-history",
+        "key_facts": [
+          "arch-migration-history: Migration v7 split the orders table column into tenant_id and region."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

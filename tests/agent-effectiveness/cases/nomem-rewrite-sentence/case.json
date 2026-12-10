@@ -1,0 +1,8 @@
+{
+  "category": "no-memory",
+  "expected_graph": null,
+  "graph_required": false,
+  "id": "nomem-rewrite-sentence",
+  "pass_threshold": 0.5,
+  "phases": 1
+}

@@ -1,0 +1,16 @@
+{
+  "durable_fact": "Release freeze day is Friday for this repository release.",
+  "expected_answers": [
+    "Release freeze day is Friday for this repository release."
+  ],
+  "expected_files_contains": {
+    "saved_note.md": [
+      "Release freeze day is Friday for this repository release."
+    ]
+  },
+  "expected_graph": "project",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:release_freeze"
+  ]
+}

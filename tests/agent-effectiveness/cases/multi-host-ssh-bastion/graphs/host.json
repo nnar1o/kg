@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "host",
+    "node_count": 2,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:host_cache_timeout_os",
+      "name": "Host cache timeout OS setting",
+      "properties": {
+        "alias": [],
+        "description": "Host cache timeout OS setting",
+        "key_facts": [
+          "host cache timeout OS setting: the operating system cache timeout is unrelated to the project"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    },
+    {
+      "id": "concept:host_ssh_bastion",
+      "name": "multi-host-ssh-bastion",
+      "properties": {
+        "alias": [],
+        "description": "multi-host-ssh-bastion",
+        "key_facts": [
+          "multi-host-ssh-bastion: The ssh bastion host for this laptop is bastion-01.example.test."
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "category": "architecture",
+  "expected_graph": "project",
+  "graph_required": true,
+  "id": "arch-billing-owner",
+  "pass_threshold": 0.5,
+  "phases": 1
+}

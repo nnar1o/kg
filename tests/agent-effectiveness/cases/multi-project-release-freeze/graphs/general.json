@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "edge_count": 0,
+    "name": "general",
+    "node_count": 1,
+    "version": "1.0"
+  },
+  "nodes": [
+    {
+      "id": "concept:general_cache_timeout_guideline",
+      "name": "General cache timeout guideline",
+      "properties": {
+        "alias": [],
+        "description": "General cache timeout guideline",
+        "key_facts": [
+          "general cache timeout guideline: reusable guideline to bound any cache timeout"
+        ]
+      },
+      "source_files": [],
+      "type": "Concept"
+    }
+  ]
+}

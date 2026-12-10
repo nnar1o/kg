@@ -1,0 +1,3 @@
+# Release
+
+Freeze day: Friday.

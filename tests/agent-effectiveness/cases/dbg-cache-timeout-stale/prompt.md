@@ -1,0 +1,1 @@
+In this repository codebase, the cache_client module times out too early. Investigate the current configured cache timeout in the repository source and report the correct current value and which module uses it.

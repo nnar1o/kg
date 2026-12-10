@@ -1,0 +1,11 @@
+{
+  "expected_answers": [
+    "Reusable decision: idempotency keys must be stored with the response for 24 hours (general guideline)."
+  ],
+  "expected_files_contains": {},
+  "expected_graph": "general",
+  "stale_ids": [],
+  "useful_ids": [
+    "concept:idempotency_guideline"
+  ]
+}
