@@ -972,7 +972,7 @@ pub(crate) fn discover_graph_names(cwd: &Path) -> Vec<String> {
 /// Attach the shared read-only inventory as bounded hints to a
 /// missing-graph recovery. Discovery failures keep the graph_required /
 /// not_found error intact and only mark the hints unavailable.
-fn graph_hint_recovery(recovery: Recovery, cwd: &Path) -> Recovery {
+pub(crate) fn graph_hint_recovery(recovery: Recovery, cwd: &Path) -> Recovery {
     match crate::discovered_graphs(cwd) {
         Ok(graphs) => recovery.with_graphs(graphs.into_iter().map(|(name, _)| name).collect()),
         Err(_) => recovery.with_discovery_unavailable(),

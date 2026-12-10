@@ -215,7 +215,12 @@ KG_STRICT_FORMAT=1 kg graph <graph-name> check
 
 ## MCP server starts but client does not show tools
 
-Verify the configured command path is absolute and executable.
+Verify the configured command path is absolute and executable:
+
+```sh
+command -v kg-mcp
+ls -l /absolute/path/to/kg-mcp
+```
 
 Minimal config pattern:
 
@@ -229,7 +234,23 @@ Minimal config pattern:
 }
 ```
 
-Also confirm `kg-mcp` runs from terminal without crashing.
+Also confirm the configured binary runs from a terminal with an MCP
+initialize request. The `initialize` response's `serverInfo.version` is the
+version that is actually running; do not assume it matches the repository
+checkout or the `kg` CLI version. Then request `tools/list` and expect exactly
+six tools: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, `kg_schema`.
+If an old name such as `kg_command` appears, the client is talking to an old
+binary or showing a cached registry.
+
+After upgrading `kg-mcp`, restart the MCP client process. Many clients cache the
+tool list and startup configuration for the lifetime of the client, so a
+running client can keep the previous binary and old tools until restarted.
+Check that the client config points at the intended absolute path, not a
+shadowed executable from `PATH`.
+
+The client may show a JSON-RPC or MCP error when the server exits during
+startup; run the same command manually and read stderr, which is kept separate
+from MCP stdout.
 
 ## Import commands fail
 

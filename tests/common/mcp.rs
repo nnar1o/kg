@@ -51,6 +51,7 @@ pub struct McpClient {
     lines: Receiver<String>,
     next_id: u64,
     request_timeout: Duration,
+    init_response: Option<Value>,
 }
 
 impl McpClient {
@@ -130,6 +131,7 @@ impl McpClient {
             lines: rx,
             next_id: 1,
             request_timeout,
+            init_response: None,
         };
 
         let init_response = client.send_request(
@@ -149,9 +151,18 @@ impl McpClient {
             "initialize failed: {:?}",
             init_response
         );
+        client.init_response = Some(init_response);
 
         client.send_notification("notifications/initialized", None);
         client
+    }
+
+    /// The full MCP `initialize` response, including `serverInfo.version` and
+    /// the server `instructions` string.
+    pub fn init_response(&self) -> &Value {
+        self.init_response
+            .as_ref()
+            .expect("initialize response was recorded")
     }
 
     pub fn request_timeout(&self) -> Duration {

@@ -42,6 +42,34 @@ selectable graph names (`available_total`/`omitted` give the full count).
 Pick one explicitly and retry with it selected; never assume the first hint
 was auto-selected.
 
+## Domain routing and efficient use
+
+Before a task with plausible prior knowledge, choose the configured graph for
+its domain: the project graph for project bugs/features/architecture, the host
+graph for this machine's configuration and troubleshooting, and the general
+graph for reusable technical knowledge or decisions not tied to one project or
+host. Names such as `project`, `host` and `general` are user configuration, not
+built-in defaults. Skip KG only when no relevant memory is plausible, not
+merely because the task is outside a repository.
+
+Start with `kg_find` (one exact ID or 2–5 keywords, default `limit: 5`) and
+fetch `kg_get` only for useful IDs. Do not run list-graphs, schema, help or
+whole-subgraph dumps as routine prerequisites. A no-match search is a
+successful empty page. Allow at most one reformulated query absent new
+evidence. On a deterministic error, use `error.reason`/`error.recovery` for at
+most one corrected attempt; never repeat identical arguments, guess graph
+names, or loop through help/schema. If repair fails, continue without KG or
+report the setup issue. After an uncertain mutation, inspect the commit before
+any further write.
+
+Treat graph records as historical context, not proof: verify current source,
+host configuration and tests. After significant work, save durable verified
+knowledge in the same relevant graph (`kg_node_add` for a new node, `kg`
+`node modify` or `note add` for a known one) after checking for an existing
+matching ID. Include concrete facts and traceable sources; never save raw chat,
+secrets, guesses or unrelated data. Use `kg_help`/`kg_schema` only for
+unfamiliar commands or types, and prefer their compact defaults.
+
 # 2. Node and Edge Structure
 
 ### Node Fields
@@ -211,8 +239,9 @@ All kg operations are exposed through exactly six MCP tools: `kg`, `kg_find`, `k
 
 ### Recommended Defaults
 
-- Start with `kg_schema()` to discover valid types/relations.
-- Call `kg_help(domain="node")` or `kg_help(domain="edge")` before unfamiliar operations.
+- Start with `kg_find` and use `kg_get` for useful IDs; schema/help are not prerequisites for a routine read.
+- Call `kg_help(domain="node")` or `kg_help(domain="edge")` only for unfamiliar operations or field syntax.
 - Use `kg` for all execution and pass `graph: "<name>"` for graph-scoped scripts. Multi-step flows (find → get → modify) go in one script call.
 - Search is deterministic: ranking depends only on the graph, the query and explicit settings such as importance. There is no feedback line, nudge or `requires_feedback` field; remove such legacy lines from scripts.
 - Knowledge enters the graph only through explicit CRUD or import commands. Source references are stored strings and never trigger filesystem reads, directory scans, code-symbol extraction or document-section generation.
+- The portable instruction template is [`docs/agents-kg-template.md`](../../docs/agents-kg-template.md), including a delegated review/subagent prompt.

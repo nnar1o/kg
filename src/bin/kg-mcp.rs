@@ -294,8 +294,8 @@ impl KgMcpServer {
         Parameters(args): Parameters<KgPromptArgs>,
     ) -> Result<GetPromptResult, McpError> {
         let text = format!(
-            "Use kg MCP tools to achieve this goal on graph `{}`: {}. First call `kg_schema` and `kg <graph> stats`, then `kg <graph> node find` to discover, then do safe mutations, and finally run `kg <graph> check`. Use `kg_help <domain>` for detailed usage.",
-            args.graph, args.goal
+            "Use kg MCP tools to achieve this goal on graph `{}`: {}. First decide whether prior knowledge is plausible; if so, call `kg_find` with one exact ID or 2-5 keywords (default limit 5), then `kg_get` only for useful IDs. Do not call schema, help, list-graphs or stats as routine prerequisites. If the search has no match, continue normal investigation; allow at most one reformulated query absent new evidence. Use `graph: \"{}\"` for graph-scoped commands. For mutations, discover the existing ID first, apply one explicit change, and verify it with `kg_get` or `kg <graph> check`. On a deterministic error, use `error.reason`/`error.recovery` for at most one corrected attempt; never repeat identical arguments or loop through help/schema. Treat graph records as historical context and verify them against current source, configuration and tests.",
+            args.graph, args.goal, args.graph
         );
         Ok(GetPromptResult {
             description: Some("Recommended workflow for safe kg edits".to_owned()),
@@ -327,7 +327,10 @@ IMPORTANT RULES:
 - Provide context: show what already exists in the graph
 - Accept partial information - even 1 fact is better than none
 - Mark user-provided content with --source "user-input"
+- Search for an existing matching ID before adding a node; do not create a duplicate
+- If a command fails, use error.reason/error.recovery for at most one corrected attempt; never repeat identical arguments
 - After adding nodes, verify with `kg <graph> node get`
+- Do not save raw chat, secrets or speculative guesses; only the confirmed gap content
 
 Example question for missing description:
 "Węzeł '{}' nie ma opisu. Co to jest w 1-2 zdaniach?"
@@ -363,7 +366,7 @@ impl ServerHandler for KgMcpServer {
                 website_url: None,
             },
             instructions: Some(
-                "Prefer kg_find and kg_get for simple typed reads (omit `graph` to use the configured default). Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax. Use kg_node_add for typed create-only node creation with literal field values."
+                "Choose the configured graph matching the task domain (project/host/general are user configuration, not built-in defaults). Start with kg_find (one exact ID or 2-5 keywords, default limit 5) and use kg_get only for useful IDs; use the kg tool for scripts and full CLI coverage. Do not require list-graphs, schema, help or stats before a routine read. A no-match is not an error; allow at most one reformulation. On deterministic errors use error.reason/error.recovery for at most one corrected attempt and never repeat identical arguments. Treat records as historical and verify current source, configuration and tests. Save durable verified knowledge explicitly with kg_node_add or kg node modify/note add after checking for duplicates; there is no automatic indexing."
                     .to_owned(),
             ),
         }

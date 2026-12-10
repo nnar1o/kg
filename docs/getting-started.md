@@ -138,7 +138,23 @@ Minimal client config example:
 }
 ```
 
-See full details: [`docs/mcp.md`](mcp.md)
+A good first call is a typed search, not schema/help discovery:
+
+```text
+kg_find(query: "refrigerator", graph: "fridge")
+kg_get(id: "concept:refrigerator", graph: "fridge")
+```
+
+Choose the configured graph that matches the task: project knowledge in the
+project graph, machine configuration in the host graph, reusable technical
+knowledge in the general graph. Names are user configuration, not built-in
+defaults. A no-match result is not an error; continue with normal
+investigation. Store durable verified knowledge explicitly after significant
+work, and do not save raw chat or guesses.
+
+Copy the project/global instruction block and the delegated review template
+from [`agents-kg-template.md`](agents-kg-template.md) into your agent
+instructions. See full server details: [`docs/mcp.md`](mcp.md).
 
 ## 7) If something is unclear
 

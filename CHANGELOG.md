@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
-<### Added
+### Added
+- Portable kg agent guidance (`docs/agents-kg-template.md`) with domain
+  routing for configured project/host/general graphs, a typed-read-first
+  workflow, a one-reformulation/one-correction retry bound, current-source
+  verification and an explicit durable-write policy. The shipped skill,
+  quickstart, server instructions, `kg init --target mcp` output, MCP workflow
+  prompt and troubleshooting now follow the same rules; schema/help/stats are
+  no longer presented as routine prerequisites, no-match searches are
+  successful, and no automatic indexing or adaptive feedback is claimed.
 - `kg-mcp` resolves a configured instance default graph once at startup
   (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
   so graphless SCL/canonical requests use it without repeating explicit

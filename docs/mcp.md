@@ -9,15 +9,17 @@ If you are new to MCP, start with `kg-mcp` as a local stdio process (no network 
 1. Ensure `kg-mcp` is installed and runnable.
 2. Add it to your MCP client config.
 3. Restart the client and verify tools appear.
-4. Run a simple tool call: `kg_schema` to inspect valid types/relations, `kg_help` with a domain for examples, then `kg` to execute.
+4. Run a simple typed read first: `kg_find` with an exact ID or 2–5 keywords, then `kg_get` only for useful IDs.
 
-Start with `kg_schema` so you can see valid relations, allowed source/target types, and ID prefixes before mutating the graph. Call `kg_help <domain>` (domains: `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all`) for detailed syntax and examples.
+Call `kg_schema` or `kg_help <domain>` (domains: `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all`) only for unfamiliar commands or types; they are not prerequisites for a routine read. For graph-scoped calls, prefer the explicit `graph` argument. Use `kg_help <domain>` for detailed syntax and examples.
 
 Example first command through MCP tool (the explicit `graph` argument is preferred):
 
 ```text
-kg(graph: "fridge", script: "node find refrigerator")
+kg_find(query: "refrigerator", graph: "fridge")
 ```
+
+Graph routing is a workflow choice, not automatic classification. See [Portable agent guidance](agents-kg-template.md) for the project/host/general template, retry bound, verification and explicit durable-write policy.
 
 ## Running
 
@@ -71,6 +73,29 @@ Installation stays the same:
 ## Tools (6)
 
 All kg operations are exposed through exactly **six tools**: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, `kg_schema`. The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_find` and `kg_get` are typed one-call reads. `kg_node_add` creates one node with typed fields. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema. Typed tools omit `graph` to use the server's immutable instance default (startup `--graph` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`; restart to change).
+
+### Choosing a graph
+
+Select the configured graph that matches the task domain: the project graph
+for project bugs/features/architecture, the host graph for this machine's
+configuration and troubleshooting, and the general graph for reusable
+technical knowledge or decisions not tied to one project or host. Names such
+as `project`, `host` and `general` are user configuration, not built-in
+defaults. The server never infers intent from the repository or conversation;
+an explicit `graph` argument overrides the instance default, and omitted
+`graph` uses that default. Do not search or write across graphs unless needed,
+and skip KG only when no relevant memory is plausible.
+
+Start with `kg_find` (one exact ID or 2–5 keywords, default `limit: 5`) and
+fetch `kg_get` only for useful IDs. A no-match page is successful, not an
+error. Allow at most one reformulation absent new evidence. On a deterministic
+error use `error.reason`/`error.recovery` for at most one corrected attempt;
+never repeat identical arguments, guess graph names, or loop through
+help/schema. Treat graph records as historical context and verify current
+source, host configuration and tests. Publish durable verified findings
+explicitly in the same relevant graph after significant work, avoiding
+duplicate IDs; never blindly repeat a write. The copyable project/global and
+delegated review template is [`agents-kg-template.md`](agents-kg-template.md).
 
 ### `kg_find` — Typed search
 
@@ -496,10 +521,13 @@ Returns valid node types, relations, ID prefixes, and edge rules. No parameters.
 ### Usage flow
 
 ```
-kg_schema()                              → discover valid types/relations
-kg_help(domain="node")                   → learn node CRUD with examples
-kg(graph="fridge", script="node find 'compressor'") → execute
+kg_find(query: "compressor", graph: "fridge")  → one direct typed search
+kg_get(id: "concept:compressor", graph: "fridge") → fetch only useful IDs
+kg(graph: "fridge", script: "node modify concept:compressor --importance 0.9") → explicit write
 ```
+
+Use `kg_schema()` or `kg_help(domain: "node")` only when an operation or field
+type is unfamiliar. Routine reads do not require a schema/help/stats call first.
 
 ## Resources
 
@@ -519,7 +547,10 @@ Ready-to-copy ingestion prompt: [`docs/ai-prompt-graph-from-docs.md`](ai-prompt-
 
 ## Common issues
 
-- Tools not visible in client: verify command path and restart the client process.
+- Tools not visible in client: verify the configured absolute command path is
+  executable, read `serverInfo.version` from the MCP `initialize` response and
+  `tools/list` (expect exactly the six names above), then restart the client
+  after an upgrade. A client can cache the previous tool registry.
 - A `feedback ...` line or a former `--skip-feedback`/`--with-feedback` flag is
   rejected as unsupported; remove it from the script or flags.
 - Unexpected graph format behavior: check whether runtime is using default `.kg` mode or `--legacy` JSON mode.

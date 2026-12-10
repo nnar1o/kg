@@ -1,0 +1,111 @@
+{
+  "schema": "kg-agent-guidance-contract-v1",
+  "note": "Scripted contract fixture. It proves the supported tool flow and generated guidance; it does not measure live LLM compliance (that is sprint 017).",
+  "graphs": {
+    "project_demo": [
+      {
+        "id": "bug:login_timeout",
+        "type": "Bug",
+        "name": "Login timeout",
+        "description": "Login request times out after 30 seconds",
+        "domain_area": "auth",
+        "provenance": "U",
+        "sources": ["DOC docs/auth/login.md"],
+        "facts": ["Observed on the staging deployment"]
+      },
+      {
+        "id": "feature:sso_login",
+        "type": "Feature",
+        "name": "SSO login",
+        "description": "Single sign-on for the login page",
+        "domain_area": "auth",
+        "provenance": "D",
+        "sources": ["DOC docs/auth/sso.md"],
+        "facts": []
+      }
+    ],
+    "host_demo": [
+      {
+        "id": "convention:kernel_lts",
+        "type": "Convention",
+        "name": "Kernel LTS policy",
+        "description": "This machine runs the current LTS kernel",
+        "domain_area": "host",
+        "provenance": "U",
+        "sources": ["DOC docs/host/kernel.md"],
+        "facts": ["Updated at every LTS release"]
+      }
+    ],
+    "general_demo": [
+      {
+        "id": "concept:retry_backoff",
+        "type": "Concept",
+        "name": "Retry backoff",
+        "description": "Exponential backoff with jitter for retries",
+        "domain_area": "reliability",
+        "provenance": "D",
+        "sources": ["DOC docs/general/retries.md"],
+        "facts": ["Cap attempts at five"]
+      }
+    ]
+  },
+  "routes": [
+    {
+      "domain": "project",
+      "graph": "project_demo",
+      "query": "login timeout",
+      "expected_id": "bug:login_timeout",
+      "wrong_graph": "host_demo"
+    },
+    {
+      "domain": "host",
+      "graph": "host_demo",
+      "query": "kernel lts",
+      "expected_id": "convention:kernel_lts",
+      "wrong_graph": "general_demo"
+    },
+    {
+      "domain": "general",
+      "graph": "general_demo",
+      "query": "retry backoff",
+      "expected_id": "concept:retry_backoff",
+      "wrong_graph": "project_demo"
+    }
+  ],
+  "no_match": {
+    "graph": "project_demo",
+    "query": "zzzz-no-such-topic-zzzz",
+    "alternate_query": "also-not-present-anywhere"
+  },
+  "no_memory": {
+    "task": "rename a local variable in one file",
+    "expected_tool_calls": 0
+  },
+  "failure_recovery": {
+    "graph": "project_demo",
+    "bad_script": "add bug:new_issue --name",
+    "corrected_script": "add bug:new_issue --name \"New issue\" --description \"Corrected create\" --provenance U --source \"DOC docs/auth/new.md\"",
+    "expected_reason": "missing_field",
+    "expected_id": "bug:new_issue"
+  },
+  "delegated_review": {
+    "graph": "project_demo",
+    "query": "login timeout",
+    "expected_id": "bug:login_timeout"
+  },
+  "cross_session": {
+    "graph": "project_demo",
+    "id": "decision:session_store",
+    "node": {
+      "type": "Decision",
+      "name": "Session store",
+      "description": "Sessions are stored in the local cache",
+      "domain_area": "auth",
+      "provenance": "U",
+      "sources": ["DOC docs/auth/session.md"],
+      "facts": ["Cross-session evidence fact"],
+      "importance": 0.7
+    },
+    "note": "Cross-session note kept with the decision"
+  }
+}

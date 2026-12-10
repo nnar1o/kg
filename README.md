@@ -99,6 +99,19 @@ restart. Without any configuration, graph-scoped commands still require an
 explicit selection (`graph_required`). Full details and limits:
 [`docs/mcp.md`](docs/mcp.md)
 
+For a task with plausible prior knowledge, start with a typed read rather than
+schema discovery:
+
+```text
+kg_find(query: "login timeout", graph: "project")
+kg_get(id: "bug:login_timeout", graph: "project")
+```
+
+For project/host/general routing, the retry bound, current-source verification
+and the explicit durable-write rule, copy
+[`docs/agents-kg-template.md`](docs/agents-kg-template.md) into your global and
+project agent instructions.
+
 Full MCP setup and reference: [`docs/mcp.md`](docs/mcp.md)
 
 ## SCL quickstart
@@ -284,11 +297,21 @@ Minimal project-level prompt:
 
 ```text
 You are connected to kg-mcp.
-Project graph name: payments.
-Use this graph for relevant reads and updates in this project.
-If you notice important missing information that is grounded in the available docs or conversation context, update the graph as part of your work.
-If uncertain, ask or add a note instead of inventing facts.
+For this repository the project graph is `payments`; query it first with
+kg_find (exact ID or 2-5 keywords, limit 5) before investigating a relevant
+bug, feature or architecture task. Use kg_get only for useful IDs.
+The graph is historical context: verify current source, configuration and
+tests before treating it as fact.
+If a search has no match, continue without KG; do not retry identical calls
+or request schema/help as a routine prerequisite.
+After significant work, save verified durable facts in `payments` with
+kg_node_add (new node) or kg node modify / note add (existing node), after
+checking for a duplicate ID. Never save raw chat, secrets or guesses.
 ```
+
+The full project/global block, explicit graph examples and delegated
+review/subagent template are in
+[`docs/agents-kg-template.md`](docs/agents-kg-template.md).
 
 ## Tips
 

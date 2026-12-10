@@ -34,6 +34,9 @@ Hard rules:
 9) At the end, run strict validation once:
    - KG_STRICT_FORMAT=1 kg graph <GRAPH_NAME> check
 10) Do not delete existing nodes/edges unless explicitly asked.
+11) If a command fails, use error.reason/error.recovery for at most one
+    corrected attempt; never repeat identical arguments or loop through
+    schema/help.
 
 Execution workflow:
 Step A: Plan
@@ -68,7 +71,8 @@ Step D: Final review
 Output format requirements:
 - Show exact commands you executed.
 - After each batch provide a short changelog (nodes/edges/notes added).
-- If any command fails, include error and your fix.
+- If a command fails, include the typed error and the single correction
+  attempted; do not loop or repeat identical arguments.
 ```
 
 ## Optional: safer first run

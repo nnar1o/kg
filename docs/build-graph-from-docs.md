@@ -4,6 +4,11 @@ Use this guide when you have raw project docs and want to create a clean, useful
 
 This flow works both manually in CLI and through an AI client connected to `kg-mcp`.
 
+For the agent instruction block that chooses between project, host and general
+graphs before investigating, see [`agents-kg-template.md`](agents-kg-template.md).
+This guide covers only deliberate doc-to-graph ingestion; `kg` does not scan
+directories or index documents automatically.
+
 ## 1) Define scope before adding anything
 
 Decide what this graph is for:

@@ -11,7 +11,7 @@ use std::path::Path;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::app::contract::{AppError, AppResult};
+use crate::app::contract::{AppError, AppResult, ErrorReason, Recovery, RecoveryAction};
 use crate::app::graph_node_edge::{parse_match_mode, resolve_existing_node_id};
 use crate::graph::Node;
 use crate::mcp::scope::{ScopeError, graph_required_message, initial_graph};
@@ -248,7 +248,18 @@ fn open_readonly(
     };
     match SearchSession::open_readonly(cwd, &graph, false) {
         Ok(session) => Ok((graph, session)),
-        Err(error) => Err(error_dto(error, Some(graph))),
+        Err(mut error) => {
+            // A missing explicit graph carries the same bounded inventory
+            // hints as the script path, so a typed read can be repaired once
+            // without guessing a graph name.
+            if error.reason == Some(ErrorReason::GraphNotFound) {
+                error.recovery = Some(Box::new(crate::mcp::script::graph_hint_recovery(
+                    Recovery::new(RecoveryAction::SelectGraph),
+                    cwd,
+                )));
+            }
+            Err(error_dto(error, Some(graph)))
+        }
     }
 }
 

@@ -1067,3 +1067,495 @@ fn workflow_cli_and_mcp_contract_matches_documented_quickstart() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Scenario 7: project-aware agent guidance (sprint-015-story-project-aware-agent-guidance)
+//
+// These are scripted contract cases: they prove the supported tool flow and
+// generated guidance, not live LLM compliance. Live compliance is evaluated
+// separately in sprint 017.
+// ---------------------------------------------------------------------------
+
+const GUIDANCE_FIXTURE: &str = "guidance-contract.json";
+
+/// Compare prose assertions independently of line wrapping.
+fn normalized(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn guidance_fixture() -> Value {
+    let path = fixture_path(GUIDANCE_FIXTURE);
+    serde_json::from_str(&fs::read_to_string(&path).expect("read guidance fixture"))
+        .expect("parse guidance fixture")
+}
+
+fn seed_guidance_graphs(client: &mut McpClient, fixture: &Value) {
+    let graphs = fixture["graphs"].as_object().expect("fixture graphs");
+    for (graph, nodes) in graphs {
+        create_graph(client, graph);
+        for node in nodes.as_array().expect("fixture nodes") {
+            let mut args = node.as_object().expect("node object").clone();
+            args.insert("graph".to_owned(), json!(graph));
+            let response = client.call_tool("kg_node_add", Value::Object(args));
+            assert!(
+                !McpClient::tool_is_error(&response),
+                "seed {graph} failed: {}",
+                McpClient::tool_text(&response)
+            );
+        }
+    }
+}
+
+fn typed_hits(response: &Value) -> Vec<String> {
+    McpClient::structured_content(response)
+        .and_then(|content| content["hits"].as_array())
+        .map(|hits| {
+            hits.iter()
+                .filter_map(|hit| hit["id"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn guidance_routes_project_host_and_general_to_matching_graph() {
+    let fixture = guidance_fixture();
+    let (_dir, mut client) = setup();
+    seed_guidance_graphs(&mut client, &fixture);
+
+    let routes = fixture["routes"].as_array().expect("routes");
+    assert_eq!(routes.len(), 3, "fixture must cover all three domains");
+
+    for route in routes {
+        let domain = route["domain"].as_str().expect("domain");
+        let graph = route["graph"].as_str().expect("graph");
+        let query = route["query"].as_str().expect("query");
+        let expected_id = route["expected_id"].as_str().expect("expected id");
+        let wrong_graph = route["wrong_graph"].as_str().expect("wrong graph");
+
+        // One direct lookup in the domain graph: no list/schema/help call.
+        let response = client.call_tool("kg_find", json!({ "query": query, "graph": graph }));
+        assert!(
+            !McpClient::tool_is_error(&response),
+            "{domain} lookup failed: {}",
+            McpClient::tool_text(&response)
+        );
+        assert!(
+            typed_hits(&response).iter().any(|id| id == expected_id),
+            "{domain} graph {graph} did not return {expected_id}: {}",
+            McpClient::tool_text(&response)
+        );
+
+        // The wrong graph must not satisfy the domain query.
+        let wrong = client.call_tool("kg_find", json!({ "query": query, "graph": wrong_graph }));
+        assert!(!McpClient::tool_is_error(&wrong));
+        assert!(
+            !typed_hits(&wrong).iter().any(|id| id == expected_id),
+            "{domain} knowledge leaked into {wrong_graph}"
+        );
+    }
+}
+
+#[test]
+fn guidance_no_match_is_successful_and_no_memory_task_plans_no_call() {
+    let fixture = guidance_fixture();
+    let (_dir, mut client) = setup();
+    seed_guidance_graphs(&mut client, &fixture);
+
+    let no_match = &fixture["no_match"];
+    let graph = no_match["graph"].as_str().expect("graph");
+    let query = no_match["query"].as_str().expect("query");
+    let alternate = no_match["alternate_query"].as_str().expect("alternate");
+
+    // Initial relevant search plus at most one reformulation: both succeed.
+    for text in [query, alternate] {
+        let response = client.call_tool("kg_find", json!({ "query": text, "graph": graph }));
+        assert!(
+            !McpClient::tool_is_error(&response),
+            "a no-match must stay successful: {}",
+            McpClient::tool_text(&response)
+        );
+        let content = McpClient::structured_content(&response).expect("typed content");
+        assert_eq!(content["returned"], 0, "{content}");
+        assert_eq!(content["status"], "ok", "{content}");
+    }
+
+    // The scripted contract for a task with no plausible memory is zero calls.
+    assert_eq!(fixture["no_memory"]["expected_tool_calls"], 0);
+
+    let template = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/agents-kg-template.md"),
+    )
+    .expect("read agent template");
+    let template = normalized(&template);
+    assert!(
+        template.contains("Skip KG only when no memory is plausible"),
+        "template must scope the skip rule to plausible memory"
+    );
+    assert!(
+        template.contains("At most one reformulation"),
+        "template must bound retries"
+    );
+}
+
+#[test]
+fn guidance_repairs_a_missing_graph_once_from_valid_hints() {
+    let fixture = guidance_fixture();
+    let (_dir, mut client) = setup();
+    seed_guidance_graphs(&mut client, &fixture);
+
+    let response = client.call_tool(
+        "kg_find",
+        json!({ "query": "kernel lts", "graph": "missing_graph_xyz" }),
+    );
+    assert!(McpClient::tool_is_error(&response));
+    let content = McpClient::structured_content(&response).expect("typed error");
+    let error = &content["error"];
+    assert_eq!(error["code"], "not_found", "{error}");
+    assert_eq!(error["reason"], "graph_not_found", "{error}");
+    assert_eq!(error["recovery"]["action"], "select_graph", "{error}");
+    let hints = error["recovery"]["graphs"]
+        .as_array()
+        .expect("bounded graph hints");
+    assert!(
+        hints.iter().any(|name| name == "host_demo"),
+        "hints must list the selectable host graph: {error}"
+    );
+
+    // One explicit correction using a returned hint; no guessed graph.
+    let chosen = hints
+        .iter()
+        .find(|name| name.as_str() == Some("host_demo"))
+        .and_then(Value::as_str)
+        .expect("host hint");
+    let corrected = client.call_tool("kg_find", json!({ "query": "kernel lts", "graph": chosen }));
+    assert!(!McpClient::tool_is_error(&corrected));
+    assert!(
+        typed_hits(&corrected)
+            .iter()
+            .any(|id| id == "convention:kernel_lts")
+    );
+}
+
+#[test]
+fn guidance_uses_one_corrected_attempt_after_a_deterministic_failure() {
+    let fixture = guidance_fixture();
+    let (_dir, mut client) = setup();
+    seed_guidance_graphs(&mut client, &fixture);
+
+    let recovery = &fixture["failure_recovery"];
+    let graph = recovery["graph"].as_str().expect("graph");
+    let bad_script = recovery["bad_script"].as_str().expect("bad script");
+    let corrected_script = recovery["corrected_script"]
+        .as_str()
+        .expect("corrected script");
+
+    let failed = run_kg_with_graph(&mut client, graph, bad_script);
+    assert!(McpClient::tool_is_error(&failed));
+    let steps = McpClient::structured_content(&failed).expect("steps")["steps"]
+        .as_array()
+        .expect("steps array")
+        .clone();
+    let error = steps
+        .iter()
+        .find(|step| !step["error"].is_null())
+        .expect("error step")["error"]
+        .clone();
+    assert_eq!(error["reason"], recovery["expected_reason"], "{error}");
+    assert_eq!(error["recovery"]["action"], "correct_arguments", "{error}");
+
+    // Exactly one corrected call with changed arguments, then verify.
+    let corrected = run_kg_with_graph(&mut client, graph, corrected_script);
+    assert!(
+        !McpClient::tool_is_error(&corrected),
+        "corrected call failed: {}",
+        McpClient::tool_text(&corrected)
+    );
+    let fetched = client.call_tool(
+        "kg_get",
+        json!({ "id": recovery["expected_id"], "graph": graph }),
+    );
+    assert!(!McpClient::tool_is_error(&fetched));
+    assert!(
+        McpClient::tool_text(&fetched).contains("New issue"),
+        "corrected mutation was not persisted: {}",
+        McpClient::tool_text(&fetched)
+    );
+}
+
+#[test]
+fn guidance_delegated_review_template_is_read_only_and_verifies_diff() {
+    let template = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/agents-kg-template.md"),
+    )
+    .expect("read agent template");
+    let template = normalized(&template);
+    for needle in [
+        "Delegated review / subagent prompt",
+        "kg_find",
+        "current source",
+        "actual diff",
+        "never repeat identical arguments",
+        "Do not save speculative review findings",
+    ] {
+        assert!(template.contains(needle), "template missing: {needle}");
+    }
+
+    // A scripted review performs only typed reads; the graph stays unchanged.
+    let fixture = guidance_fixture();
+    let (dir, mut client) = setup();
+    seed_guidance_graphs(&mut client, &fixture);
+    let graph = fixture["delegated_review"]["graph"]
+        .as_str()
+        .expect("review graph");
+    let path = graph_file(dir.path(), graph, "kg");
+    let before = bytes(&path);
+
+    let found = client.call_tool(
+        "kg_find",
+        json!({
+            "query": fixture["delegated_review"]["query"],
+            "graph": graph
+        }),
+    );
+    assert!(!McpClient::tool_is_error(&found));
+    let fetched = client.call_tool(
+        "kg_get",
+        json!({
+            "id": fixture["delegated_review"]["expected_id"],
+            "graph": graph,
+            "detail": "full"
+        }),
+    );
+    assert!(!McpClient::tool_is_error(&fetched));
+
+    let after = bytes(&path);
+    assert_eq!(before, after, "delegated review must not write the graph");
+}
+
+fn assert_copyable_tool_calls(template: &str) {
+    let mut seen = std::collections::BTreeSet::new();
+    for line in template.lines().map(str::trim) {
+        for tool in ["kg_find", "kg_get", "kg_node_add", "kg"] {
+            let Some(rest) = line.strip_prefix(&format!("{tool}(")) else {
+                continue;
+            };
+            let Some(payload) = rest.strip_suffix(')') else {
+                continue;
+            };
+            let parsed: Value = serde_json::from_str(payload)
+                .unwrap_or_else(|error| panic!("copyable call is not valid JSON: {line}: {error}"));
+            let object = parsed.as_object().expect("object arguments");
+            match tool {
+                "kg_find" => {
+                    assert!(object["query"].is_string(), "kg_find needs query: {line}");
+                }
+                "kg_get" => {
+                    assert!(object["id"].is_string(), "kg_get needs id: {line}");
+                }
+                "kg_node_add" => {
+                    for field in [
+                        "id",
+                        "type",
+                        "name",
+                        "description",
+                        "domain_area",
+                        "provenance",
+                        "sources",
+                    ] {
+                        assert!(
+                            !object[field].is_null(),
+                            "kg_node_add needs {field}: {line}"
+                        );
+                    }
+                }
+                "kg" => {
+                    assert!(object["script"].is_string(), "kg needs script: {line}");
+                }
+                _ => unreachable!(),
+            }
+            seen.insert(tool);
+        }
+    }
+    for tool in ["kg_find", "kg_get", "kg_node_add", "kg"] {
+        assert!(seen.contains(tool), "template has no copyable {tool} call");
+    }
+}
+
+#[test]
+fn guidance_generated_prompts_are_registered_and_route_domains() {
+    let dir = TempDir::new().expect("temp dir");
+    let cwd = dir.path();
+
+    let init = run_cli_ok(cwd, &["init", "--target", "mcp"]);
+    for needle in [
+        "project",
+        "host",
+        "general",
+        "kg_find",
+        "kg_node_add",
+        "no automatic indexing",
+        "agents-kg-template.md",
+    ] {
+        assert!(
+            init.contains(needle),
+            "kg init --target mcp missing {needle}: {init}"
+        );
+    }
+    assert!(
+        !init.contains("Start with `kg_schema`"),
+        "generated guidance still mandates schema discovery: {init}"
+    );
+    assert!(
+        !init.contains("First call `kg_schema`"),
+        "generated guidance still mandates schema discovery: {init}"
+    );
+
+    let template = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/agents-kg-template.md"),
+    )
+    .expect("read agent template");
+    assert_copyable_tool_calls(&template);
+
+    let (_dir, mut client) = setup();
+    let version = client.init_response()["result"]["serverInfo"]["version"]
+        .as_str()
+        .expect("serverInfo.version")
+        .to_owned();
+    assert_eq!(
+        version,
+        env!("CARGO_PKG_VERSION"),
+        "initialized server version must match the connected binary"
+    );
+    let tools = client.list_tools();
+    let mut tool_names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    tool_names.sort_unstable();
+    assert_eq!(
+        tool_names,
+        vec![
+            "kg",
+            "kg_find",
+            "kg_get",
+            "kg_help",
+            "kg_node_add",
+            "kg_schema"
+        ],
+        "tools/list must match the documented inventory"
+    );
+    let instructions = client.init_response()["result"]["instructions"]
+        .as_str()
+        .expect("server instructions")
+        .to_owned();
+    for needle in ["project", "host", "general", "kg_find", "no-match"] {
+        assert!(
+            instructions.contains(needle),
+            "server instructions missing {needle}: {instructions}"
+        );
+    }
+    assert!(
+        !instructions.contains("Use kg_schema to discover"),
+        "server instructions still mandate schema discovery: {instructions}"
+    );
+
+    let prompts = client.send_request("prompts/list", None);
+    let names: Vec<&str> = prompts["result"]["prompts"]
+        .as_array()
+        .expect("prompts")
+        .iter()
+        .filter_map(|prompt| prompt["name"].as_str())
+        .collect();
+    assert!(names.contains(&"kg_workflow_prompt"), "{prompts}");
+    assert_eq!(names.len(), 2, "unexpected prompt inventory: {prompts}");
+
+    let workflow = client.send_request(
+        "prompts/get",
+        Some(json!({
+            "name": "kg_workflow_prompt",
+            "arguments": { "graph": "project_demo", "goal": "fix the login timeout" }
+        })),
+    );
+    let text = workflow["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .expect("prompt text")
+        .to_owned();
+    for needle in [
+        "kg_find",
+        "kg_get",
+        "no match",
+        "reformulated",
+        "error.recovery",
+    ] {
+        assert!(
+            text.contains(needle),
+            "workflow prompt missing {needle}: {text}"
+        );
+    }
+    assert!(
+        !text.contains("First call") && !text.contains("first call"),
+        "workflow prompt still demands a mandatory first discovery call: {text}"
+    );
+}
+
+#[test]
+fn guidance_cross_session_typed_create_read_and_note_reuse() {
+    let fixture = guidance_fixture();
+    let (dir, mut client) = setup();
+    let cross = &fixture["cross_session"];
+    let graph = cross["graph"].as_str().expect("graph");
+    let id = cross["id"].as_str().expect("id");
+    create_graph(&mut client, graph);
+
+    // First session: avoid a duplicate, then create with typed fields.
+    let before = client.call_tool(
+        "kg_find",
+        json!({ "query": "session store", "graph": graph }),
+    );
+    assert!(!McpClient::tool_is_error(&before));
+    assert!(typed_hits(&before).is_empty());
+
+    let mut args = cross["node"].as_object().expect("node").clone();
+    args.insert("graph".to_owned(), json!(graph));
+    args.insert("id".to_owned(), json!(id));
+    let created = client.call_tool("kg_node_add", Value::Object(args));
+    assert!(
+        !McpClient::tool_is_error(&created),
+        "typed create failed: {}",
+        McpClient::tool_text(&created)
+    );
+
+    let note = cross["note"].as_str().expect("note");
+    let attached = run_kg_with_graph(
+        &mut client,
+        graph,
+        &format!("note add {id} --text \"{note}\" --author tester"),
+    );
+    assert!(
+        !McpClient::tool_is_error(&attached),
+        "note add failed: {}",
+        McpClient::tool_text(&attached)
+    );
+    drop(client);
+
+    // Independent session: the verified evidence is reusable.
+    let mut reopened = McpClient::spawn(dir.path());
+    let fetched = reopened.call_tool(
+        "kg_get",
+        json!({ "id": id, "graph": graph, "detail": "full" }),
+    );
+    assert!(!McpClient::tool_is_error(&fetched));
+    let content = McpClient::structured_content(&fetched).expect("typed get");
+    let node = &content["node"];
+    assert_eq!(node["id"], id, "{content}");
+    assert_eq!(node["facts"][0], "Cross-session evidence fact", "{content}");
+    assert_eq!(node["sources"][0], "DOC docs/auth/session.md", "{content}");
+    let notes = node["notes"].as_array().expect("notes");
+    assert!(
+        notes.iter().any(|entry| entry["body"] == note),
+        "note did not survive the session: {content}"
+    );
+}

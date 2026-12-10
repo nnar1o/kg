@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Scoped agent guidance
-The shipped project guidance SHALL distinguish project-specific, host-specific, general reusable knowledge and tasks without plausible memory need; prefer a direct typed search in the appropriate configured graph for relevant work, permit proceeding when knowledge is absent, limit redundant retries, and require verification against current authoritative sources. Guidance SHALL describe configured graph defaults, explicit graph overrides, and optional detail retrieval; routine reads SHALL NOT require schema or help discovery. Knowledge acquisition SHALL remain explicit and verified, with durable conclusions written to the appropriate graph after significant work, never to an unrelated graph.
+Shipped project guidance SHALL distinguish project, host and general knowledge from tasks without plausible memory need. For relevant work it SHALL prefer a direct typed search in the matching configured graph, allow proceeding without knowledge, limit retries, and require current-source verification. It SHALL describe configured defaults and explicit overrides without routine schema/help discovery. Writes SHALL remain explicit and verified, with durable conclusions only in that graph.
 
 #### Scenario: Project task
 - **WHEN** an agent follows the published instructions for a relevant bug or architecture task with a configured graph
