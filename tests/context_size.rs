@@ -1,12 +1,17 @@
-//! Context-cost gate (task 11.5): measure actual UTF-8 byte sizes of CLI and
+//! Context-cost gate (sprint 015): measure actual UTF-8 byte sizes of CLI and
 //! MCP outputs and the evidence coverage of the compact response.
 //!
 //! Byte counts only — no token claims. The full per-query recording lives in
 //! `tests/fixtures/project-memory/context-size.json`, produced by
-//! `measure_context.py`. This test re-measures a representative subset live
+//! `measure_context.py`. This test re-measures representative subsets live
 //! and asserts the evidence-preserving invariants:
+//! - typed MCP reads fit their byte budgets and keep expected ids;
 //! - median evidence coverage of compact find is high;
-//! - MCP compact wire bytes are lower than MCP full wire bytes.
+//! - default compact MCP results fit their documented budget on identical
+//!   inputs, while explicit legacy responses keep the larger previous shape.
+//!
+//! `target/context-size-mcp.json` records the measured actual bytes (p50/p95/
+//! max) for review; it is not a source fixture or a token estimate.
 //!
 //! Note: CLI compact *text* expands depth-1 neighbours within its budget and
 //! can exceed CLI `--full` text bytes on some queries; CLI JSON output is
@@ -84,19 +89,10 @@ fn run_cli(dir: &Path, args: &[&str]) -> Vec<u8> {
     output.stdout
 }
 
-fn median(values: &[usize]) -> f64 {
-    let mut sorted = values.to_vec();
-    sorted.sort_unstable();
-    let mid = sorted.len() / 2;
-    if sorted.len() % 2 == 1 {
-        sorted[mid] as f64
-    } else {
-        (sorted[mid - 1] + sorted[mid]) as f64 / 2.0
-    }
-}
-
-/// Minimal raw stdio MCP client that returns full response-line byte lengths.
-fn mcp_wire_bytes(dir: &Path, queries: &[String], full: bool) -> Vec<usize> {
+/// Minimal raw stdio MCP client that returns complete `CallToolResult` byte
+/// lengths (text + structured content + isError, excluding the JSON-RPC
+/// envelope) for one identical input in default compact and explicit legacy.
+fn mcp_measure(dir: &Path, cases: &[(String, &'static str, Value)]) -> Vec<(usize, usize)> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_kg-mcp"))
         .current_dir(dir)
         .env("HOME", dir)
@@ -137,22 +133,35 @@ fn mcp_wire_bytes(dir: &Path, queries: &[String], full: bool) -> Vec<usize> {
         .expect("write initialized");
     stdin.flush().expect("flush initialized");
 
-    let mut sizes = Vec::new();
-    for query in queries {
-        let script = if full {
-            format!("find {query} --full")
-        } else {
-            format!("find {query}")
-        };
-        let response = send_line(
-            &mut stdin,
-            &mut reader,
-            &json!({
-                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                "params": {"name": "kg", "arguments": {"graph": GRAPH_NAME, "script": script}}
-            }),
-        );
-        sizes.push(response.len());
+    let mut sizes: Vec<(usize, usize)> = Vec::new();
+    let mut id = 2;
+    for (_, tool, args) in cases {
+        for legacy in [false, true] {
+            let mut arguments = args.clone();
+            if legacy {
+                arguments["response_mode"] = json!("legacy");
+            }
+            let response = send_line(
+                &mut stdin,
+                &mut reader,
+                &json!({
+                    "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                    "params": {"name": tool, "arguments": arguments}
+                }),
+            );
+            id += 1;
+            let value: Value = serde_json::from_str(&response).expect("response json");
+            let bytes = serde_json::to_vec(&value["result"])
+                .expect("serialize result")
+                .len();
+            if legacy {
+                if let Some(pair) = sizes.last_mut() {
+                    pair.1 = bytes;
+                }
+            } else {
+                sizes.push((bytes, 0));
+            }
+        }
     }
 
     drop(stdin);
@@ -417,15 +426,86 @@ fn compact_evidence_coverage_is_high_on_representative_queries() {
 }
 
 #[test]
-fn mcp_compact_wire_bytes_are_lower_than_full() {
+fn mcp_compact_wire_bytes_are_bounded_and_legacy_is_larger() {
     let (dir, cases) = setup_workspace();
-    let queries: Vec<String> = cases.into_iter().map(|(q, _)| q).collect();
-    let compact = mcp_wire_bytes(dir.path(), &queries, false);
-    let full = mcp_wire_bytes(dir.path(), &queries, true);
-    let (compact_med, full_med) = (median(&compact), median(&full));
+    let mut measurements = Vec::new();
+    for (query, _) in &cases {
+        measurements.push((
+            format!("find:{query}"),
+            "kg",
+            json!({"graph": GRAPH_NAME, "script": format!("find {query} --full")}),
+        ));
+    }
+    measurements.push((
+        "kql:all-nodes".to_owned(),
+        "kg",
+        json!({"graph": GRAPH_NAME, "script": "kql \"node limit=100\""}),
+    ));
+    measurements.push((
+        "help:schema".to_owned(),
+        "kg_help",
+        json!({"domain": "schema"}),
+    ));
+    measurements.push(("schema:summary".to_owned(), "kg_schema", json!({})));
+
+    let sizes = mcp_measure(dir.path(), &measurements);
+    assert_eq!(sizes.len(), measurements.len());
+
+    let compact: Vec<usize> = sizes.iter().map(|(compact, _)| *compact).collect();
+    let legacy: Vec<usize> = sizes.iter().map(|(_, legacy)| *legacy).collect();
+    for (index, ((compact, legacy), (label, _, _))) in sizes.iter().zip(&measurements).enumerate() {
+        let read_case = label.starts_with("find:") || label.starts_with("kql:");
+        let cap = if read_case { 4096 } else { 2048 };
+        assert!(
+            *compact <= cap,
+            "{label}: compact {} bytes exceeds {cap} (legacy {legacy})",
+            compact
+        );
+        if label.starts_with("kql:") || !read_case {
+            assert!(
+                legacy > compact,
+                "{label}: legacy {legacy} not larger than compact {compact}"
+            );
+        }
+        if label.starts_with("kql:") {
+            assert!(
+                *legacy > 4096,
+                "{label}: legacy fixture not large enough ({legacy} bytes)"
+            );
+        }
+        eprintln!("{label}: compact={compact} legacy={legacy} (bytes)");
+        assert!(index < sizes.len());
+    }
+
+    let compact_p50 = percentile(&compact, 50.0);
+    let compact_p95 = percentile(&compact, 95.0);
+    let compact_max = *compact.iter().max().expect("sizes");
+    let legacy_p50 = percentile(&legacy, 50.0);
+    let evidence = json!({
+        "note": "Serialized CallToolResult bytes (text + structured content + isError), excluding the JSON-RPC envelope; byte counts are not token counts.",
+        "cases": measurements.iter().zip(&sizes).map(|((label, tool, args), (compact, legacy))| json!({
+            "label": label,
+            "tool": tool,
+            "arguments": args,
+            "compact_bytes": compact,
+            "legacy_bytes": legacy,
+        })).collect::<Vec<_>>(),
+        "compact": {"p50": compact_p50, "p95": compact_p95, "max": compact_max},
+        "legacy": {"p50": legacy_p50, "p95": percentile(&legacy, 95.0), "max": legacy.iter().max()},
+    });
+    let evidence_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/context-size-mcp.json");
+    std::fs::write(
+        &evidence_path,
+        serde_json::to_vec_pretty(&evidence).expect("evidence json"),
+    )
+    .expect("write evidence");
     assert!(
-        compact_med < full_med,
-        "MCP compact median wire bytes {compact_med} not below full {full_med}"
+        compact_max <= 4096,
+        "compact max {compact_max} exceeds 4096"
+    );
+    assert!(
+        compact_p50 < legacy_p50,
+        "compact p50 {compact_p50} not below legacy {legacy_p50}"
     );
 }
 
