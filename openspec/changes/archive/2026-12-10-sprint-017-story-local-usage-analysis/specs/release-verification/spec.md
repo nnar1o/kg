@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Read-only longitudinal usage analysis
-The project SHALL provide an opt-in standalone local analyzer of a user-supplied derived usage database, with validated schema mapping, immutable input, explicit denominators and missing-data reporting. It SHALL distinguish actual error rates, retry chains, KG-first coverage, observed cross-session committed knowledge reuse and response-size units from semantic relevance or causal effectiveness. It SHALL NOT collect production telemetry, access raw conversation history automatically, upload private data or claim a verified real schema without evidence.
+The project SHALL provide an opt-in standalone local analyzer of a user-supplied derived usage database, with validated schema mapping, immutable input, explicit denominators and missing-data reporting. It SHALL NOT collect production telemetry, access raw conversation history automatically, upload private data, or claim a verified real schema without evidence.
 
 #### Scenario: Monthly report
 - **WHEN** a valid mapped derived usage database and UTC date window are supplied

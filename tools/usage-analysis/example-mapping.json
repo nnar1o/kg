@@ -1,0 +1,77 @@
+{
+  "mapping_version": "1.0-synthetic",
+  "timestamp_encoding": "iso_utc",
+  "output_unit_default": null,
+  "all_tool_position_base": 1,
+  "session_view_includes_no_kg": true,
+  "reuse_id_source": "observed",
+  "value_mappings": {
+    "outcome": {
+      "ok": ["ok", "success"],
+      "error": ["error", "failed"],
+      "unknown": ["unknown", ""]
+    },
+    "operation": {
+      "read": ["read", "find", "get"],
+      "write": ["write", "add", "create"],
+      "meta": ["meta", "help", "schema"],
+      "legacy": ["legacy", "kg_command", "kg_node_add"],
+      "other": ["other"]
+    }
+  },
+  "graph_bucket_map": {
+    "proj-graph-secret": "project",
+    "host-graph-secret": "host",
+    "general-graph-secret": "general"
+  },
+  "views": {
+    "v_kg": {
+      "call_id": "call_uid",
+      "session_id": "sess",
+      "sequence": "seq",
+      "timestamp": "ts_value",
+      "tool": "tool",
+      "outcome": "result_status",
+      "optional": {
+        "operation": "op",
+        "error_class": "err_class",
+        "error_code": "err_code",
+        "arg_hash": "arg_sha",
+        "graph": "graph_name",
+        "bucket": "bucket",
+        "all_tool_position": "all_pos",
+        "all_tool_count": "all_count",
+        "is_top_level": "is_top",
+        "output_length": "out_len",
+        "output_unit": "out_unit",
+        "result_count": "result_count",
+        "returned_ids": "returned_ids_json",
+        "committed_ids": "committed_ids_json",
+        "client": "client",
+        "server": "server",
+        "model": "model",
+        "version": "version"
+      }
+    },
+    "v_session_kg": {
+      "session_id": "sess",
+      "optional": {
+        "all_tool_count": "all_count_s",
+        "kg_first_rank": "first_rank_s",
+        "is_top_level": "is_top_s",
+        "bucket": "bucket_s"
+      }
+    },
+    "v_errors": {
+      "timestamp": "ts_value",
+      "optional": {"call_id": "call_uid"}
+    },
+    "v_kg_first": {
+      "session_id": "sess",
+      "timestamp": "ts_value",
+      "optional": {}
+    }
+  },
+  "bucket_allowlist": [],
+  "cross_check_views": ["v_errors", "v_kg_first"]
+}

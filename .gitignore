@@ -9,3 +9,7 @@
 /tasks/adaptive-output-fixes-20260515/
 tests/agent-effectiveness/out/
 .slim/deepwork/
+# sprint-017 local usage-analysis output (never commit real reports)
+/usage-output/
+usage-summary.json
+usage-report.md
