@@ -2,7 +2,8 @@
 
 Date: 2026-12-10
 Baseline: `a4a279c` (master, sprint 014 closed)
-Candidate: branch `sprint-015-story-project-aware-agent-guidance`
+Candidate: branch `sprint-015-story-project-aware-agent-guidance`, implementation
+commit `6d6c817`
 
 ## Delivered
 
@@ -86,8 +87,12 @@ budget stories integrate**. At the time of this verification:
   contract.
 
 Writing those statements now would document behavior that is not implemented
-in this branch, so task 1.4 is intentionally left unchecked. Once the two
-budget stories merge, the integration owner must:
+in this branch, so task 1.4 is intentionally left unchecked. `sprint-015-story-
+bounded-read-responses` has committed code (`1703a8a`) but not merged; its
+rewrite of `src/mcp/read.rs` does not retain this branch's typed missing-graph
+hint enrichment, so that behavior must be re-applied during integration and
+covered by the existing `guidance_repairs_a_missing_graph_once_from_valid_hints`
+case. Once the two budget stories merge, the integration owner must:
 
 1. update `docs/mcp.md` typed-read parameters (default 1200/3000-byte budgets,
    `budget_bytes` bounds, omission/`next_offset` semantics, full detail and
