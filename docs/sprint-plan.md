@@ -1,7 +1,7 @@
 # kg roadmap: plan sprintow (draft)
 
 > Historical planning record. The active implementation roadmap is [OpenSpec sprints](../openspec/README.md). Historical `done` labels are not current verification evidence.
-> Interfaces from later UX sprints (feedback, `skip_feedback`, multi-tool MCP surface) were superseded: current MCP exposes exactly `kg`, `kg_help` and `kg_schema`, without a feedback protocol.
+> Interfaces from later UX sprints (feedback, `skip_feedback`, multi-tool MCP surface) were superseded: MCP exposes `kg`, `kg_help` and `kg_schema` plus sprint-014 typed tools (`kg_node_add`; `kg_find`/`kg_get` with typed reads), without a feedback protocol.
 
 Zasady:
 - `kg` pozostaje deterministycznym silnikiem grafu (bez wbudowanego dostepu do providerow LLM).

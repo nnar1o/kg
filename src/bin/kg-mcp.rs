@@ -27,6 +27,7 @@ use clap::Parser;
 
 use kg::mcp::help::get_help;
 use kg::mcp::script::{ScriptMode, ScriptRequest, run_script_with_default};
+use kg::mcp::write::{NodeAddArgs, add_node};
 
 /// Command-line options for the kg MCP stdio server.
 #[derive(Debug, Parser)]
@@ -96,7 +97,8 @@ struct KgPromptArgs {
 struct KgMcpServer {
     cwd: PathBuf,
     /// Immutable instance default graph, resolved once at startup. It is
-    /// never mutated by requests, so scope cannot leak between them.
+    /// never mutated by requests, so scope cannot leak between them; an
+    /// explicit per-call graph always wins for that call only.
     default_graph: Option<String>,
     exec_lock: Arc<Mutex<()>>,
     debug_from_env: bool,
@@ -216,6 +218,29 @@ impl KgMcpServer {
     }
 
     #[tool(
+        name = "kg_node_add",
+        description = "Create one node with typed fields (create-only, no upsert). Required: id, type, name, description, domain_area, provenance, sources. Optional: graph (defaults to the server's configured default graph), confidence, importance, created_at, valid_from, valid_to, facts, aliases. Field values are literal data, never parsed as a script. Returns the normalized id and actual commit state; a duplicate id is a conflict — inspect it with the kg tool (`node get`) and update it with `node modify`, or attach notes with the legacy kg `note add` command."
+    )]
+    fn kg_node_add(
+        &self,
+        Parameters(args): Parameters<NodeAddArgs>,
+    ) -> Result<CallToolResult, McpError> {
+        let _guard = self
+            .exec_lock
+            .lock()
+            .map_err(|_| McpError::internal_error("kg command lock poisoned", None))?;
+
+        let outcome = add_node(&self.cwd, self.default_graph.as_deref(), args);
+
+        Ok(CallToolResult {
+            content: vec![Content::text(outcome.text)],
+            structured_content: Some(outcome.receipt),
+            is_error: Some(outcome.is_error),
+            meta: None,
+        })
+    }
+
+    #[tool(
         name = "kg_help",
         description = "Return detailed manual with examples for a kg domain: node, edge, graph, schema, kql, batch, script, all."
     )]
@@ -315,7 +340,7 @@ impl ServerHandler for KgMcpServer {
                 website_url: None,
             },
             instructions: Some(
-                "Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax."
+                "Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax. Use kg_node_add for typed create-only node creation with literal field values."
                     .to_owned(),
             ),
         }

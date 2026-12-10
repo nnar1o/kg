@@ -68,9 +68,15 @@ Installation stays the same:
 - `install.sh`
 - local `cargo run --bin kg-mcp` during development
 
-## Tools (3)
+## Tools (4)
 
-All kg operations are exposed through **3 tools**. The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
+All kg operations are exposed through **4 tools** (the sprint-014 typed-read
+tools `kg_find`/`kg_get` bring the integrated sprint inventory to exactly six:
+`kg`, `kg_help`, `kg_schema`, `kg_find`, `kg_get`, `kg_node_add`). The `kg`
+script runner handles node/edge CRUD, explicit imports, graph management,
+stats and audit. `kg_help` provides on-demand documentation with examples.
+`kg_schema` returns the live schema. `kg_node_add` creates one node with
+typed fields.
 
 ### `kg` — Script runner
 
@@ -266,17 +272,19 @@ the identical failing call.
 
 #### Migrating from the removed `kg_command` tool
 
-Older clients may reference a `kg_command` tool (or `kg_node_add`). Neither
-is registered by current `kg-mcp` — `tools/list` advertises exactly `kg`,
-`kg_help` and `kg_schema` — and they are intentionally not reintroduced as
-duplicate shell/argv tools. Migrate as follows:
+Older clients may reference a `kg_command` tool. It is not registered by
+current `kg-mcp` — `tools/list` advertises exactly `kg`, `kg_help`,
+`kg_node_add` and `kg_schema` (plus `kg_find`/`kg_get` once sprint-014 typed
+reads land) — and it is intentionally not reintroduced as a duplicate
+shell/argv tool. Migrate as follows:
 
 - `kg_command` with command arguments → `kg` with `script` set to the same
   SCL or canonical lines (semicolon/newline separated), plus the top-level
   `graph` argument when the commands are graph-scoped.
 - `kg_command --help` → `kg_help` with `domain: "node"` (or `"all"`).
-- `kg_node_add` → an SCL `add <id> --name "…"` line inside `kg`, or canonical
-  `kg <graph> node add …`.
+- `kg_node_add` is registered: prefer it for literal create-only node
+  creation (see below); canonical `kg <graph> node add …` via `kg` remains
+  supported with identical semantics.
 
 Calling an unregistered tool name is an MCP protocol error, distinct from a
 semantic tool failure (which is a typed `isError` result). Transport-level
@@ -303,6 +311,86 @@ commands keep their established text contract as the presentation of a typed
   `use` or explicit canonical prefix uses the configured instance default
   when one was resolved at startup; otherwise it fails graph-scoped commands
   with `graph_required` without mutating anything.
+
+### `kg_node_add` — Typed node creation
+
+Creates exactly one node from typed JSON fields. This is the one-call create
+path: field values are literal data (quotes, spaces, semicolons and newlines
+are stored verbatim — nothing is parsed as a script or shell). It never
+upserts: a duplicate id is a `conflict` error, and an uncertain durability
+outcome is reported as `durability_uncertain`, never silently retried.
+
+Required fields: `id` (with matching type marker, e.g. `concept:fridge`),
+`type`, `name`, `description`, `domain_area`, `provenance` (`U`/`D`/`A`/`G`),
+and `sources` (nonempty array of nonblank source references such as
+`"DOC docs/fridge.md"`). Optional: `graph` (explicit scope wins; omit to use
+the server's configured default graph — an explicit graph never falls back
+to another), `confidence` (0..1, default 0.8), `importance` (0..1, default
+0.5), `created_at` (`YYYY-MM-DDTHH:MM:SSZ`, default current UTC),
+`valid_from`/`valid_to` (`YYYY-MM-DD` or UTC timestamp), `facts` and
+`aliases` (string arrays, default empty). Unknown fields, wrong types,
+out-of-range numbers and invalid dates are rejected before any mutation
+with a coded `not_committed` error — no source is invented and no type is
+inferred.
+
+```json
+{
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "type": "Concept",
+  "name": "Smart Fridge",
+  "description": "A fridge that reports itself; semicolons are literal",
+  "domain_area": "kitchen",
+  "provenance": "U",
+  "sources": ["DOC docs/fridge.md"],
+  "confidence": 0.9,
+  "importance": 0.8,
+  "created_at": "2026-01-01T00:00:00Z",
+  "facts": ["keeps food cold"],
+  "aliases": ["smart fridge"]
+}
+```
+
+Success receipt (`structuredContent`; the text content is the same DTO
+rendered, carrying the normalized id):
+
+```json
+{
+  "status": "ok",
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "operation": "node.add",
+  "commit": { "status": "committed" },
+  "warnings": []
+}
+```
+
+Errors are typed tool results (`isError: true`, not protocol errors) with
+`error.code`/`reason`/`recovery` and `commit.status` (`not_committed` or
+`durability_uncertain`) — e.g. a duplicate id:
+
+```json
+{
+  "status": "error",
+  "graph": "fridge",
+  "id": "concept:smart_fridge",
+  "error": {
+    "code": "conflict",
+    "reason": "duplicate_id",
+    "message": "node … already exists …",
+    "recovery": { "action": "check_existing_node" }
+  },
+  "commit": { "status": "not_committed" },
+  "warnings": []
+}
+```
+
+After creation, inspect or update the node through `kg` (`node get`,
+`node modify`), and attach a note with the legacy command:
+
+```text
+kg(graph: "fridge", script: "note add concept:smart_fridge --text \"serviced 2026-01-05\"")
+```
 
 ### `kg_help` — Dynamic documentation
 
