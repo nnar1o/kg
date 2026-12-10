@@ -25,6 +25,11 @@ kg(script: "graph fridge node find refrigerator")
 example scopes both operations to `fridge`. A bare `find refrigerator` or
 `node find refrigerator` without graph selection is rejected.
 
+On `graph_required`, the error's `recovery.graphs` lists at most five
+selectable graph names (`available_total`/`omitted` give the full count).
+Pick one explicitly and retry with it selected; never assume the first hint
+was auto-selected.
+
 # 2. Node and Edge Structure
 
 ### Node Fields

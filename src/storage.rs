@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -52,6 +52,42 @@ impl StorageOutcome {
     }
 }
 
+/// Backend-aware read-only graph inventory: the selectable graphs and the
+/// paths the readonly resolver actually selects for them, plus bounded
+/// diagnostics for candidates that had to be skipped.
+#[derive(Debug, Clone)]
+pub struct GraphInventory {
+    pub graphs: Vec<(String, PathBuf)>,
+    /// Total number of invalid candidates skipped (at most five carry a
+    /// warning below).
+    pub skipped: usize,
+    pub warnings: Vec<Warning>,
+}
+
+#[derive(Debug, Default)]
+struct InventoryDiagnostics {
+    skipped: usize,
+    warnings: Vec<Warning>,
+    /// Candidate names already counted, so the same invalid name seen in
+    /// two recognized roots is only diagnosed once.
+    diagnosed: HashSet<String>,
+}
+
+impl InventoryDiagnostics {
+    fn skip(&mut self, name: &str) {
+        if !self.diagnosed.insert(name.to_owned()) {
+            return;
+        }
+        self.skipped += 1;
+        if self.warnings.len() < 5 {
+            self.warnings.push(Warning {
+                code: warning_code::INVALID_GRAPH_CANDIDATE.to_owned(),
+                message: format!("skipped invalid graph candidate `{name}`"),
+            });
+        }
+    }
+}
+
 pub trait GraphStore {
     /// Path a new graph would be written to, before it exists. Callers take
     /// the writer lock on this path before creating it.
@@ -64,6 +100,16 @@ pub trait GraphStore {
         self.resolve_graph_path(graph)
     }
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>>;
+    /// Full inventory with bounded diagnostics for skipped candidates.
+    /// Stores with a real inventory override this; the default derives it
+    /// from `list_graphs` with no diagnostics.
+    fn list_graphs_with_diagnostics(&self) -> Result<GraphInventory> {
+        Ok(GraphInventory {
+            graphs: self.list_graphs()?,
+            skipped: 0,
+            warnings: Vec::new(),
+        })
+    }
     fn load_graph(&self, path: &Path) -> Result<LoadedGraph>;
     /// Load for a mutation with strict parsing. A graph that would be silently
     /// repaired by a lenient read must fail before any write.
@@ -146,6 +192,13 @@ impl JsonGraphStore {
         self.config
             .as_ref()
             .and_then(|(config_path, config)| config.graph_path(config_path, graph))
+    }
+
+    fn config_alias_names(&self) -> Vec<String> {
+        self.config
+            .as_ref()
+            .map(|(_, config)| config.graphs.keys().cloned().collect())
+            .unwrap_or_default()
     }
 
     /// Migrate a named legacy JSON graph to its native `.kg` target.
@@ -277,6 +330,118 @@ impl JsonGraphStore {
         }
         Ok(None)
     }
+}
+
+/// Recognized inventory roots: the default graph root, `<cwd>/.kg/graphs`
+/// and every configured graph directory. Missing roots are normal; a root
+/// that exists but cannot be read is an IO error surfaced to the caller.
+fn inventory_roots(graph_root: &Path, cwd: &Path, config_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut dirs = vec![graph_root.to_path_buf(), cwd.join(".kg").join("graphs")];
+    dirs.extend(config_dirs.iter().cloned());
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
+/// Collect distinct candidate graph names from the recognized roots plus the
+/// configured alias keys. Only regular files (or symlinks to regular files)
+/// with a backend-supported extension are candidates; directories, dangling
+/// links and non-graph extensions are skipped with bounded diagnostics.
+fn collect_candidate_names(
+    roots: &[PathBuf],
+    alias_names: &[String],
+    extensions: &[&str],
+    diagnostics: &mut InventoryDiagnostics,
+) -> Result<BTreeSet<String>> {
+    let mut names: BTreeSet<String> = alias_names
+        .iter()
+        .filter(|name| !name.is_empty())
+        .cloned()
+        .collect();
+    for root in roots {
+        let entries = match std::fs::read_dir(root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(error).with_context(|| {
+                    format!("failed to list graph directory: {}", root.display())
+                });
+            }
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+                continue;
+            };
+            if !extensions.contains(&ext) {
+                continue;
+            }
+            let Some(stem) = path
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .filter(|stem| !stem.is_empty())
+            else {
+                continue;
+            };
+            // `fs::metadata` follows symlinks (unlike `DirEntry::metadata`):
+            // a link to a regular graph file is a candidate, a dangling
+            // link is not.
+            match std::fs::metadata(&path) {
+                Ok(metadata) if metadata.is_file() => {
+                    names.insert(stem.to_owned());
+                }
+                // Directories with a graph suffix, dangling symlinks and
+                // other non-regular entries are not selectable graphs.
+                _ => diagnostics.skip(stem),
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// Build the shared inventory: every candidate name is resolved through the
+/// same readonly resolver used for reads and validated with the readonly
+/// loader, so an advertised (name, path) pair is exactly what a read would
+/// select. A name whose selected file is unreadable is skipped instead of
+/// silently advertising a different file. Validation results are cached per
+/// canonical path for this one operation (aliases may share a file).
+fn build_inventory(
+    store: &dyn GraphStore,
+    graph_root: &Path,
+    cwd: &Path,
+    config_dirs: &[PathBuf],
+    alias_names: &[String],
+    extensions: &[&str],
+) -> Result<GraphInventory> {
+    let mut diagnostics = InventoryDiagnostics::default();
+    let roots = inventory_roots(graph_root, cwd, config_dirs);
+    let candidates = collect_candidate_names(&roots, alias_names, extensions, &mut diagnostics)?;
+
+    let mut graphs: Vec<(String, PathBuf)> = Vec::new();
+    let mut readable: HashMap<PathBuf, bool> = HashMap::new();
+    for name in candidates {
+        let path = match store.resolve_graph_path_readonly(&name) {
+            Ok(path) => path,
+            Err(_) => {
+                diagnostics.skip(&name);
+                continue;
+            }
+        };
+        let is_readable = *readable
+            .entry(path.clone())
+            .or_insert_with(|| store.load_graph_readonly(&path).is_ok());
+        if is_readable {
+            graphs.push((name, path));
+        } else {
+            diagnostics.skip(&name);
+        }
+    }
+
+    Ok(GraphInventory {
+        graphs,
+        skipped: diagnostics.skipped,
+        warnings: diagnostics.warnings,
+    })
 }
 
 /// Distinguish an absent candidate from a dangling symlink or an IO error.
@@ -693,6 +858,13 @@ impl RedbGraphStore {
             .and_then(|(config_path, config)| config.graph_path(config_path, graph))
     }
 
+    fn config_alias_names(&self) -> Vec<String> {
+        self.config
+            .as_ref()
+            .map(|(_, config)| config.graphs.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
     fn open_db(&self, path: &Path) -> Result<redb::Database> {
         if path.exists() {
             redb::Database::open(path)
@@ -788,45 +960,18 @@ impl GraphStore for JsonGraphStore {
     }
 
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>> {
-        let mut dirs = vec![self.graph_root.clone(), self.cwd.join(".kg").join("graphs")];
-        dirs.extend(self.config_graph_dirs());
-        dirs.sort();
-        dirs.dedup();
+        Ok(self.list_graphs_with_diagnostics()?.graphs)
+    }
 
-        let mut graphs: Vec<(String, PathBuf)> = Vec::new();
-        for dir in dirs {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
-                    continue;
-                };
-                if ext != "json" && ext != "kg" {
-                    continue;
-                }
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                graphs.push((stem.to_owned(), path));
-            }
-        }
-
-        graphs.sort_by(|a, b| {
-            let ext_rank = |path: &Path| -> u8 {
-                match path.extension().and_then(|ext| ext.to_str()) {
-                    Some("kg") => 0,
-                    Some("json") => 1,
-                    _ => 2,
-                }
-            };
-            a.0.cmp(&b.0)
-                .then_with(|| ext_rank(&a.1).cmp(&ext_rank(&b.1)))
-                .then_with(|| a.1.cmp(&b.1))
-        });
-        graphs.dedup_by(|a, b| a.0 == b.0);
-        Ok(graphs)
+    fn list_graphs_with_diagnostics(&self) -> Result<GraphInventory> {
+        build_inventory(
+            self,
+            &self.graph_root,
+            &self.cwd,
+            &self.config_graph_dirs(),
+            &self.config_alias_names(),
+            &["json", "kg"],
+        )
     }
 
     fn load_graph(&self, path: &Path) -> Result<LoadedGraph> {
@@ -949,31 +1094,18 @@ impl GraphStore for RedbGraphStore {
     }
 
     fn list_graphs(&self) -> Result<Vec<(String, PathBuf)>> {
-        let mut dirs = vec![self.graph_root.clone(), self.cwd.join(".kg").join("graphs")];
-        dirs.extend(self.config_graph_dirs());
-        dirs.sort();
-        dirs.dedup();
+        Ok(self.list_graphs_with_diagnostics()?.graphs)
+    }
 
-        let mut graphs: Vec<(String, PathBuf)> = Vec::new();
-        for dir in dirs {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|ext| ext.to_str()) != Some("db") {
-                    continue;
-                }
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                graphs.push((stem.to_owned(), path));
-            }
-        }
-
-        graphs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-        graphs.dedup_by(|a, b| a.0 == b.0);
-        Ok(graphs)
+    fn list_graphs_with_diagnostics(&self) -> Result<GraphInventory> {
+        build_inventory(
+            self,
+            &self.graph_root,
+            &self.cwd,
+            &self.config_graph_dirs(),
+            &self.config_alias_names(),
+            &["db"],
+        )
     }
 
     fn load_graph(&self, path: &Path) -> Result<LoadedGraph> {
@@ -1429,5 +1561,228 @@ mod tests {
                 .is_none(),
             "reader A must not use writer B's index"
         );
+    }
+
+    fn write_json_graph(path: &Path, name: &str) {
+        let graph = GraphFile::new(name);
+        std::fs::write(
+            path,
+            serde_json::to_string_pretty(&graph).expect("serialize graph fixture"),
+        )
+        .expect("write json graph fixture");
+    }
+
+    fn snapshot_bytes(paths: &[PathBuf]) -> Vec<(PathBuf, Vec<u8>)> {
+        paths
+            .iter()
+            .map(|path| {
+                (
+                    path.clone(),
+                    std::fs::read(path).expect("snapshot graph bytes"),
+                )
+            })
+            .collect()
+    }
+
+    fn assert_bytes_unchanged(before: &[(PathBuf, Vec<u8>)]) {
+        for (path, bytes) in before {
+            assert_eq!(
+                &std::fs::read(path).expect("reread graph bytes"),
+                bytes,
+                "graph bytes changed for {}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn json_inventory_advertises_only_readable_graphs_matching_the_resolver() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cwd = dir.path().join("ws");
+        // The usual deployment shape: the default graph root is the
+        // workspace graph directory itself (HOME == cwd for MCP sessions).
+        let root = cwd.join(".kg").join("graphs");
+        std::fs::create_dir_all(&root).expect("graph root");
+        let store = JsonGraphStore::new_with_config(&cwd, &root, None, false).expect("json store");
+
+        let valid_kg = root.join("valid_kg.kg");
+        store
+            .save_graph(&valid_kg, &GraphFile::new("valid_kg"))
+            .expect("save native graph");
+        let valid_json = root.join("valid_json.json");
+        write_json_graph(&valid_json, "valid_json");
+        let valid_in_cwd = cwd.join(".kg").join("graphs").join("valid_in_cwd.kg");
+        store
+            .save_graph(&valid_in_cwd, &GraphFile::new("valid_in_cwd"))
+            .expect("save cwd graph");
+
+        std::fs::create_dir_all(root.join(".git")).expect(".git dir");
+        std::fs::write(root.join("README.md"), "# not a graph\n").expect("readme");
+        std::fs::write(root.join("random.json"), "{\"hello\":\"world\"}\n").expect("random json");
+        let corrupt = root.join("corrupt.kg");
+        std::fs::write(&corrupt, [0xff, 0xfe, 0x00, 0x01]).expect("corrupt kg");
+        std::fs::create_dir_all(root.join("fake_dir.kg")).expect("directory with graph suffix");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("missing_target.kg"), root.join("dangling.kg"))
+            .expect("dangling symlink");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&valid_kg, root.join("linked.kg")).expect("valid symlink");
+
+        let before = snapshot_bytes(&[valid_kg.clone(), valid_json.clone(), corrupt.clone()]);
+        let graphs = store.list_graphs().expect("list json graphs");
+        assert_bytes_unchanged(&before);
+
+        let names: Vec<&str> = graphs.iter().map(|(name, _)| name.as_str()).collect();
+        #[cfg(unix)]
+        assert_eq!(
+            names,
+            vec!["linked", "valid_in_cwd", "valid_json", "valid_kg"]
+        );
+        #[cfg(not(unix))]
+        assert_eq!(names, vec!["valid_in_cwd", "valid_json", "valid_kg"]);
+
+        for (name, path) in &graphs {
+            let resolved = store
+                .resolve_graph_path_readonly(name)
+                .expect("advertised name resolves");
+            assert_eq!(
+                path, &resolved,
+                "advertised path for {name} differs from resolver output"
+            );
+            store
+                .load_graph_readonly(path)
+                .expect("advertised graph is readable");
+        }
+    }
+
+    #[test]
+    fn json_inventory_honors_alias_config_dirs_and_selected_corruption() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cwd = dir.path().join("ws");
+        let root = dir.path().join("root");
+        let extra = dir.path().join("extra");
+        std::fs::create_dir_all(&cwd).expect("cwd");
+        std::fs::create_dir_all(&root).expect("graph root");
+        std::fs::create_dir_all(&extra).expect("config graph dir");
+
+        // Native beats legacy for the same stem in the same root.
+        write_json_graph(&root.join("dup.json"), "dup");
+        std::fs::write(root.join("dup.kg"), "@ K:dup\nN X\nD Desc\nV 0.5\nP U\n")
+            .expect("native dup");
+        // Selected native file is corrupt: no silent fallback to the valid JSON.
+        write_json_graph(&root.join("corrupt_first.json"), "corrupt_first");
+        std::fs::write(root.join("corrupt_first.kg"), [0xff, 0xfe, 0x00]).expect("corrupt native");
+        // Configured directory wins over the default root for `shared`.
+        std::fs::write(
+            extra.join("shared.kg"),
+            "@ K:shared\nN X\nD Desc\nV 0.5\nP U\n",
+        )
+        .expect("shared in config dir");
+        std::fs::write(root.join("shared.kg"), [0xff, 0xfe, 0x00]).expect("corrupt shared in root");
+        // Alias points at a JSON file whose stem differs from the alias name.
+        let real = extra.join("real.json");
+        write_json_graph(&real, "real");
+
+        let mut config = KgConfig {
+            graph_dirs: vec![extra.clone()],
+            ..Default::default()
+        };
+        config.graphs.insert("aliased".to_owned(), real.clone());
+        config
+            .graphs
+            .insert("second_alias".to_owned(), real.clone());
+        let config_path = cwd.join(".kg.toml");
+        let store =
+            JsonGraphStore::new_with_config(&cwd, &root, Some((config_path, config)), false)
+                .expect("json store");
+
+        let before = snapshot_bytes(&[real.clone(), extra.join("shared.kg")]);
+        let graphs = store.list_graphs().expect("list json graphs");
+        assert_bytes_unchanged(&before);
+
+        let by_name: std::collections::HashMap<&str, &PathBuf> = graphs
+            .iter()
+            .map(|(name, path)| (name.as_str(), path))
+            .collect();
+        assert!(
+            !by_name.contains_key("corrupt_first"),
+            "corrupt selected graph must not be advertised via its valid alternative: {graphs:?}"
+        );
+        assert_eq!(
+            by_name.get("dup").expect("dup advertised"),
+            &&store
+                .resolve_graph_path_readonly("dup")
+                .expect("dup resolves")
+        );
+        assert!(
+            by_name["dup"].extension().is_some_and(|ext| ext == "kg"),
+            "native format must win over legacy JSON: {:?}",
+            by_name["dup"]
+        );
+        assert_eq!(
+            by_name.get("shared").expect("shared advertised"),
+            &&store
+                .resolve_graph_path_readonly("shared")
+                .expect("shared resolves")
+        );
+        assert_eq!(
+            by_name.get("aliased").expect("alias advertised"),
+            &&std::fs::canonicalize(&real).expect("canonical real")
+        );
+        assert_eq!(
+            by_name.get("second_alias"),
+            by_name.get("aliased"),
+            "both aliases target the same selected file"
+        );
+        for (name, path) in &graphs {
+            assert_eq!(
+                path,
+                &store
+                    .resolve_graph_path_readonly(name)
+                    .expect("advertised name resolves"),
+                "advertised path for {name} differs from resolver output"
+            );
+        }
+    }
+
+    #[test]
+    fn redb_inventory_advertises_only_readable_graphs_matching_the_resolver() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cwd = dir.path().join("ws");
+        let root = dir.path().join("root");
+        std::fs::create_dir_all(&cwd).expect("cwd");
+        std::fs::create_dir_all(&root).expect("graph root");
+        let store = RedbGraphStore::new_with_config(&cwd, &root, None).expect("redb store");
+
+        let valid = root.join("valid.db");
+        store
+            .save_graph(&valid, &GraphFile::new("valid"))
+            .expect("save redb graph");
+        let bogus = root.join("bogus.db");
+        std::fs::write(&bogus, [0xde_u8; 128]).expect("bogus db");
+        std::fs::create_dir_all(root.join("fake_dir.db")).expect("directory with db suffix");
+        write_json_graph(&root.join("ignored.json"), "ignored");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&valid, root.join("linked.db")).expect("valid symlink");
+
+        let before = snapshot_bytes(&[valid.clone(), bogus.clone()]);
+        let graphs = store.list_graphs().expect("list redb graphs");
+        assert_bytes_unchanged(&before);
+
+        #[cfg(unix)]
+        let expected = vec!["linked", "valid"];
+        #[cfg(not(unix))]
+        let expected = vec!["valid"];
+        let names: Vec<&str> = graphs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, expected);
+        for (name, path) in &graphs {
+            assert_eq!(
+                path,
+                &store
+                    .resolve_graph_path_readonly(name)
+                    .expect("advertised name resolves"),
+                "advertised path for {name} differs from resolver output"
+            );
+        }
     }
 }

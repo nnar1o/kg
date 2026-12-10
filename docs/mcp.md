@@ -153,7 +153,20 @@ Stable error codes are `invalid_argument`, `graph_required`, `not_found`,
 ```
 
 Failed steps may also carry a typed `reason` and one bounded `recovery`
-action (`{action, example?, graphs?}`, serialized to at most 512 bytes).
+action (`{action, example?, graphs?, available_total?, omitted?,
+discovery_unavailable?}`, serialized to at most 512 bytes). For
+`graph_required` and `graph_not_found`, `graphs` holds at most five complete
+selectable graph names (the serialized names array is at most 256 UTF-8
+bytes; names are dropped whole, never truncated), `available_total` is the
+full selectable count, and `omitted = available_total - graphs.len()`. When
+discovery itself fails the error code stays `graph_required`/`not_found`,
+`discovery_unavailable: true` is set, and no names or counts are invented;
+an empty inventory reports `available_total: 0`. Hints never select a graph:
+pass a matching `graph`, `use <graph>`, or configure a default explicitly.
+Graph discovery (`list graphs`, CLI `kg list`, `kg://graphs`) advertises only
+readable graphs at the path resolution selects, honoring configured aliases;
+invalid candidates are skipped with bounded `invalid_graph_candidate`
+warnings.
 The stable `code` values never change; `reason`/`recovery` are additive:
 
 | `reason` | Typical `code` | `recovery.action` |

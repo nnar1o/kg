@@ -203,7 +203,14 @@ fn render_import(mutation: &crate::app::contract::MutationResult, label: &str) -
 
 fn render_graph_list(list: &crate::app::contract::GraphListResult) -> String {
     if list.json {
-        let payload = serde_json::json!({ "graphs": list.graphs });
+        let mut payload = serde_json::json!({ "graphs": list.graphs });
+        if !list.warnings.is_empty() {
+            payload["warnings"] =
+                serde_json::to_value(&list.warnings).unwrap_or(serde_json::Value::Null);
+        }
+        if list.skipped > 0 {
+            payload["skipped"] = serde_json::json!(list.skipped);
+        }
         return serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned());
     }
     let mut lines = vec![format!("= graphs ({})", list.graphs.len())];
@@ -213,6 +220,15 @@ fn render_graph_list(list: &crate::app::contract::GraphListResult) -> String {
         } else {
             lines.push(format!("- {}", entry.name));
         }
+    }
+    for warning in &list.warnings {
+        lines.push(format!("warning [{}] {}", warning.code, warning.message));
+    }
+    if list.skipped > list.warnings.len() {
+        lines.push(format!(
+            "warning: skipped {} invalid graph candidate(s) in total",
+            list.skipped
+        ));
     }
     format!("{}\n", lines.join("\n"))
 }
@@ -308,6 +324,8 @@ mod tests {
                     name: "main".to_owned(),
                     path: "/tmp/main.kg".to_owned(),
                 }],
+                warnings: Vec::new(),
+                skipped: 0,
                 full: false,
                 json: false,
             }),

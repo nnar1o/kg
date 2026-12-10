@@ -134,19 +134,42 @@ pub struct Recovery {
     /// Existing graph names offered as hints; never a chosen graph.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub graphs: Vec<String>,
+    /// Total number of selectable graphs discovery found, when known. Kept
+    /// separate from `graphs` so a bounded hint list never looks complete
+    /// when it was truncated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available_total: Option<usize>,
+    /// How many selectable graphs are not named in `graphs` because of the
+    /// hint bounds. `Some(0)` means every available graph is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<usize>,
+    /// True when discovery itself failed: counts are unknown and no names
+    /// are invented.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub discovery_unavailable: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Recovery {
     /// Upper bound for the serialized recovery object (UTF-8 bytes).
     pub const MAX_BYTES: usize = 512;
     /// Upper bound for graph hints.
-    pub const MAX_GRAPHS: usize = 8;
+    pub const MAX_GRAPHS: usize = 5;
+    /// Upper bound for the serialized graph-hints array (UTF-8 bytes).
+    /// Names are dropped whole, never truncated, to stay within it.
+    pub const MAX_GRAPH_BYTES: usize = 256;
 
     pub fn new(action: RecoveryAction) -> Self {
         Self {
             action,
             example: None,
             graphs: Vec::new(),
+            available_total: None,
+            omitted: None,
+            discovery_unavailable: false,
         }
     }
 
@@ -155,17 +178,49 @@ impl Recovery {
         self.sanitized()
     }
 
+    /// Attach hints from the full set of selectable graph `names`. The
+    /// total is recorded before bounding so `omitted` always reports how
+    /// many available graphs the bounds hid.
     pub fn with_graphs(mut self, mut graphs: Vec<String>) -> Self {
         graphs.sort();
         graphs.dedup();
-        graphs.truncate(Self::MAX_GRAPHS);
+        self.available_total = Some(graphs.len());
         self.graphs = graphs;
         self.sanitized()
     }
 
-    /// Enforce the serialized size bound by dropping optional data.
+    /// Mark discovery as failed: no names and no counts are invented.
+    pub fn with_discovery_unavailable(mut self) -> Self {
+        self.graphs.clear();
+        self.available_total = None;
+        self.omitted = None;
+        self.discovery_unavailable = true;
+        self
+    }
+
+    fn graphs_byte_len(&self) -> usize {
+        serde_json::to_string(&self.graphs).map_or(usize::MAX, |text| text.len())
+    }
+
+    fn sync_omitted(&mut self) {
+        if let Some(total) = self.available_total {
+            self.omitted = Some(total.saturating_sub(self.graphs.len()));
+        }
+    }
+
+    /// Enforce the serialized size bounds by dropping optional data.
     pub fn sanitized(mut self) -> Self {
-        self.graphs.truncate(Self::MAX_GRAPHS);
+        if self.discovery_unavailable {
+            self.graphs.clear();
+            self.available_total = None;
+            self.omitted = None;
+        }
+        while self.graphs.len() > Self::MAX_GRAPHS
+            || (!self.graphs.is_empty() && self.graphs_byte_len() > Self::MAX_GRAPH_BYTES)
+        {
+            self.graphs.pop();
+        }
+        self.sync_omitted();
         if let Some(example) = &self.example
             && serde_json::to_string(example).map_or(0, |text| text.len()) > Self::MAX_BYTES
         {
@@ -175,6 +230,7 @@ impl Recovery {
             && serde_json::to_string(&self).is_ok_and(|text| text.len() > Self::MAX_BYTES)
         {
             self.graphs.pop();
+            self.sync_omitted();
         }
         self
     }
@@ -188,7 +244,9 @@ pub struct AppError {
     pub category: ErrorCategory,
     pub message: String,
     pub reason: Option<ErrorReason>,
-    pub recovery: Option<Recovery>,
+    /// Boxed: `Recovery` carries hint lists, and `AppError` is returned by
+    /// value throughout the typed layer.
+    pub recovery: Option<Box<Recovery>>,
 }
 
 impl AppError {
@@ -207,7 +265,7 @@ impl AppError {
     }
 
     pub fn with_recovery(mut self, recovery: Recovery) -> Self {
-        self.recovery = Some(recovery.sanitized());
+        self.recovery = Some(Box::new(recovery.sanitized()));
         self
     }
 
@@ -469,6 +527,7 @@ pub mod warning_code {
     pub const BACKUP: &str = "backup_failed";
     pub const DIR_SYNC: &str = "directory_sync_failed";
     pub const MIGRATION_REPORT: &str = "migration_report_failed";
+    pub const INVALID_GRAPH_CANDIDATE: &str = "invalid_graph_candidate";
 }
 
 /// Durable commit outcome of one mutation step.
@@ -706,6 +765,12 @@ pub struct GraphListEntry {
 #[derive(Debug, Clone, Serialize)]
 pub struct GraphListResult {
     pub graphs: Vec<GraphListEntry>,
+    /// Bounded diagnostics for invalid graph candidates that were skipped
+    /// during discovery (at most five warnings; `skipped` keeps the total).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped: usize,
     #[serde(skip)]
     pub full: bool,
     #[serde(skip)]
@@ -1002,6 +1067,8 @@ mod tests {
             }),
             ResultData::GraphList(GraphListResult {
                 graphs: Vec::new(),
+                warnings: Vec::new(),
+                skipped: 0,
                 full: false,
                 json: false,
             }),
