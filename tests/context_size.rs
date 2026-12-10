@@ -3,8 +3,9 @@
 //!
 //! Byte counts only — no token claims. The full per-query recording lives in
 //! `tests/fixtures/project-memory/context-size.json`, produced by
-//! `measure_context.py`. This test re-measures a representative subset live
+//! `measure_context.py`. This test re-measures representative subsets live
 //! and asserts the evidence-preserving invariants:
+//! - typed MCP reads fit their byte budgets and keep expected ids;
 //! - median evidence coverage of compact find is high;
 //! - default compact MCP results fit their documented budget on identical
 //!   inputs, while explicit legacy responses keep the larger previous shape.
