@@ -278,7 +278,10 @@ fn find_and_get_one_call_without_graph_selection() {
     let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
     let before = graph_bytes(dir.path());
 
-    let found = client.call_tool("kg_find", json!({ "query": "fridge" }));
+    let found = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "budget_bytes": 16384 }),
+    );
     assert!(!McpClient::tool_is_error(&found), "{found}");
     let body = structured(&found).clone();
     assert_eq!(body["status"], "ok");
@@ -292,9 +295,31 @@ fn find_and_get_one_call_without_graph_selection() {
         hits.iter().any(|h| h["id"] == "concept:plain_fridge"),
         "{body}"
     );
+    // Omitted match selects agent mode, which includes ordinary Features
+    // by default and carries a truthful match_reason per hit.
     assert!(
-        !hits.iter().any(|h| h["id"] == "feature:fridge_debug"),
-        "Feature nodes are excluded by default: {body}"
+        hits.iter().any(|h| h["id"] == "feature:fridge_debug"),
+        "agent default includes Features: {body}"
+    );
+    assert!(
+        hits.iter().all(|h| h["match_reason"] == "direct_all"),
+        "agent hits carry match_reason: {body}"
+    );
+    // Explicit ranked keeps the previous behavior: Features excluded by
+    // default and no match_reason on the wire.
+    let ranked = client.call_tool("kg_find", json!({ "query": "fridge", "match": "ranked" }));
+    assert!(!McpClient::tool_is_error(&ranked), "{ranked}");
+    let ranked_body = structured(&ranked).clone();
+    let ranked_hits = ranked_body["hits"].as_array().expect("ranked hits");
+    assert!(
+        !ranked_hits
+            .iter()
+            .any(|h| h["id"] == "feature:fridge_debug"),
+        "explicit ranked excludes Features by default: {ranked_body}"
+    );
+    assert!(
+        ranked_hits.iter().all(|h| h.get("match_reason").is_none()),
+        "explicit ranked has no match_reason: {ranked_body}"
     );
     let first = hits[0].clone();
     assert_eq!(first["type"], "Concept");
@@ -517,7 +542,10 @@ fn no_match_is_success_and_missing_id_is_not_found() {
 fn paging_walks_all_hits_deterministically() {
     let (_dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
 
-    let all = client.call_tool("kg_find", json!({ "query": "fridge", "limit": 20 }));
+    let all = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "limit": 20, "budget_bytes": 16384 }),
+    );
     let all_body = structured(&all).clone();
     let expected = hit_ids_scores(&all_body);
     assert!(expected.len() >= 2, "{all_body}");
@@ -590,12 +618,13 @@ fn cli_parity_ranked_ordered_ids_and_scores() {
 
     let typed = client.call_tool(
         "kg_find",
-        json!({ "query": "fridge", "limit": 20, "include_features": true }),
+        json!({ "query": "fridge", "match": "ranked", "limit": 20, "include_features": true }),
     );
     assert!(!McpClient::tool_is_error(&typed), "{typed}");
     assert_eq!(hit_ids_scores(structured(&typed)), cli_ranked);
 
-    // Typed default (features excluded) == CLI --exclude-features.
+    // Explicit ranked typed default (features excluded) == CLI --exclude-features.
+    // (Omitted typed match is agent mode instead; see unit/integration defaults.)
     let cli_excl_out = run_kg_cli(
         cwd,
         &[
@@ -622,7 +651,10 @@ fn cli_parity_ranked_ordered_ids_and_scores() {
             )
         })
         .collect();
-    let typed_default = client.call_tool("kg_find", json!({ "query": "fridge", "limit": 20 }));
+    let typed_default = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "match": "ranked", "limit": 20 }),
+    );
     assert_eq!(hit_ids_scores(structured(&typed_default)), cli_excl_ranked);
 }
 

@@ -22,7 +22,7 @@ use crate::mcp::read_budget::{
 };
 use crate::mcp::scope::{ScopeError, graph_required_message, initial_graph};
 use crate::search::{
-    MatchMode, QuerySpec, ScoreOrigin, SearchOptions, SearchRequest, SearchSession,
+    MatchMode, MatchReason, QuerySpec, ScoreOrigin, SearchOptions, SearchRequest, SearchSession,
 };
 
 /// Maximum literal query size in UTF-8 bytes, checked before any graph work.
@@ -51,9 +51,12 @@ pub struct FindArgs {
     #[schemars(description = "Nonnegative page offset (default 0).")]
     pub offset: Option<i64>,
     #[serde(rename = "match", default)]
-    #[schemars(description = "Match mode: ranked (default), any, all, phrase, exact-id.")]
+    #[schemars(description = "Match mode: agent (default), ranked, any, all, phrase, exact-id.")]
     pub match_mode: Option<String>,
-    #[schemars(description = "Include Feature (metadata) nodes, which are hidden by default.")]
+    #[schemars(
+        description = "Include Feature nodes (default true in agent mode, false otherwise; \
+         an explicit value always wins)."
+    )]
     pub include_features: Option<bool>,
     #[schemars(
         description = "Hit detail: compact (default) or full. Compact carries identity \
@@ -191,12 +194,20 @@ fn validate_find(args: &FindArgs) -> AppResult<ValidatedFind> {
         .checked_add(limit as usize)
         .ok_or_else(|| AppError::invalid_argument("offset + limit overflows"))?;
 
+    // Omitted match selects the precise agent mode; an explicit mode keeps
+    // its previous semantics (explicit ranked therefore stays ranked).
+    let match_mode = match args.match_mode.as_deref() {
+        Some(raw) => parse_match_mode(Some(raw))?,
+        None => MatchMode::Agent,
+    };
     Ok(ValidatedFind {
         query: query.to_owned(),
         limit: limit as usize,
         offset,
-        match_mode: parse_match_mode(args.match_mode.as_deref())?,
-        include_features: args.include_features.unwrap_or(false),
+        match_mode,
+        include_features: args
+            .include_features
+            .unwrap_or(match_mode == MatchMode::Agent),
         detail: parse_detail(args.detail.as_deref())?,
     })
 }
@@ -209,13 +220,19 @@ fn non_empty(value: &str) -> Option<String> {
     }
 }
 
-fn find_candidate(node: &Node, score: Option<i64>, origin: Option<ScoreOrigin>) -> FindCandidate {
+fn find_candidate(
+    node: &Node,
+    score: Option<i64>,
+    origin: Option<ScoreOrigin>,
+    match_reason: Option<MatchReason>,
+) -> FindCandidate {
     FindCandidate {
         id: node.id.clone(),
         name: node.name.clone(),
         node_type: node.r#type.clone(),
         score,
         origin,
+        match_reason,
         description: node.properties.description.clone(),
         facts: node.properties.key_facts.clone(),
         aliases: node.properties.alias.clone(),
@@ -262,7 +279,7 @@ pub fn run_find(cwd: &Path, instance_default: Option<&str>, args: FindArgs) -> C
         .filter_map(|hit| {
             snapshot
                 .node(&hit.id)
-                .map(|node| find_candidate(node, hit.score, hit.origin))
+                .map(|node| find_candidate(node, hit.score, hit.origin, hit.match_reason))
         })
         .collect();
 
@@ -469,5 +486,38 @@ mod tests {
             validate(&args).unwrap_err().category.as_str(),
             "invalid_argument"
         );
+    }
+
+    #[test]
+    fn omitted_match_defaults_to_agent_with_features() {
+        // Omitted match: agent mode, Features included by default.
+        let validated = validate(&find_args("fridge")).unwrap();
+        assert_eq!(validated.match_mode, MatchMode::Agent);
+        assert!(validated.include_features);
+
+        // Explicit ranked keeps the previous behavior exactly.
+        let mut args = find_args("fridge");
+        args.match_mode = Some("ranked".to_owned());
+        let validated = validate(&args).unwrap();
+        assert_eq!(validated.match_mode, MatchMode::Ranked);
+        assert!(!validated.include_features);
+
+        // Explicit agent also includes Features by default.
+        args.match_mode = Some("agent".to_owned());
+        let validated = validate(&args).unwrap();
+        assert_eq!(validated.match_mode, MatchMode::Agent);
+        assert!(validated.include_features);
+
+        // An explicit include_features=false always wins, in any mode.
+        args.include_features = Some(false);
+        let validated = validate(&args).unwrap();
+        assert!(!validated.include_features);
+
+        // An explicit include_features=true wins in ranked mode too.
+        args.match_mode = Some("ranked".to_owned());
+        args.include_features = Some(true);
+        let validated = validate(&args).unwrap();
+        assert_eq!(validated.match_mode, MatchMode::Ranked);
+        assert!(validated.include_features);
     }
 }

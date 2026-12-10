@@ -6,7 +6,7 @@
 //! typed DTO, so both copies count.
 //!
 //! Packing is deterministic: candidates are visited in rank order, identity
-//! (`id`, `name`, `type`, `score`, `origin`) is never dropped to fit a later
+//! (`id`, `name`, `type`, `score`, `origin`, `match_reason`) is never dropped to fit a later
 //! candidate, and only display strings (name, description, facts, note
 //! bodies) are shortened at UTF-8 scalar boundaries. IDs, scores, counts,
 //! enums and source identifiers are whole or absent, never partial.
@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::app::contract::{AppError, AppResult, ErrorReason};
-use crate::search::ScoreOrigin;
+use crate::search::{MatchReason, ScoreOrigin};
 
 /// Default complete-result budget for `kg_find`.
 pub const DEFAULT_FIND_BUDGET_BYTES: usize = 1200;
@@ -90,6 +90,8 @@ pub struct FindHitDto {
     pub node_type: String,
     pub score: Option<i64>,
     pub origin: Option<ScoreOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_reason: Option<MatchReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -264,6 +266,7 @@ pub struct FindCandidate {
     pub node_type: String,
     pub score: Option<i64>,
     pub origin: Option<ScoreOrigin>,
+    pub match_reason: Option<MatchReason>,
     pub description: String,
     pub facts: Vec<String>,
     pub aliases: Vec<String>,
@@ -356,6 +359,7 @@ pub fn pack_find(
             node_type: candidate.node_type.clone(),
             score: candidate.score,
             origin: candidate.origin,
+            match_reason: candidate.match_reason,
             description: None,
             facts: None,
             aliases: None,
@@ -860,6 +864,7 @@ mod tests {
             node_type: "Concept".to_owned(),
             score: Some(42),
             origin: Some(ScoreOrigin::Lexical),
+            match_reason: None,
             description: description.to_owned(),
             facts,
             aliases: Vec::new(),
@@ -981,6 +986,31 @@ mod tests {
             (dto.hits.len() < dto.total).then_some(dto.hits.len())
         );
         assert!(dto.truncated);
+    }
+
+    #[test]
+    fn match_reason_is_identity_and_counts_toward_budget() {
+        let mut with_reason = candidate("concept:zebra", "Zebra", "description", Vec::new());
+        with_reason.match_reason = Some(MatchReason::DirectAll);
+        let without_reason = candidate("concept:zebra", "Zebra", "description", Vec::new());
+
+        // Identity (incl. match_reason) survives even a tight budget.
+        let dto = pack_find(page(700, false), vec![with_reason.clone()]).expect("packed");
+        assert_eq!(dto.hits[0].match_reason, Some(MatchReason::DirectAll));
+        let structured = serde_json::to_value(&dto).expect("structured");
+        assert_eq!(structured["hits"][0]["match_reason"], "direct_all");
+
+        // The reason is whole-enum identity bytes: it counts toward the
+        // budget exactly like other identity fields, never partial text.
+        let dto_with = pack_find(page(16_384, false), vec![with_reason]).expect("packed");
+        let dto_without = pack_find(page(16_384, false), vec![without_reason]).expect("packed");
+        assert!(
+            result_bytes(&dto_with, false) > result_bytes(&dto_without, false),
+            "match_reason must count toward the result budget"
+        );
+        assert_eq!(dto_without.hits[0].match_reason, None);
+        let structured = serde_json::to_value(&dto_without).expect("structured");
+        assert!(structured["hits"][0].get("match_reason").is_none());
     }
 
     #[test]
