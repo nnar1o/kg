@@ -85,11 +85,29 @@ pub fn split_script(input: &str) -> Vec<String> {
     parts
 }
 
+/// One tokenized command word. `quoted` records whether any segment of the
+/// token was quoted, so short `find` can keep a quoted leading-hyphen query
+/// literal while an unquoted `--flag` still starts flag parsing. Other
+/// verbs consume only `text` via [`tokenize_command`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CommandToken {
+    text: String,
+    quoted: bool,
+}
+
 /// Tokenize a single command string, respecting quotes and backslash escapes.
 /// Returns an error on unterminated quotes.
 pub fn tokenize_command(cmd: &str) -> Result<Vec<String>, String> {
+    Ok(tokenize_command_detailed(cmd)?
+        .into_iter()
+        .map(|token| token.text)
+        .collect())
+}
+
+fn tokenize_command_detailed(cmd: &str) -> Result<Vec<CommandToken>, String> {
     let mut tokens = Vec::new();
     let mut buf = String::new();
+    let mut buf_quoted = false;
     let mut mode = QuoteMode::None;
     let mut escape = false;
 
@@ -104,14 +122,19 @@ pub fn tokenize_command(cmd: &str) -> Result<Vec<String>, String> {
             QuoteMode::None => {
                 if ch.is_whitespace() {
                     if !buf.is_empty() {
-                        tokens.push(std::mem::take(&mut buf));
+                        tokens.push(CommandToken {
+                            text: std::mem::take(&mut buf),
+                            quoted: std::mem::take(&mut buf_quoted),
+                        });
                     }
                 } else if ch == '\\' {
                     escape = true;
                 } else if ch == '\'' {
                     mode = QuoteMode::Single;
+                    buf_quoted = true;
                 } else if ch == '"' {
                     mode = QuoteMode::Double;
+                    buf_quoted = true;
                 } else {
                     buf.push(ch);
                 }
@@ -144,7 +167,10 @@ pub fn tokenize_command(cmd: &str) -> Result<Vec<String>, String> {
     }
 
     if !buf.is_empty() {
-        tokens.push(buf);
+        tokens.push(CommandToken {
+            text: buf,
+            quoted: buf_quoted,
+        });
     }
 
     Ok(tokens)
@@ -327,8 +353,13 @@ impl CanonicalLine {
                     OsString::from(&ctx.graph),
                     OsString::from("node"),
                     OsString::from("find"),
-                    OsString::from(query),
                 ];
+                // A hyphen-led literal query (reachable only quoted) needs
+                // `--` before it, with real flags emitted ahead of it.
+                let hyphen_led = query.starts_with('-') && query.len() > 1;
+                if !hyphen_led {
+                    args.push(OsString::from(query));
+                }
                 if let Some(n) = limit {
                     args.push(OsString::from("--limit"));
                     args.push(OsString::from(n.to_string()));
@@ -343,6 +374,10 @@ impl CanonicalLine {
                 if let Some(s) = output_size {
                     args.push(OsString::from("--output-size"));
                     args.push(OsString::from(s.to_string()));
+                }
+                if hyphen_led {
+                    args.push(OsString::from("--"));
+                    args.push(OsString::from(query));
                 }
                 args
             }
@@ -599,7 +634,7 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
         return Ok(None);
     }
 
-    let tokens = tokenize_command(trimmed).map_err(|err| {
+    let detailed = tokenize_command_detailed(trimmed).map_err(|err| {
         SclError::new(
             category::INVALID_SYNTAX,
             format!("tokenization error: {err}"),
@@ -610,14 +645,15 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
         )
     })?;
 
-    if tokens.is_empty() {
+    if detailed.is_empty() {
         return Ok(None);
     }
 
+    let tokens: Vec<String> = detailed.iter().map(|token| token.text.clone()).collect();
     let verb = tokens[0].to_ascii_lowercase();
 
     match verb.as_str() {
-        "find" | "search" => parse_find(&tokens, trimmed).map(Some),
+        "find" | "search" => parse_find(&detailed, trimmed).map(Some),
         "get" => parse_get(&tokens, trimmed),
         "add" | "create" => {
             // `add edge <src> <rel> <tgt>` is an alias for connect
@@ -648,34 +684,70 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
 // ---------------------------------------------------------------------------
 
 /// `find <query> [--limit N] [--mode X] [--full] [--output-size N]`
-fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError> {
-    if tokens.len() < 2 {
-        return Err(SclError::new(
+fn parse_find(tokens: &[CommandToken], input: &str) -> Result<CanonicalLine, SclError> {
+    // A token starts flag parsing only when it is unquoted and hyphen-led.
+    // A quoted leading-hyphen term stays literal query text; an unquoted
+    // one is reported as an unknown flag (quote it or use `kg_find`).
+    let flag_like =
+        |token: &CommandToken| !token.quoted && token.text.starts_with('-') && token.text.len() > 1;
+    let missing_query = |message: String| {
+        SclError::new(
             category::MISSING_REQUIRED_FIELD,
-            "missing query".to_owned(),
+            message,
             input.to_owned(),
             "find <query> [--limit N] [--mode hybrid|bm25|fuzzy] [--full] [--output-size N]",
-            "find fridge",
+            "find fridge --limit 5",
             "",
-        ));
+        )
+    };
+
+    if tokens.len() < 2 {
+        return Err(missing_query("missing query".to_owned()));
     }
 
     // Unquoted multiword queries are literal search text (`find smart fridge`):
-    // barewords up to the first flag form the query. SQL-looking or English
-    // text is never interpreted as a command; it simply searches literally.
+    // barewords up to the first flag form one query joined with single
+    // spaces, equivalent to the quoted form. Canonical `node find "q1" "q2"`
+    // keeps independent multi-query semantics and never reaches this parser.
     let mut query_parts: Vec<String> = Vec::new();
     let mut i = 1;
-    while i < tokens.len() && !tokens[i].starts_with("--") {
-        query_parts.push(tokens[i].clone());
+    while i < tokens.len() && !flag_like(&tokens[i]) {
+        query_parts.push(tokens[i].text.clone());
         i += 1;
     }
     let query = query_parts.join(" ");
+    if query.trim().is_empty() {
+        // `find -term ...` is a literal leading-hyphen query typed without
+        // quotes, not a missing query: name the unknown flag and the repair.
+        if i < tokens.len()
+            && flag_like(&tokens[i])
+            && !matches!(
+                tokens[i].text.as_str(),
+                "--limit" | "--mode" | "--full" | "--output-size"
+            )
+        {
+            return Err(SclError::new(
+                category::INVALID_SYNTAX,
+                format!(
+                    "unknown flag '{}': quote a literal leading-hyphen query or use the typed kg_find tool",
+                    tokens[i].text
+                ),
+                input.to_owned(),
+                "find <query> [--limit N] [--mode X] [--full] [--output-size N]",
+                "find fridge --limit 5",
+                "",
+            ));
+        }
+        return Err(missing_query(
+            "missing query: quote a literal query or use the typed kg_find tool".to_owned(),
+        ));
+    }
     let mut limit = None;
     let mut mode = None;
     let mut full = false;
     let mut output_size = None;
     while i < tokens.len() {
-        match tokens[i].as_str() {
+        match tokens[i].text.as_str() {
             "--limit" => {
                 i += 1;
                 if i >= tokens.len() {
@@ -688,10 +760,10 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
                         "",
                     ));
                 }
-                limit = Some(tokens[i].parse::<usize>().map_err(|_| {
+                limit = Some(tokens[i].text.parse::<usize>().map_err(|_| {
                     SclError::new(
                         category::BAD_VALUE_RANGE,
-                        format!("invalid --limit value '{}'", tokens[i]),
+                        format!("invalid --limit value '{}'", tokens[i].text),
                         input.to_owned(),
                         "find <query> [--limit N]",
                         "find fridge --limit 5",
@@ -711,7 +783,7 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
                         "",
                     ));
                 }
-                mode = Some(tokens[i].clone());
+                mode = Some(tokens[i].text.clone());
             }
             "--full" => {
                 full = true;
@@ -728,10 +800,10 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
                         "",
                     ));
                 }
-                output_size = Some(tokens[i].parse::<usize>().map_err(|_| {
+                output_size = Some(tokens[i].text.parse::<usize>().map_err(|_| {
                     SclError::new(
                         category::BAD_VALUE_RANGE,
-                        format!("invalid --output-size value '{}'", tokens[i]),
+                        format!("invalid --output-size value '{}'", tokens[i].text),
                         input.to_owned(),
                         "find <query> [--output-size N]",
                         "find fridge --output-size 100",
@@ -742,10 +814,12 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
             other => {
                 return Err(SclError::new(
                     category::INVALID_SYNTAX,
-                    format!("unknown flag '{other}'"),
+                    format!(
+                        "unknown flag '{other}': quote a literal leading-hyphen query or use the typed kg_find tool"
+                    ),
                     input.to_owned(),
                     "find <query> [--limit N] [--mode X] [--full] [--output-size N]",
-                    "find fridge",
+                    "find fridge --limit 5",
                     "",
                 ));
             }
@@ -1851,6 +1925,62 @@ mod tests {
             }
             other => panic!("expected NodeFind, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn unquoted_multiword_matches_quoted_query() {
+        let unquoted = parse_line("find kernel 7.2 regression --limit 5", &test_ctx())
+            .unwrap()
+            .unwrap();
+        let quoted = parse_line("find \"kernel 7.2 regression\" --limit 5", &test_ctx())
+            .unwrap()
+            .unwrap();
+        assert_eq!(unquoted, quoted);
+    }
+
+    #[test]
+    fn quoted_leading_hyphen_query_stays_literal() {
+        let line = parse_line("find \"--kernel regression\" --limit 5", &test_ctx())
+            .unwrap()
+            .unwrap();
+        match line {
+            CanonicalLine::NodeFind { query, limit, .. } => {
+                assert_eq!(query, "--kernel regression");
+                assert_eq!(limit, Some(5));
+            }
+            other => panic!("expected NodeFind, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn flag_first_find_is_missing_query() {
+        let err = parse_line("find --limit 5", &test_ctx()).unwrap_err();
+        assert_eq!(err.category, category::MISSING_REQUIRED_FIELD);
+        assert!(
+            err.fix_example.contains("find fridge"),
+            "{}",
+            err.fix_example
+        );
+    }
+
+    #[test]
+    fn unknown_find_flag_names_typed_repair() {
+        let err = parse_line("find kernel --bogus 1", &test_ctx()).unwrap_err();
+        assert_eq!(err.category, category::INVALID_SYNTAX);
+        assert!(err.message.contains("--bogus"), "{}", err.message);
+        assert!(err.message.contains("kg_find"), "{}", err.message);
+        assert!(
+            err.fix_example.contains("find fridge"),
+            "{}",
+            err.fix_example
+        );
+    }
+
+    #[test]
+    fn unquoted_leading_hyphen_term_is_unknown_flag() {
+        let err = parse_line("find -kernel regression", &test_ctx()).unwrap_err();
+        assert_eq!(err.category, category::INVALID_SYNTAX);
+        assert!(err.message.contains("-kernel"), "{}", err.message);
     }
 
     #[test]

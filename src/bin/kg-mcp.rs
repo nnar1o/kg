@@ -26,6 +26,7 @@ use serde_json::json;
 use clap::Parser;
 
 use kg::mcp::help::get_help;
+use kg::mcp::read::{FindArgs, GetArgs};
 use kg::mcp::script::{ScriptMode, ScriptRequest, run_script_with_default};
 use kg::mcp::write::{NodeAddArgs, add_node};
 
@@ -163,6 +164,28 @@ impl KgMcpServer {
             is_error: Some(outcome.has_errors),
             meta: None,
         })
+    }
+
+    #[tool(
+        name = "kg_find",
+        description = "Search one graph by literal text and return typed hits (id, name, type, score). Omit `graph` to use the configured MCP default graph. The query is data, never script syntax; no schema or help call is needed first."
+    )]
+    fn kg_find(&self, Parameters(args): Parameters<FindArgs>) -> Result<CallToolResult, McpError> {
+        match kg::mcp::read::run_find(&self.cwd, self.default_graph.as_deref(), args) {
+            Ok(dto) => typed_tool_result(&dto, false),
+            Err(error) => typed_tool_result(&error, true),
+        }
+    }
+
+    #[tool(
+        name = "kg_get",
+        description = "Fetch one node by canonical id from one graph and return its typed fields. Omit `graph` to use the configured MCP default graph."
+    )]
+    fn kg_get(&self, Parameters(args): Parameters<GetArgs>) -> Result<CallToolResult, McpError> {
+        match kg::mcp::read::run_get(&self.cwd, self.default_graph.as_deref(), args) {
+            Ok(dto) => typed_tool_result(&dto, false),
+            Err(error) => typed_tool_result(&error, true),
+        }
     }
 
     #[tool(
@@ -340,7 +363,7 @@ impl ServerHandler for KgMcpServer {
                 website_url: None,
             },
             instructions: Some(
-                "Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax. Use kg_node_add for typed create-only node creation with literal field values."
+                "Prefer kg_find and kg_get for simple typed reads (omit `graph` to use the configured default). Use the kg tool for all commands and full CLI coverage. Use kg_schema to discover the graph schema and kg_help for command syntax. Use kg_node_add for typed create-only node creation with literal field values."
                     .to_owned(),
             ),
         }
@@ -428,6 +451,21 @@ impl ServerHandler for KgMcpServer {
             contents: vec![ResourceContents::text(text, uri)],
         })
     }
+}
+
+/// One typed result for text and structuredContent: both come from the
+/// same DTO, and domain errors are tool results with `isError`, not
+/// JSON-RPC errors.
+fn typed_tool_result<T: Serialize>(dto: &T, is_error: bool) -> Result<CallToolResult, McpError> {
+    let structured = serde_json::to_value(dto)
+        .map_err(|_error| McpError::internal_error("failed to encode typed result", None))?;
+    let text = serde_json::to_string_pretty(dto).unwrap_or_else(|_| structured.to_string());
+    Ok(CallToolResult {
+        content: vec![Content::text(text)],
+        structured_content: Some(structured),
+        is_error: Some(is_error),
+        meta: None,
+    })
 }
 
 fn discover_graphs(cwd: &Path) -> Vec<String> {

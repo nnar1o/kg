@@ -98,7 +98,19 @@ fn tool_inventory_registers_kg_node_add() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("tool name"))
         .collect();
-    assert_eq!(names, vec!["kg", "kg_help", "kg_node_add", "kg_schema"]);
+    let mut names = names;
+    names.sort();
+    assert_eq!(
+        names,
+        vec![
+            "kg",
+            "kg_find",
+            "kg_get",
+            "kg_help",
+            "kg_node_add",
+            "kg_schema"
+        ]
+    );
 }
 
 #[test]

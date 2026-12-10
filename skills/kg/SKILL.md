@@ -191,13 +191,15 @@ Workflow:
 `EXPIRED_VALIDITY` means `valid_to` is earlier than `as_of`; it does not mean
 the fact was false. `DUPLICATE_CANDIDATE` requires confirmation before a merge.
 
-# 3. Tools (4)
+# 3. Tools (6)
 
-All kg operations are exposed through 4 MCP tools (the sprint-014 typed-read tools `kg_find`/`kg_get` bring the integrated inventory to exactly six: `kg`, `kg_help`, `kg_schema`, `kg_find`, `kg_get`, `kg_node_add`). Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument on `kg`.
+All kg operations are exposed through exactly six MCP tools: `kg`, `kg_find`, `kg_get`, `kg_help`, `kg_node_add`, `kg_schema`. Prefer `kg_find`/`kg_get` for simple typed reads — one call, no schema/help needed first. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument.
 
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
 | `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
+| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`) |
+| `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`) |
 | `kg_node_add` | Create one node with typed, literal fields (create-only, no upsert). Duplicate id → `conflict`; uncertain durability is reported, never retried. | `graph?`, `id`, `type`, `name`, `description`, `domain_area`, `provenance`, `sources` (nonempty), `confidence?` (0..1, default 0.8), `importance?` (0..1, default 0.5), `created_at?`, `valid_from?`, `valid_to?`, `facts?`, `aliases?` |
 | `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all` |
 | `kg_schema` | Return valid node types, relations, ID prefixes, and edge rules. | (none) |

@@ -691,14 +691,16 @@ pub(crate) fn execute_edge(
     }
 }
 
-fn resolve_existing_node_id(graph: &GraphFile, raw_id: &str) -> String {
+/// Shared normalized get boundary: an exact stored id wins, otherwise the
+/// stored-prefix normalization used by CLI `node get` applies.
+pub(crate) fn resolve_existing_node_id(graph: &GraphFile, raw_id: &str) -> String {
     if graph.node_by_id(raw_id).is_some() {
         return raw_id.to_owned();
     }
     crate::validate::normalize_node_id(raw_id)
 }
 
-fn parse_match_mode(raw: Option<&str>) -> AppResult<crate::search::MatchMode> {
+pub(crate) fn parse_match_mode(raw: Option<&str>) -> AppResult<crate::search::MatchMode> {
     use crate::search::MatchMode;
     match raw.unwrap_or("ranked") {
         "ranked" => Ok(MatchMode::Ranked),

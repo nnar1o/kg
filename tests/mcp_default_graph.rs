@@ -530,7 +530,7 @@ fn malformed_config_fails_startup_only_when_consulted() {
     let tools = client.list_tools();
     assert_eq!(
         tools["result"]["tools"].as_array().expect("tools").len(),
-        4,
+        6,
         "env-configured server must start despite the malformed config: {tools}"
     );
 }
