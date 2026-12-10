@@ -2,8 +2,10 @@
 
 Date: 2026-12-10
 Baseline: `a4a279c` (master, sprint 014 closed)
-Candidate: branch `sprint-015-story-project-aware-agent-guidance`, implementation
-commit `6d6c817`
+Candidate: branch `sprint-015-story-project-aware-agent-guidance`
+Guidance commits: `6d6c817`, `7ec8476`
+Integration merges: `d99857b` (master with bounded typed reads), `c8208cd`
+(bounded script responses). Budget commits: `1703a8a`/`bc8a3ba` and `c12328f`.
 
 ## Delivered
 
@@ -17,11 +19,31 @@ commit `6d6c817`
 - Updated generated guidance: `src/init.rs` (`kg init --target mcp`), both
   `src/bin/kg-mcp.rs` prompts, and MCP server instructions. Routine schema,
   help, stats and list-graphs discovery is no longer presented as mandatory.
-- `src/mcp/read.rs`: typed `kg_find`/`kg_get` missing-graph errors now carry
-  the same bounded graph-name hints as the script path, so one explicit repair
+- `src/mcp/read.rs`: typed `kg_find`/`kg_get` missing-graph errors carry the
+  same bounded graph-name hints as the script path, so one explicit repair
   from real hints is possible without guessing.
 - New fixture `tests/fixtures/agent-workflows/guidance-contract.json` and seven
   scripted cases in `tests/agent_workflows.rs`.
+
+## Budget integration (task 1.4)
+
+Both sprint-015 response-budget stories are integrated:
+
+- `sprint-015-story-bounded-read-responses` merged from `master`: typed reads
+  take `budget_bytes` (512..=16384; defaults 1200/3000), report omission and
+  `next_offset`, and keep full `detail` plus explicit legacy script access.
+- `sprint-015-story-bounded-script-responses` merged at `c12328f`: `kg`,
+  `kg_help` and `kg_schema` default to compact responses with 4096/2048-byte
+  budgets, `response_mode: "legacy"` and preserved receipts.
+- `docs/mcp.md` now documents both budget contracts, `budget_bytes` bounds,
+  omission semantics, compact/legacy behavior and the absence of token counts.
+  The stale typed-read claim that the script runner was "unchanged by the
+  typed-read budgets" was replaced with the merged compact/legacy contract.
+- `skills/kg/SKILL.md` lists the typed-read `budget_bytes` parameters and the
+  compact/legacy defaults; `CHANGELOG.md` carries both stories' entries.
+- Merge conflicts were resolved in `CHANGELOG.md`, `tests/context_size.rs` and
+  `src/mcp/read.rs`; the typed missing-graph hint enrichment is preserved on
+  top of the new budgeted error path, and both context-size suites are kept.
 
 ## Scripted contract coverage (not live LLM compliance)
 
@@ -53,11 +75,15 @@ sprint 017, as the design requires.
 |---|---|
 | `cargo fmt --all -- --check` | exit 0 |
 | `cargo clippy --locked --all-targets -- -D warnings` | passed, no warnings |
-| `cargo test --locked` | passed=699 failed=0 ignored=1 (pre-existing ignored `hold_lock_helper`) |
+| `cargo test --locked` | passed=732 failed=0 ignored=1 (pre-existing ignored `hold_lock_helper`) |
 | `cargo bench --locked --no-run` | compiled all bench executables |
+| `cargo test --test agent_workflows` | 18 passed, 0 failed |
 | `cargo test --test mcp_integration` | 17 passed, 0 failed |
-| `openspec validate sprint-015-story-project-aware-agent-guidance --strict` | valid, exit 0 (requirement shortened below 500 characters) |
-| `openspec validate --all --strict` | 8 passed, 4 failed; all failures are pre-existing long-requirement warnings in untouched sprint-015 bounded-read, sprint-016 and sprint-017 changes |
+| `cargo test --test mcp_read_tools` | 25 passed, 0 failed |
+| `cargo test --test mcp_script_budget` | 4 passed, 0 failed |
+| `cargo test --test context_size` | 14 passed, 0 failed |
+| `openspec validate sprint-015-story-project-aware-agent-guidance --strict` | valid, exit 0 |
+| `openspec validate --all --strict` | 9 passed, 3 failed; all failures are pre-existing long-requirement warnings in untouched sprint-016 and sprint-017 changes |
 
 `openspec --version`: 2.2.0
 
@@ -65,41 +91,20 @@ sprint 017, as the design requires.
 
 - No active instruction starts with `kg_schema` or requires schema/stats/help
   before a routine read.
+- No active text claims "No budget_bytes" or that the script runner is
+  unaffected by response budgets.
 - `kg_command` appears only in the migration section and the troubleshooting
   note that identifies an old running binary; canonical CLI grammar and legacy
   storage notes are preserved.
 - No active instruction claims adaptive feedback, learning, automatic graph
-  routing or automatic indexing; the text states those are absent.
-- Troubleshooting now covers executable path, `serverInfo.version` from
+  routing or automatic indexing; the text states those are absent. Historical
+  archive task notes are not active guidance.
+- Troubleshooting covers executable path, `serverInfo.version` from
   `initialize`, `tools/list` inventory and client restart after upgrade.
 
-## Open item: task 1.4 budget coordination — BLOCKED
+## Result
 
-Task 1.4 requires coordinating these docs **after both sprint-015 response
-budget stories integrate**. At the time of this verification:
-
-- `sprint-015-story-bounded-read-responses` and
-  `sprint-015-story-bounded-script-responses` are still in progress on their own
-  branches (uncommitted work, no merge to `master`);
-- `docs/mcp.md` still contains the accurate current-branch statement "No
-  `budget_bytes` in sprint 014", and the `kg_find`/`kg_get` parameter and
-  `response_mode:legacy` documentation does not yet describe the budget
-  contract.
-
-Writing those statements now would document behavior that is not implemented
-in this branch, so task 1.4 is intentionally left unchecked. `sprint-015-story-
-bounded-read-responses` has committed code (`1703a8a`) but not merged; its
-rewrite of `src/mcp/read.rs` does not retain this branch's typed missing-graph
-hint enrichment, so that behavior must be re-applied during integration and
-covered by the existing `guidance_repairs_a_missing_graph_once_from_valid_hints`
-case. Once the two budget stories merge, the integration owner must:
-
-1. update `docs/mcp.md` typed-read parameters (default 1200/3000-byte budgets,
-   `budget_bytes` bounds, omission/`next_offset` semantics, full detail and
-   explicit legacy mode);
-2. reconcile `skills/kg/SKILL.md` and the compact script/help/schema statements
-   with the merged budget behavior;
-3. rerun `cargo test --test agent_workflows`, `cargo test --test mcp_integration`
-   and the full roadmap gate, then check the task 1.4 box.
-
-All other 1.4 checks are complete and recorded above.
+All four tasks are complete. The guidance, generated prompts, docs and scripted
+acceptance are verified against the merged sprint-015 budget contract. The
+remaining `openspec validate --all --strict` failures belong to unrelated,
+untouched sprint-016/sprint-017 changes.

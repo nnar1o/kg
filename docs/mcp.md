@@ -127,7 +127,11 @@ The same byte budget and mirror rules as `kg_find` apply. Success: `{status:"ok"
 
 ### `kg` — Script runner
 
-The script runner is unchanged by the typed-read budgets and remains the explicit unbounded compatibility path: legacy scripts such as `find <query> --full` keep their established fields, commit and error semantics and are never silently truncated. Use it when a response must be complete regardless of size; use `kg_find`/`kg_get` for agent-facing reads that stay within a byte budget.
+The script runner has its own compact default and budget (see below). Use
+`response_mode: "legacy"` when a response must be complete regardless of size;
+legacy scripts such as `find <query> --full` keep their established fields,
+commit and error semantics and are never silently truncated. Use
+`kg_find`/`kg_get` for agent-facing typed reads that stay within a byte budget.
 
 Execute one or more kg commands separated by `;` or newlines. Lines starting with `#` are comments. Ranking uses only the current graph, the query and explicit settings; there is no feedback protocol or learning state.
 
