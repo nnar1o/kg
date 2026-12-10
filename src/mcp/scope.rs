@@ -55,7 +55,7 @@ pub(crate) fn initial_graph(
 }
 
 pub(crate) fn graph_required_message() -> &'static str {
-    "graph is required: supply the top-level `graph` argument, add `use <graph>`, or prefix canonical syntax with `kg <graph> ...`"
+    "graph is required: supply the top-level `graph` argument, add `use <graph>`, prefix canonical syntax with `kg <graph> ...`, or configure an instance default (`--graph`, `KG_DEFAULT_GRAPH`, or `default_graph` in `.kg.toml`)"
 }
 
 /// Recovery example for unsupported shorthand forms that look canonical but

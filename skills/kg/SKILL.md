@@ -12,9 +12,15 @@ kg(graph: "fridge", script: "node find refrigerator")
 ```
 
 If the `graph` argument is omitted, a graph-scoped operation must instead use
-`use <graph>` or an explicit canonical graph prefix. Without one of those
-three selections (`graph`, `use <graph>`, or a canonical prefix), the
-operation is rejected; do not rely on an implicit default graph. For example:
+`use <graph>`, an explicit canonical graph prefix, or the server's configured
+instance default graph. The instance default is resolved once when the MCP
+server starts — `--graph NAME` first, then `KG_DEFAULT_GRAPH`, then
+`default_graph` in the nearest `.kg.toml` to the server's startup directory —
+and it never changes between requests. Prefer passing `graph` explicitly when
+the target graph matters; use the configured default only when the server was
+deliberately set up for that graph. Without any of those selections (`graph`,
+`use <graph>`, a canonical prefix, or a configured instance default), the
+operation is rejected with `graph_required`. For example:
 
 ```text
 kg(script: "use fridge\nnode find refrigerator\nnode get concept:refrigerator")
@@ -22,8 +28,14 @@ kg(script: "graph fridge node find refrigerator")
 ```
 
 `use <graph>` persists over later lines in the same script, so the first
-example scopes both operations to `fridge`. A bare `find refrigerator` or
-`node find refrigerator` without graph selection is rejected.
+example scopes both operations to `fridge`. Scope resets on every request: a
+`use` in one request never leaks into the next. A bare `find refrigerator` or
+`node find refrigerator` is only accepted when this server instance was
+configured with a default graph — and that default also applies to graphless
+writes, so pass `graph` explicitly to write anywhere else. Changing the
+configuration (`--graph`, env var, or `.kg.toml`) requires restarting the MCP
+server. The nearest-`.kg.toml` lookup uses the server process's startup
+directory, not the chat's current directory.
 
 # 2. Node and Edge Structure
 

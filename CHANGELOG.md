@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+- `kg-mcp` resolves a configured instance default graph once at startup
+  (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
+  so graphless SCL/canonical requests use it without repeating explicit
+  selection. Explicit per-line, `use`, and top-level `graph` selection still
+  outrank it per request, scope never leaks between requests, and global
+  operations are unaffected. Blank/invalid supplied values and unreadable
+  consulted configs fail startup on stderr instead of falling back.
+  Compatibility: servers launched without `--graph`, the env var, or a config
+  default behave exactly as before (`graph_required` without a selection);
+  no graph format changes.
+
 ## [0.4.1] - 2026-12-10
 
 First published release of the 0.4 line (0.4.0 was prepared but never tagged).
