@@ -989,6 +989,7 @@ mod tests {
                     id: id.to_string(),
                     score: Some(100),
                     origin: Some(kg::search::ScoreOrigin::Lexical),
+                    match_reason: None,
                     summary: None,
                     explanation: None,
                     explanation_status: kg::search::ExplanationStatus::NotRequested,

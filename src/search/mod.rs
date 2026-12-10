@@ -20,7 +20,10 @@ pub use explain::{
 };
 pub use filters::{compare_sort, filter_node, page_bounds};
 pub use session::{SearchSession, SnapshotView};
-pub use terms::{canonical_groups, direct_eligible, normalize_atom, tokenize_atoms};
+pub use terms::{
+    canonical_groups, direct_eligible, meaningful_groups, name_or_alias_equals, normalize_atom,
+    normalized_seq, tokenize_atoms,
+};
 
 /// Explicit lexical match mode. `Ranked` keeps the legacy behavior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -32,6 +35,9 @@ pub enum MatchMode {
     All,
     Phrase,
     ExactId,
+    /// Deterministic high-precision profile for agents (sprint-016):
+    /// exact canonical ID, else exact whole name/alias tier, then direct ALL.
+    Agent,
 }
 
 impl MatchMode {
@@ -42,6 +48,7 @@ impl MatchMode {
             Self::All => "all",
             Self::Phrase => "phrase",
             Self::ExactId => "exact-id",
+            Self::Agent => "agent",
         }
     }
 }
@@ -74,6 +81,16 @@ pub enum ScoreOrigin {
     Lexical,
     RuleOnly,
     ExactId,
+}
+
+/// Why an Agent-profile hit qualified. Only set in Agent mode; other modes
+/// leave it unset so their wire shape is unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchReason {
+    ExactId,
+    ExactNameOrAlias,
+    DirectAll,
 }
 
 /// Metadata and validity filters applied after normalization.
@@ -206,6 +223,8 @@ pub struct SearchHit {
     pub score: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<ScoreOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_reason: Option<MatchReason>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<ScoreSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]

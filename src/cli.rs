@@ -498,7 +498,7 @@ pub enum NodeCommand {
         /// Query vector for --mode vector (comma-separated f32 values)
         #[arg(long, value_delimiter = ',')]
         vector_query: Option<Vec<f32>>,
-        /// Explicit match mode: ranked|any|all|phrase|exact-id
+        /// Explicit match mode: ranked|any|all|phrase|exact-id|agent
         #[arg(long = "match")]
         match_mode: Option<String>,
         /// Repeatable literal exclusion phrase (direct fields only)

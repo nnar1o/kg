@@ -240,7 +240,58 @@ pub fn direct_eligible(node: &Node, notes: &[&Note], terms: &QueryTerms, mode: M
                 .any(|field| phrase_in_field(&field_atoms(field), phrase))
         }
         MatchMode::Ranked | MatchMode::ExactId => false,
+        // Agent direct eligibility is ALL over the caller's meaningful
+        // groups (session filters stopword-only groups before calling).
+        MatchMode::Agent => {
+            if terms.groups.is_empty() {
+                return false;
+            }
+            let per_field: Vec<Vec<String>> = direct_fields(node, notes)
+                .into_iter()
+                .map(field_keys)
+                .collect();
+            terms.groups.iter().all(|group| {
+                per_field
+                    .iter()
+                    .any(|field| field.iter().any(|key| key == &group.key))
+            })
+        }
     }
+}
+
+/// Groups that carry meaning for Agent eligibility: pure-stopword literal
+/// groups are dropped when at least one meaningful group exists. A group key
+/// is a stopword literal exactly when its atom was a stopword (see
+/// `effective_atom_key`), so key membership is the test. Empty result means
+/// the query has no meaningful groups.
+pub fn meaningful_groups(groups: &[TermGroup]) -> Vec<TermGroup> {
+    groups
+        .iter()
+        .filter(|group| !crate::text_norm::is_stopword(&group.key))
+        .cloned()
+        .collect()
+}
+
+/// Whole normalized atom sequence of a text (literal NFC-lower atoms).
+pub fn normalized_seq(text: &str) -> Vec<String> {
+    tokenize_atoms(text)
+        .iter()
+        .map(|atom| normalize_atom(&atom.raw))
+        .collect()
+}
+
+/// Whether the whole normalized sequence equals the node's whole normalized
+/// name or any alias (exact-identity tier; no substring/fuzzy matching).
+pub fn name_or_alias_equals(node: &Node, seq: &[String]) -> bool {
+    if seq.is_empty() {
+        return false;
+    }
+    normalized_seq(&node.name).as_slice() == seq
+        || node
+            .properties
+            .alias
+            .iter()
+            .any(|alias| normalized_seq(alias).as_slice() == seq)
 }
 
 /// Groups matched by a node's direct fields (for coverage display).

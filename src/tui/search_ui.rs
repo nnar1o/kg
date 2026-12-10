@@ -86,7 +86,8 @@ pub fn next_match(mode: MatchMode) -> MatchMode {
     match mode {
         MatchMode::Ranked => MatchMode::Any,
         MatchMode::Any => MatchMode::All,
-        MatchMode::All => MatchMode::Phrase,
+        MatchMode::All => MatchMode::Agent,
+        MatchMode::Agent => MatchMode::Phrase,
         MatchMode::Phrase => MatchMode::ExactId,
         MatchMode::ExactId => MatchMode::Ranked,
     }
@@ -97,6 +98,7 @@ pub fn match_label(mode: MatchMode) -> &'static str {
         MatchMode::Ranked => "Ranked",
         MatchMode::Any => "Any",
         MatchMode::All => "All",
+        MatchMode::Agent => "Agent",
         MatchMode::Phrase => "Phrase",
         MatchMode::ExactId => "ExactId",
     }

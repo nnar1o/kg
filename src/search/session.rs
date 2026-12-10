@@ -12,11 +12,14 @@ use super::explain::{
     ByteRange, Evidence, EvidenceKind, EvidenceScope, FieldKind, HitExplanation, ModeTrace,
 };
 use super::filters::{SortRow, compare_sort, filter_node, page_bounds};
-use super::terms::{direct_eligible, excluded, matched_group_indices, prepare_terms};
+use super::terms::{
+    direct_eligible, excluded, matched_group_indices, meaningful_groups, name_or_alias_equals,
+    normalized_seq, prepare_terms,
+};
 use super::{
-    Coverage, ExplainLevel, ExplanationStatus, MatchMode, QuerySpec, ScoreOrigin, ScoreSummary,
-    SearchHit, SearchOptions, SearchPage, SearchRequest, SearchResponse, SearchWarning, SnapshotId,
-    SortKey,
+    Coverage, ExplainLevel, ExplanationStatus, MatchMode, MatchReason, QuerySpec, ScoreOrigin,
+    ScoreSummary, SearchHit, SearchOptions, SearchPage, SearchRequest, SearchResponse,
+    SearchWarning, SnapshotId, SortKey,
 };
 
 /// Test-only counter for lazy BM25 index builds per session snapshot.
@@ -259,6 +262,7 @@ impl SearchSession {
                 id: node.id.clone(),
                 score: None,
                 origin: None,
+                match_reason: None,
                 summary: None,
                 explanation: None,
                 explanation_status: ExplanationStatus::NotApplicable,
@@ -316,7 +320,18 @@ impl SearchSession {
             .collect();
 
         let visible = |node: &Node| options.include_features || node.r#type != "Feature";
-        let mut eligible: Vec<(&Node, i64, ScoreOrigin)> = Vec::new();
+        let lexical_score = |node: &Node| match lexical.get(&node.id) {
+            Some(score) => (*score, ScoreOrigin::Lexical),
+            None => (0, ScoreOrigin::RuleOnly),
+        };
+        struct Eligible<'a> {
+            node: &'a Node,
+            score: i64,
+            origin: ScoreOrigin,
+            tier: u8,
+            reason: Option<MatchReason>,
+        }
+        let mut eligible: Vec<Eligible<'_>> = Vec::new();
         match options.match_mode {
             MatchMode::Ranked => {
                 for row in &evaluation.rows {
@@ -329,7 +344,13 @@ impl SearchSession {
                             continue;
                         }
                     }
-                    eligible.push((&row.node, row.score, ScoreOrigin::Lexical));
+                    eligible.push(Eligible {
+                        node: &row.node,
+                        score: row.score,
+                        origin: ScoreOrigin::Lexical,
+                        tier: 0,
+                        reason: None,
+                    });
                 }
             }
             MatchMode::Any | MatchMode::All | MatchMode::Phrase => {
@@ -341,18 +362,79 @@ impl SearchSession {
                     if !direct_eligible(node, &notes, &terms, options.match_mode) {
                         continue;
                     }
-                    let (score, origin) = match lexical.get(&node.id) {
-                        Some(score) => (*score, ScoreOrigin::Lexical),
-                        None => (0, ScoreOrigin::RuleOnly),
-                    };
-                    eligible.push((node, score, origin));
+                    let (score, origin) = lexical_score(node);
+                    eligible.push(Eligible {
+                        node,
+                        score,
+                        origin,
+                        tier: 0,
+                        reason: None,
+                    });
                 }
             }
             MatchMode::ExactId => {
                 if let Some(node) = resolve_exact_id(&self.snapshot, &query.text)?
                     && visible(node)
                 {
-                    eligible.push((node, 1000, ScoreOrigin::ExactId));
+                    eligible.push(Eligible {
+                        node,
+                        score: 1000,
+                        origin: ScoreOrigin::ExactId,
+                        tier: 0,
+                        reason: None,
+                    });
+                }
+            }
+            MatchMode::Agent => {
+                if let Some(resolved) = agent_canonical_node(self.snapshot.as_ref(), &query.text) {
+                    // Syntactically canonical ID: the resolver decides.
+                    // Ambiguity propagates as a conflict; unknown IDs yield
+                    // no matches and no fuzzy rescue.
+                    if let Some(node) = resolved?
+                        && visible(node)
+                    {
+                        eligible.push(Eligible {
+                            node,
+                            score: 1000,
+                            origin: ScoreOrigin::ExactId,
+                            tier: 0,
+                            reason: Some(MatchReason::ExactId),
+                        });
+                    }
+                } else {
+                    let mut agent_terms = terms.clone();
+                    agent_terms.groups = meaningful_groups(&terms.groups);
+                    let seq = normalized_seq(query.text.trim());
+                    for node in &self.snapshot.graph().nodes {
+                        if !visible(node) {
+                            continue;
+                        }
+                        let notes = self.snapshot.notes_for(&node.id);
+                        if excluded(node, &notes, &terms.exclusions) {
+                            continue;
+                        }
+                        if name_or_alias_equals(node, &seq) {
+                            let (score, origin) = lexical_score(node);
+                            eligible.push(Eligible {
+                                node,
+                                score,
+                                origin,
+                                tier: 1,
+                                reason: Some(MatchReason::ExactNameOrAlias),
+                            });
+                        } else if !agent_terms.groups.is_empty()
+                            && direct_eligible(node, &notes, &agent_terms, MatchMode::Agent)
+                        {
+                            let (score, origin) = lexical_score(node);
+                            eligible.push(Eligible {
+                                node,
+                                score,
+                                origin,
+                                tier: 2,
+                                reason: Some(MatchReason::DirectAll),
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -364,7 +446,8 @@ impl SearchSession {
         if options.filters.valid_at.is_some() {
             let invalid = eligible
                 .iter()
-                .filter(|(node, _, _)| {
+                .filter(|row| {
+                    let node = row.node;
                     !node.properties.valid_from.trim().is_empty()
                         && crate::time_util::normalize_validity_timestamp(
                             node.properties.valid_from.trim(),
@@ -385,29 +468,39 @@ impl SearchSession {
             }
         }
 
-        eligible.retain(|(node, _, _)| filter_node(node, &options.filters));
+        eligible.retain(|row| filter_node(row.node, &options.filters));
         let total = eligible.len();
 
         let connections = |node: &Node| self.snapshot.incident_edges(&node.id).len();
         eligible.sort_by(|left, right| {
-            compare_sort(
-                SortRow {
-                    node: left.0,
-                    score: left.1,
-                    connections: connections(left.0),
-                },
-                SortRow {
-                    node: right.0,
-                    score: right.1,
-                    connections: connections(right.0),
-                },
-                options.sort,
-            )
+            // Agent tier ordering applies only to the default score sort;
+            // explicit shared sorts keep their documented semantics.
+            if options.match_mode == MatchMode::Agent && options.sort == SortKey::Score {
+                left.tier
+                    .cmp(&right.tier)
+                    .then_with(|| right.score.cmp(&left.score))
+                    .then_with(|| left.node.id.cmp(&right.node.id))
+            } else {
+                compare_sort(
+                    SortRow {
+                        node: left.node,
+                        score: left.score,
+                        connections: connections(left.node),
+                    },
+                    SortRow {
+                        node: right.node,
+                        score: right.score,
+                        connections: connections(right.node),
+                    },
+                    options.sort,
+                )
+            }
         });
 
         let (start, end, returned) = page_bounds(total, query.offset, options.limit);
         let mut hits = Vec::with_capacity(returned);
-        for (node, score, origin) in &eligible[start..end] {
+        for row in &eligible[start..end] {
+            let (node, score, origin) = (row.node, row.score, row.origin);
             let notes = self.snapshot.notes_for(&node.id);
             let summary = match options.explain {
                 ExplainLevel::None => None,
@@ -415,15 +508,16 @@ impl SearchSession {
                     &terms.groups,
                     node,
                     &notes,
-                    *score,
-                    *origin,
+                    score,
+                    origin,
                     options.explain,
                 )),
             };
             hits.push(SearchHit {
                 id: node.id.clone(),
-                score: Some(*score),
-                origin: Some(*origin),
+                score: Some(score),
+                origin: Some(origin),
+                match_reason: row.reason,
                 summary,
                 explanation: None,
                 explanation_status: if options.explain == ExplainLevel::Full {
@@ -561,6 +655,34 @@ fn build_summary(
         coverage,
         trace,
     }
+}
+
+/// Whether an Agent query is a syntactically canonical ID: a single strict
+/// atom whose `head:` is a known type code/prefix, or a stored node ID.
+/// Returns the resolver outcome (conflicts propagate) when canonical.
+fn agent_canonical_node<'a>(
+    snapshot: &'a SnapshotView,
+    raw: &str,
+) -> Option<AppResult<Option<&'a Node>>> {
+    let atoms = super::terms::tokenize_atoms(raw.trim());
+    if atoms.len() != 1 {
+        return None;
+    }
+    let atom = atoms[0].raw.as_str();
+    let (head, suffix) = atom.split_once(':')?;
+    if head.is_empty() || suffix.is_empty() {
+        return None;
+    }
+    let known_head = crate::validate::TYPE_TO_CODE
+        .iter()
+        .any(|(_, code)| *code == head)
+        || crate::validate::TYPE_TO_PREFIX
+            .iter()
+            .any(|(_, prefix)| *prefix == head);
+    if !known_head && snapshot.node(atom).is_none() {
+        return None;
+    }
+    Some(resolve_exact_id(snapshot, atom))
 }
 
 fn resolve_exact_id<'a>(snapshot: &'a SnapshotView, raw: &str) -> AppResult<Option<&'a Node>> {

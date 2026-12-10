@@ -708,6 +708,7 @@ pub(crate) fn parse_match_mode(raw: Option<&str>) -> AppResult<crate::search::Ma
         "all" => Ok(MatchMode::All),
         "phrase" => Ok(MatchMode::Phrase),
         "exact-id" | "exact_id" => Ok(MatchMode::ExactId),
+        "agent" => Ok(MatchMode::Agent),
         other => Err(AppError::invalid_argument(format!(
             "invalid --match mode: {other}"
         ))),

@@ -4,18 +4,21 @@
 //! by gen.py BEFORE any Agent-mode tuning). This file validates the manifest
 //! hashes/counts, recomputes the pre-tuning ranked baseline for parity, and
 //! (once MatchMode::Agent exists) gates the agent profile on the hard
-//! targets from the design: hit@5 >= 0.90, exact top1 = 1.0, zero negative
-//! hits, no duplicates, micro returned precision >= 0.80, multi recall@5
-//! >= 0.80. Metrics mirror src/retrieval_eval.rs binary definitions
-//! (dedup by first occurrence, top-k slice, DCG 1/log2(rank+1), IDCG over
-//! min(k, |expected|)); micro precision and P@5 (denominator k) are reported
-//! separately per the design.
+//! targets from the design: hit@5 at least 0.90, exact top1 = 1.0, zero
+//! negative hits, no duplicates, micro returned precision at least 0.80,
+//! multi recall@5 at least 0.80. Metrics mirror src/retrieval_eval.rs
+//! binary definitions (dedup by first occurrence, top-k slice, DCG over
+//! log2(rank+1), IDCG over min(k, expected count)); micro precision and
+//! P@5 (denominator k) are reported separately per the design.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use kg::graph::GraphFile;
-use kg::search::{MatchMode, QuerySpec, SearchOptions, SearchRequest, SearchSession};
+use kg::graph::{Edge, GraphFile, Node, NodeProperties, Note};
+use kg::search::{
+    MatchMode, MatchReason, QuerySpec, ScoreOrigin, SearchOptions, SearchPage, SearchRequest,
+    SearchSession,
+};
 use serde_json::Value;
 
 const DIR: &str = "tests/fixtures/agent-retrieval";
@@ -81,14 +84,13 @@ struct Metrics {
     negative_fp_cases: usize,
 }
 
-fn evaluate(
-    session: &mut SearchSession,
-    mode: MatchMode,
-) -> (
+type EvalResult = (
     Metrics,
     BTreeMap<String, Vec<String>>,
     BTreeMap<String, Vec<String>>,
-) {
+);
+
+fn evaluate(session: &mut SearchSession, mode: MatchMode) -> EvalResult {
     let cases = load_json("cases.json");
     let k = cases["k"].as_u64().expect("k") as usize;
     let mut m = Metrics::default();
@@ -342,4 +344,340 @@ fn ranked_baseline_parity_with_frozen_pre_tuning_metrics() {
             .collect();
         assert_eq!(ids, &want, "ranked parity drift for negative {key}");
     }
+}
+
+// ---------- Agent profile: corpus gates + inline semantics (task 1.2) ----------
+
+#[test]
+fn agent_corpus_meets_hard_gates() {
+    let mut s = session();
+    let (m, _ret, _neg) = evaluate(&mut s, MatchMode::Agent);
+    let n = m.cases as f64;
+    let hit_rate = m.hits_any as f64 / n;
+    let micro = if m.returned_total > 0 {
+        m.found_total as f64 / m.returned_total as f64
+    } else {
+        0.0
+    };
+    let multi_recall = if m.multi_expected > 0 {
+        m.multi_found as f64 / m.multi_expected as f64
+    } else {
+        0.0
+    };
+    eprintln!(
+        "agent corpus: hit@5={hit_rate:.4} exact_top1={}/{} micro={micro:.4} p@5={:.4} \
+         multi_recall={multi_recall:.4} mrr={:.4} ndcg={:.4} found={} returned={} neg_hits={} dup={}",
+        m.exact_hits,
+        m.exact_cases,
+        m.precision_sum / n,
+        m.mrr_sum / n,
+        m.ndcg_sum / n,
+        m.found_total,
+        m.returned_total,
+        m.negative_hits,
+        m.duplicate_returns,
+    );
+    assert!(hit_rate >= 0.90, "positive hit@5 {hit_rate} < 0.90");
+    assert_eq!(m.exact_hits, m.exact_cases, "exact top1 must be 1.0");
+    assert_eq!(m.negative_hits, 0, "negative cases must return zero hits");
+    assert_eq!(m.duplicate_returns, 0, "no duplicate returned ids");
+    assert!(micro >= 0.80, "micro returned precision {micro} < 0.80");
+    assert!(multi_recall >= 0.80, "multi recall@5 {multi_recall} < 0.80");
+}
+
+fn inode(id: &str, name: &str, desc: &str) -> Node {
+    Node {
+        id: id.to_owned(),
+        r#type: "Concept".to_owned(),
+        name: name.to_owned(),
+        properties: NodeProperties {
+            description: desc.to_owned(),
+            ..Default::default()
+        },
+        source_files: Vec::new(),
+    }
+}
+
+fn ifact(mut node: Node, fact: &str) -> Node {
+    node.properties.key_facts.push(fact.to_owned());
+    node
+}
+
+fn run_page(g: &GraphFile, query: &str, options: SearchOptions, offset: usize) -> SearchPage {
+    let mut session = SearchSession::from_graph(PathBuf::from("agent-oracle.kg"), g.clone());
+    let request = SearchRequest {
+        queries: vec![QuerySpec {
+            text: query.to_owned(),
+            offset,
+        }],
+        options,
+    };
+    session.search(&request).expect("search").pages.remove(0)
+}
+
+fn agent_opts(limit: usize, include_features: bool) -> SearchOptions {
+    SearchOptions {
+        match_mode: MatchMode::Agent,
+        limit,
+        include_features,
+        ..Default::default()
+    }
+}
+
+fn page_ids(page: &SearchPage) -> Vec<String> {
+    page.hits.iter().map(|hit| hit.id.clone()).collect()
+}
+
+#[test]
+fn agent_exact_name_tier_precedes_direct_repeats() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:mangrove_exact", "Mangrove", "mangrove ecology"),
+        inode(
+            "concept:mangrove_repeats",
+            "Mangrove Repeats",
+            "mangrove mangrove mangrove mangrove dense study",
+        ),
+    ];
+    let page = run_page(&g, "Mangrove", agent_opts(50, true), 0);
+    assert_eq!(
+        page_ids(&page),
+        ["concept:mangrove_exact", "concept:mangrove_repeats"]
+    );
+    assert_eq!(
+        page.hits[0].match_reason,
+        Some(MatchReason::ExactNameOrAlias)
+    );
+    assert_eq!(page.hits[1].match_reason, Some(MatchReason::DirectAll));
+    assert_eq!(page.matched_total, 2);
+}
+
+#[test]
+fn agent_canonical_id_returns_only_that_candidate() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:invoice_retry", "Invoice Retry Worker", "retries"),
+        ifact(
+            inode("concept:ledger_sync", "Ledger Sync", "nightly"),
+            "mirrors concept:invoice_retry nightly",
+        ),
+    ];
+    for query in ["concept:invoice_retry", "K:invoice_retry"] {
+        let page = run_page(&g, query, agent_opts(50, true), 0);
+        assert_eq!(page_ids(&page), ["concept:invoice_retry"], "query {query}");
+        assert_eq!(page.hits[0].match_reason, Some(MatchReason::ExactId));
+        assert_eq!(page.hits[0].score, Some(1000));
+        assert_eq!(page.hits[0].origin, Some(ScoreOrigin::ExactId));
+    }
+}
+
+#[test]
+fn agent_unknown_canonical_id_has_no_fuzzy_rescue() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![inode(
+        "concept:invoice_retry",
+        "Invoice Retry Worker",
+        "retries",
+    )];
+    for query in [
+        "concept:does_not_exist_xyz",
+        "K:does_not_exist_xyz",
+        "concept:Invoice_Retry",
+    ] {
+        let page = run_page(&g, query, agent_opts(50, true), 0);
+        assert!(page.hits.is_empty(), "query {query} must return no hits");
+        assert_eq!(page.matched_total, 0);
+    }
+}
+
+#[test]
+fn agent_ambiguous_normalized_id_is_a_conflict_error() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:alpha", "Alpha One", "first"),
+        inode("concept:alpha", "Alpha Two", "second"),
+    ];
+    let mut session = SearchSession::from_graph(PathBuf::from("o.kg"), g);
+    let request = SearchRequest {
+        queries: vec![QuerySpec {
+            text: "K:alpha".to_owned(),
+            offset: 0,
+        }],
+        options: agent_opts(50, true),
+    };
+    assert!(
+        session.search(&request).is_err(),
+        "ambiguous id must conflict"
+    );
+}
+
+#[test]
+fn agent_no_meaningful_groups_returns_no_hits_not_browse() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![inode("concept:a", "Alpha", "alpha beta")];
+    for query in ["the and of", "i oraz lub", "", "   "] {
+        let page = run_page(&g, query, agent_opts(50, true), 0);
+        assert!(page.hits.is_empty(), "query {query:?} must return no hits");
+        assert_eq!(page.matched_total, 0, "query {query:?}");
+    }
+}
+
+#[test]
+fn agent_neighbor_only_terms_do_not_qualify() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:a", "Source A", "solstice harbor logistics"),
+        inode("concept:b", "Source B", "monsoon kettle logistics"),
+        inode("concept:hub", "Hub", "logistics overview"),
+    ];
+    g.edges = vec![
+        Edge {
+            source_id: "concept:a".to_owned(),
+            target_id: "concept:hub".to_owned(),
+            relation: "USES".to_owned(),
+            properties: Default::default(),
+        },
+        Edge {
+            source_id: "concept:b".to_owned(),
+            target_id: "concept:hub".to_owned(),
+            relation: "USES".to_owned(),
+            properties: Default::default(),
+        },
+    ];
+    let page = run_page(&g, "solstice monsoon", agent_opts(50, true), 0);
+    assert!(
+        page.hits.is_empty(),
+        "split neighbor terms must not qualify"
+    );
+    let page = run_page(&g, "solstice harbor", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&page), ["concept:a"]);
+}
+
+#[test]
+fn agent_direct_all_spans_description_facts_and_notes() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        ifact(
+            inode("concept:a", "Audit", "zebra stripe audit"),
+            "quokka ledger entry",
+        ),
+        inode("concept:b", "Partial", "zebra quokka summary"),
+    ];
+    g.notes = vec![Note {
+        id: "note:a".to_owned(),
+        node_id: "concept:a".to_owned(),
+        body: "vexed details recorded".to_owned(),
+        tags: vec!["audit".to_owned()],
+        ..Default::default()
+    }];
+    let page = run_page(&g, "zebra quokka vexed", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&page), ["concept:a"]);
+    assert_eq!(page.hits[0].match_reason, Some(MatchReason::DirectAll));
+}
+
+#[test]
+fn agent_feature_visibility_follows_include_features() {
+    let mut g = GraphFile::new("o");
+    let mut feature = inode("feature:csv", "CSV Export", "csv spreadsheet");
+    feature.r#type = "Feature".to_owned();
+    g.nodes = vec![feature, inode("bug:crash", "Export Crash", "export crash")];
+    let hidden = run_page(&g, "CSV Export", agent_opts(50, false), 0);
+    assert!(!page_ids(&hidden).contains(&"feature:csv".to_owned()));
+    let shown = run_page(&g, "CSV Export", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&shown)[0], "feature:csv");
+    assert_eq!(
+        shown.hits[0].match_reason,
+        Some(MatchReason::ExactNameOrAlias)
+    );
+}
+
+#[test]
+fn agent_equal_names_tie_break_and_stable_paging() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:shared_b", "Shared Cache", "cache layer beta"),
+        inode("concept:shared_a", "Shared Cache", "cache layer alpha"),
+    ];
+    let p0 = run_page(&g, "Shared Cache", agent_opts(1, true), 0);
+    let p1 = run_page(&g, "Shared Cache", agent_opts(1, true), 1);
+    assert_eq!(p0.hits.len(), 1);
+    assert_eq!(p1.hits.len(), 1);
+    assert_ne!(p0.hits[0].id, p1.hits[0].id, "pages must be disjoint");
+    let mut union = page_ids(&p0);
+    union.extend(page_ids(&p1));
+    union.sort();
+    assert_eq!(union, ["concept:shared_a", "concept:shared_b"]);
+    assert_eq!(p0.total, 2);
+    assert_eq!(p0.returned, 1);
+    // Repeat is deterministic.
+    let p0_again = run_page(&g, "Shared Cache", agent_opts(1, true), 0);
+    assert_eq!(p0.hits[0].id, p0_again.hits[0].id);
+}
+
+#[test]
+fn agent_scores_are_the_shared_scores_not_tier_recomputed() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        inode("concept:a", "HTTP 401 Unauthorized", ""),
+        inode("concept:b", "HTTP 403 Forbidden", ""),
+        inode("concept:c", "Error 401", ""),
+    ];
+    let agent = run_page(&g, "HTTP 401", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&agent), ["concept:a"]);
+    let all = run_page(
+        &g,
+        "HTTP 401",
+        SearchOptions {
+            match_mode: MatchMode::All,
+            limit: 50,
+            ..Default::default()
+        },
+        0,
+    );
+    assert_eq!(agent.hits[0].score, all.hits[0].score);
+    assert_eq!(agent.hits[0].origin, all.hits[0].origin);
+
+    // Rule-only numeric: BM25 drops numeric terms, strict rule admits with 0.
+    let mut g2 = GraphFile::new("o");
+    g2.nodes = vec![
+        inode("concept:a", "Error 401", ""),
+        inode("concept:b", "Error 403", ""),
+    ];
+    let mut opts = agent_opts(50, true);
+    opts.mode = kg::output::FindMode::Bm25;
+    let page = run_page(&g2, "401", opts, 0);
+    assert_eq!(page_ids(&page), ["concept:a"]);
+    assert_eq!(page.hits[0].score, Some(0));
+    assert_eq!(page.hits[0].origin, Some(ScoreOrigin::RuleOnly));
+    assert_eq!(page.hits[0].match_reason, Some(MatchReason::DirectAll));
+}
+
+#[test]
+fn agent_technical_atoms_match_whole_only() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![
+        ifact(inode("bug:a", "Bug A", ""), "BUG-431"),
+        ifact(inode("bug:b", "Bug B", ""), "BUG-432"),
+        ifact(inode("bug:c", "Bug C", ""), "BUG-4310"),
+    ];
+    let page = run_page(&g, "BUG-431", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&page), ["bug:a"]);
+    let page = run_page(&g, "BUG-4311", agent_opts(50, true), 0);
+    assert!(page.hits.is_empty());
+}
+
+#[test]
+fn agent_partial_name_tokens_do_not_match() {
+    let mut g = GraphFile::new("o");
+    g.nodes = vec![inode("concept:a", "Invoice Retry Worker", "retries")];
+    // Substring/prefix of a name token is not a whole-name or whole-atom match.
+    let page = run_page(&g, "Retry Work", agent_opts(50, true), 0);
+    assert!(page.hits.is_empty(), "partial tokens fused must not match");
+    // But the whole name still matches in the exact tier.
+    let page = run_page(&g, "Invoice Retry Worker", agent_opts(50, true), 0);
+    assert_eq!(page_ids(&page), ["concept:a"]);
+    assert_eq!(
+        page.hits[0].match_reason,
+        Some(MatchReason::ExactNameOrAlias)
+    );
 }

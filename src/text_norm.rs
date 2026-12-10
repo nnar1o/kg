@@ -322,7 +322,7 @@ fn sanitize_synonym_atom(raw: &str) -> String {
         .collect()
 }
 
-fn is_stopword(token: &str) -> bool {
+pub(crate) fn is_stopword(token: &str) -> bool {
     normalization_config()
         .stopwords
         .iter()

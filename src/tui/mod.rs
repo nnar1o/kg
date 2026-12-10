@@ -80,6 +80,7 @@ pub enum MatchArg {
     Phrase,
     #[value(name = "exact-id")]
     ExactId,
+    Agent,
 }
 
 impl MatchArg {
@@ -90,6 +91,7 @@ impl MatchArg {
             MatchArg::All => MatchMode::All,
             MatchArg::Phrase => MatchMode::Phrase,
             MatchArg::ExactId => MatchMode::ExactId,
+            MatchArg::Agent => MatchMode::Agent,
         }
     }
 }
