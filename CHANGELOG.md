@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Added
+- Deterministic high-precision agent search profile (sprint 016): a shared
+  `agent` match mode (exact canonical/legacy ID tier, then exact whole
+  name/alias, then direct ALL across direct fields and attached notes; no
+  ranked/neighbor fallback) available via `kg_find` (now the default, with
+  Feature nodes included unless explicitly disabled; explicit `ranked` keeps
+  the previous behavior), CLI `--match agent`, and the TUI match cycle. Agent
+  hits carry a truthful `match_reason` (`exact_id`, `exact_name_or_alias`,
+  `direct_all`) inside the existing byte budget. Frozen synthetic corpus
+  (`tests/fixtures/agent-retrieval/`): hit@5=1.0, exact top1=1.0, zero
+  negative hits, micro precision=1.0, MRR/nDCG=1.0; ranked output parity
+  against the pre-tuning baseline is exact.
 - Portable kg agent guidance (`docs/agents-kg-template.md`) with domain
   routing for configured project/host/general graphs, a typed-read-first
   workflow, a one-reformulation/one-correction retry bound, current-source

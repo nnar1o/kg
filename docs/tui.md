@@ -10,7 +10,7 @@ visible but marks it `STALE`.
 ## Usage
 
 ```
-kg-tui <graph> [--limit N] [--mode fuzzy|bm25|hybrid] [--match ranked|any|all|phrase|exact-id]
+kg-tui <graph> [--limit N] [--mode fuzzy|bm25|hybrid] [--match ranked|any|all|agent|phrase|exact-id]
               [--include-features | --exclude-features] [--include-metadata]
               [--query TEXT]...
 ```
@@ -19,7 +19,7 @@ kg-tui <graph> [--limit N] [--mode fuzzy|bm25|hybrid] [--match ranked|any|all|ph
 |---|---|---|
 | `--limit N` | `20` | Rows per page, `1..=1000` (TUI-only bound) |
 | `--mode` | `hybrid` | `hybrid`, `bm25`, or `fuzzy` (matches the CLI default) |
-| `--match` | `ranked` | `ranked`, `any`, `all`, `phrase`, `exact-id` |
+| `--match` | `ranked` | `ranked`, `any`, `all`, `agent`, `phrase`, `exact-id` |
 | `--include-features` | off | Include nodes of type `Feature` (hidden by default) |
 | `--exclude-features` | off | Explicitly exclude `Feature` nodes; conflicts with `--include-features` |
 | `--include-metadata` | off | Show the `^:graph_info` node and metadata sections |

@@ -52,8 +52,11 @@ host. Names such as `project`, `host` and `general` are user configuration, not
 built-in defaults. Skip KG only when no relevant memory is plausible, not
 merely because the task is outside a repository.
 
-Start with `kg_find` (one exact ID or 2–5 keywords, default `limit: 5`) and
-fetch `kg_get` only for useful IDs. Do not run list-graphs, schema, help or
+Start with `kg_find` (one exact ID or 2–5 keywords, default `limit: 5`). The
+default `match:"agent"` profile returns only exact-ID, exact-name/alias, or
+direct-field/note ALL matches — no ranked or neighbor fallback, so an empty
+page means no direct match; use `match:"ranked"` when broad relevance recall
+matters more than precision. Fetch `kg_get` only for useful IDs. Do not run list-graphs, schema, help or
 whole-subgraph dumps as routine prerequisites. A no-match search is a
 successful empty page. Allow at most one reformulated query absent new
 evidence. On a deterministic error, use `error.reason`/`error.recovery` for at
@@ -231,7 +234,7 @@ All kg operations are exposed through exactly six MCP tools: `kg`, `kg_find`, `k
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
 | `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool), `response_mode?` (`compact`\|`legacy`, default `compact`), `budget_bytes?` (1024..=32768, default 4096) |
-| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`), `budget_bytes?` (512..=16384, default 1200) |
+| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`agent` default\|`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?` (default true in agent mode, false otherwise), `detail?` (`compact`\|`full`), `budget_bytes?` (512..=16384, default 1200) |
 | `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`), `budget_bytes?` (512..=16384, default 3000) |
 | `kg_node_add` | Create one node with typed, literal fields (create-only, no upsert). Duplicate id → `conflict`; uncertain durability is reported, never retried. | `graph?`, `id`, `type`, `name`, `description`, `domain_area`, `provenance`, `sources` (nonempty), `confidence?` (0..1, default 0.8), `importance?` (0..1, default 0.5), `created_at?`, `valid_from?`, `valid_to?`, `facts?`, `aliases?` |
 | `kg_help` | Return a concise domain synopsis with current examples. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all`; `response_mode?`, `budget_bytes?` (default 2048) |

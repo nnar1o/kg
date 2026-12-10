@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: High-precision agent retrieval
-The shared search system SHALL offer a deterministic agent match mode prioritizing exact canonical ID, exact whole normalized name/alias, then direct ALL term-group coverage, with stable within-tier ordering. Canonical IDs and technical atoms SHALL use existing exact normalization and literal discrimination. Agent mode SHALL NOT include neighbor-only, weak partial, or no-term matches and SHALL NOT silently fall back to ranked mode. Scores SHALL remain truthful and independent of the match tier. Ordinary ranked defaults and explicit match modes SHALL remain compatible.
+The shared search SHALL offer a deterministic agent match mode ordering exact canonical ID, then exact whole normalized name/alias, then direct ALL coverage, with stable within-tier ordering. IDs and technical atoms SHALL use existing exact normalization and literal discrimination. Agent mode SHALL NOT include neighbor-only, weak partial, or no-term matches, nor fall back to ranked mode. Scores SHALL remain truthful and tier-independent; ranked defaults and explicit modes SHALL stay compatible.
 
 #### Scenario: Exact technical identity
 - **WHEN** a query identifies a canonical ID or external ticket identifier and near-matching numeric identifiers exist

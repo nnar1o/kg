@@ -106,11 +106,13 @@ kg_find(query: "fridge")
 kg_find(query: "fridge wifi", graph: "fridge", limit: 10, offset: 0, match: "ranked", include_features: false, detail: "compact", budget_bytes: 1200)
 ```
 
-Parameters: `query` (required, trimmed, nonempty, ≤512 UTF-8 bytes), `graph` (optional; omit to use `KG_DEFAULT_GRAPH` or `default_graph` in `.kg.toml`), `limit` (1..=20, default 5), `offset` (≥0, default 0), `match` (`ranked`|`any`|`all`|`phrase`|`exact-id`, default `ranked`), `include_features` (bool, default false — Feature nodes hidden), `detail` (`compact`|`full`, default `compact`), `budget_bytes` (512..=16384, default 1200).
+Parameters: `query` (required, trimmed, nonempty, ≤512 UTF-8 bytes), `graph` (optional; omit to use `KG_DEFAULT_GRAPH` or `default_graph` in `.kg.toml`), `limit` (1..=20, default 5), `offset` (≥0, default 0), `match` (`agent`|`ranked`|`any`|`all`|`phrase`|`exact-id`, default `agent`), `include_features` (bool; default true in agent mode, false otherwise — an explicit value always wins), `detail` (`compact`|`full`, default `compact`), `budget_bytes` (512..=16384, default 1200).
+
+The default `agent` profile is deterministic and high-precision: a syntactically valid canonical (or legacy) ID is resolved exactly and returns only that node (unknown canonical IDs return an empty page — no fuzzy rescue; ambiguous IDs are a conflict error). Otherwise exact whole name/alias matches rank first, then nodes whose direct fields or attached notes satisfy ALL query term groups; within a tier, score descends then canonical ID ascends. There is no ranked or neighbor fallback: no direct match means a successful empty page. Agent hits carry `match_reason` (`exact_id`|`exact_name_or_alias`|`direct_all`); scores stay on the existing scale and are not confidence values. Pass `match:"ranked"` for the previous ranked behavior and relevance ordering.
 
 `budget_bytes` bounds the UTF-8 bytes of the complete compact JSON tool result — the text content copy, `structuredContent` and `isError` — excluding the JSON-RPC envelope. Bytes are not tokens; no tokenizer is involved. The text and `structuredContent` fields serialize the same compact DTO, so the mirrored copies both count toward the budget and neither is a verbose second rendering.
 
-Success: `{status:"ok", graph, matched_total, total, returned, offset, truncated, truncated_fields?, next_offset?, hits:[{id,name,type,score,origin,description?,facts?,aliases?,omitted?}]}`. Hits are a ranked prefix of the eligible page: an earlier hit is never skipped to fit a later one, and `returned` is the number actually transmitted. `total` is all eligible hits before this page and `next_offset` advances by exactly `returned` when more remain. Canonical ids, scores, counts, status and graph are never partially truncated.
+Success: `{status:"ok", graph, matched_total, total, returned, offset, truncated, truncated_fields?, next_offset?, hits:[{id,name,type,score,origin,match_reason?,description?,facts?,aliases?,omitted?}]}`. Hits are a ranked prefix of the eligible page: an earlier hit is never skipped to fit a later one, and `returned` is the number actually transmitted. `total` is all eligible hits before this page and `next_offset` advances by exactly `returned` when more remain. Canonical ids, scores, counts, status and graph are never partially truncated.
 
 `compact` transmits each hit's identity plus a description excerpt of at most 160 UTF-8 bytes. `full` additionally adds fact and alias excerpts in rank order. Only names, descriptions, facts, aliases and note bodies are shortened, always at UTF-8 scalar boundaries; `truncated_fields` lists the paths that were shortened (for example `hits[0].description`), and per-hit `omitted` gives exact counts of dropped facts/aliases. `truncated` is true whenever the budget or detail level omitted or shortened anything. If the mandatory identity of the first hit cannot fit the budget, the call is an `invalid_argument` error with `reason:"response_budget_too_small"` instead of a successful empty or non-advancing page. A no-match search is a successful empty page, not an error. Errors are typed `isError` DTOs (`invalid_argument`/`graph_required`/`not_found`) with the same JSON in text and `structuredContent`, themselves bounded to the requested budget. Read-only: graph bytes are unchanged.
 
@@ -544,9 +546,11 @@ is supplied.
 kg(node find "HTTP 401" --match all --json)
 ```
 
-- `--match ranked|any|all|phrase|exact-id`: ALL requires one match per term
+- `--match ranked|any|all|phrase|exact-id|agent`: ALL requires one match per term
   group across direct fields; PHRASE requires contiguous literal atoms within
-  one field; EXACT-ID resolves a stored ID (legacy prefixes included).
+  one field; EXACT-ID resolves a stored ID (legacy prefixes included); AGENT is
+  the deterministic profile below (the `kg_find` default; CLI default stays
+  `ranked`).
 - `--exclude <phrase>` (repeatable): literal PHRASE exclusion over direct fields.
 - `--type/--domain/--provenance/--min-importance/--min-confidence/--valid-at`:
   metadata and validity filters applied after scoring.
