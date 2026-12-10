@@ -128,8 +128,8 @@ fn workflow_bootstrap_populate_query_validate_and_reopen() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("tool name"))
         .collect();
-    assert_eq!(names.len(), 3);
-    for expected in ["kg", "kg_help", "kg_schema"] {
+    assert_eq!(names.len(), 5);
+    for expected in ["kg", "kg_find", "kg_get", "kg_help", "kg_schema"] {
         assert!(names.contains(&expected), "missing tool {expected}");
     }
 
@@ -1031,7 +1031,8 @@ fn workflow_cli_and_mcp_contract_matches_documented_quickstart() {
         ],
     );
 
-    // MCP quickstart: exactly the documented three tools, schema and help.
+    // MCP quickstart: exactly the documented tools (legacy three plus the
+    // sprint-014 typed reads), schema and help.
     let (_mcp_dir, mut client) = setup();
     let tools = client.list_tools();
     let names: Vec<&str> = tools["result"]["tools"]
@@ -1040,8 +1041,14 @@ fn workflow_cli_and_mcp_contract_matches_documented_quickstart() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("name"))
         .collect();
-    assert_eq!(names.len(), 3);
-    assert!(names.contains(&"kg") && names.contains(&"kg_help") && names.contains(&"kg_schema"));
+    assert_eq!(names.len(), 5);
+    assert!(
+        names.contains(&"kg")
+            && names.contains(&"kg_find")
+            && names.contains(&"kg_get")
+            && names.contains(&"kg_help")
+            && names.contains(&"kg_schema")
+    );
     let schema = client.call_tool("kg_schema", json!({}));
     assert!(!McpClient::tool_is_error(&schema));
     assert!(McpClient::tool_text(&schema).contains("HAS"));

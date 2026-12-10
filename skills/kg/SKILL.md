@@ -179,13 +179,15 @@ Workflow:
 `EXPIRED_VALIDITY` means `valid_to` is earlier than `as_of`; it does not mean
 the fact was false. `DUPLICATE_CANDIDATE` requires confirmation before a merge.
 
-# 3. Tools (3)
+# 3. Tools (5)
 
-All kg operations are exposed through 3 MCP tools. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument on `kg`.
+All kg operations are exposed through 5 MCP tools (plus `kg_node_add` at sprint-014 integration). Prefer `kg_find`/`kg_get` for simple typed reads — one call, no schema/help needed first. Call `kg_help <domain>` for detailed syntax and examples before unfamiliar operations. For graph-scoped calls, prefer the explicit `graph: "<name>"` argument.
 
 | Tool | Purpose | Parameters |
 | --- | --- | --- |
 | `kg` | Execute one or more kg commands: find/get nodes, CRUD nodes/edges, explicit imports, graph create/stats, audit. | `graph?` (string, preferred graph selector), `script` (string), `mode?` (`best_effort`\|`strict`), `debug?` (bool) |
+| `kg_find` | Typed literal search in one graph; omit `graph` for the configured default (`KG_DEFAULT_GRAPH`/`.kg.toml`). | `query` (required), `graph?`, `limit?` (1..=20, default 5), `offset?`, `match?` (`ranked`\|`any`\|`all`\|`phrase`\|`exact-id`), `include_features?`, `detail?` (`compact`\|`full`) |
+| `kg_get` | Typed fetch of one node by id from one graph. | `id` (required), `graph?`, `detail?` (`compact`\|`full`) |
 | `kg_help` | Return detailed manual with examples for a domain. | `domain` (string): `node`, `edge`, `graph`, `schema`, `kql`, `batch`, `script`, `all` |
 | `kg_schema` | Return valid node types, relations, ID prefixes, and edge rules. | (none) |
 

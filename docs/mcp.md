@@ -67,9 +67,29 @@ Installation stays the same:
 - `install.sh`
 - local `cargo run --bin kg-mcp` during development
 
-## Tools (3)
+## Tools (5)
 
-All kg operations are exposed through **3 tools**. The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
+All kg operations are exposed through **5 tools** on this branch (`kg_node_add` joins at sprint-014 integration for the final six). The `kg` script runner handles node/edge CRUD, explicit imports, graph management, stats and audit. `kg_find` and `kg_get` are typed one-call reads. `kg_help` provides on-demand documentation with examples. `kg_schema` returns the live schema.
+
+### `kg_find` — Typed search
+
+One-call literal search; no prior `kg_schema`/`kg_help` call needed. The query is data, never parsed as script.
+
+```text
+kg_find(query: "fridge")
+kg_find(query: "fridge wifi", graph: "fridge", limit: 10, offset: 0, match: "ranked", include_features: false, detail: "compact")
+```
+
+Parameters: `query` (required, trimmed, nonempty, ≤512 UTF-8 bytes), `graph` (optional; omit to use `KG_DEFAULT_GRAPH` or `default_graph` in `.kg.toml`), `limit` (1..=20, default 5), `offset` (≥0, default 0), `match` (`ranked`|`any`|`all`|`phrase`|`exact-id`, default `ranked`), `include_features` (bool, default false — Feature nodes hidden), `detail` (`compact`|`full`, default `compact`). No `budget_bytes` in sprint 014. Success: `{status:"ok", graph, matched_total, total, returned, offset, truncated, next_offset?, hits:[{id,name,type,score,origin,description?}]}`. A no-match search is a successful empty page, not an error. Errors are typed `isError` DTOs (`invalid_argument`/`graph_required`/`not_found`) with the same JSON in text and `structuredContent`. Read-only: graph bytes are unchanged.
+
+### `kg_get` — Typed node fetch
+
+```text
+kg_get(id: "concept:refrigerator")
+kg_get(id: "concept:refrigerator", graph: "fridge", detail: "full")
+```
+
+Parameters: `id` (required, nonblank; existing CLI get normalization applies), `graph` (optional default as above), `detail` (`compact` default: description + up to 2 facts, `truncated:true` when more are omitted; `full`: metadata, aliases, all facts/sources, attached notes, direct incident relations). Success: `{status:"ok", graph, truncated, node:{id,name,type,description?,facts?,sources?,aliases?,notes?,relations?}}`. Missing id is `not_found` (`reason:"node_not_found"`). Read-only.
 
 ### `kg` — Script runner
 
@@ -182,8 +202,8 @@ the identical failing call.
 #### Migrating from the removed `kg_command` tool
 
 Older clients may reference a `kg_command` tool (or `kg_node_add`). Neither
-is registered by current `kg-mcp` — `tools/list` advertises exactly `kg`,
-`kg_help` and `kg_schema` — and they are intentionally not reintroduced as
+is registered by current `kg-mcp` — `tools/list` advertises `kg`, `kg_find`,
+`kg_get`, `kg_help` and `kg_schema` — and they are intentionally not reintroduced as
 duplicate shell/argv tools. Migrate as follows:
 
 - `kg_command` with command arguments → `kg` with `script` set to the same
