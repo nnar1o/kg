@@ -1,0 +1,403 @@
+{
+ "fixture_version": "agent-retrieval/v1",
+ "k": 5,
+ "cases": [
+  {
+   "id": "canonical_id",
+   "kind": "canonical_id",
+   "query": "concept:invoice_retry",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "legacy_id",
+   "kind": "legacy_id",
+   "query": "K:invoice_retry",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "canonical_feature",
+   "kind": "canonical_id",
+   "query": "feature:csv_export",
+   "expected": [
+    "feature:csv_export"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "exact_name",
+   "kind": "exact_name",
+   "query": "Invoice Retry Worker",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "exact_alias",
+   "kind": "exact_alias",
+   "query": "BillRetry",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "external_ticket",
+   "kind": "external_id",
+   "query": "BUG-431",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "class_id",
+   "kind": "class_id",
+   "query": "com.example.PaymentGateway",
+   "expected": [
+    "interface:payment_gateway"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "component_id",
+   "kind": "class_id",
+   "query": "InvoiceRetryWorker",
+   "expected": [
+    "concept:worker_class"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "numeric_429",
+   "kind": "numeric",
+   "query": "429",
+   "expected": [
+    "concept:rate_limit_error"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "numeric_503",
+   "kind": "numeric",
+   "query": "503",
+   "expected": [
+    "concept:service_unavailable"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "split_desc_fact_note",
+   "kind": "split_multi",
+   "query": "zebra quokka vexed",
+   "expected": [
+    "concept:zebra_quokka_audit"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "exact_vs_repeats",
+   "kind": "exact_name",
+   "query": "Mangrove",
+   "expected": [
+    "concept:mangrove_exact",
+    "concept:mangrove_repeats"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "equal_names_tie",
+   "kind": "multi",
+   "query": "Shared Cache",
+   "expected": [
+    "concept:shared_cache_a",
+    "concept:shared_cache_b"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "feature_exact_name",
+   "kind": "feature",
+   "query": "CSV Export",
+   "expected": [
+    "feature:csv_export"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "feature_desc",
+   "kind": "feature",
+   "query": "csv spreadsheet",
+   "expected": [
+    "feature:csv_export"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "unicode_exact",
+   "kind": "unicode",
+   "query": "ŻÓŁĆ",
+   "expected": [
+    "concept:unicode_zolc"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "cpp_atom",
+   "kind": "technical",
+   "query": "C++",
+   "expected": [
+    "concept:cpp_parser"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "csharp_atom",
+   "kind": "technical",
+   "query": "C#",
+   "expected": [
+    "concept:csharp_parser"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "http2_atom",
+   "kind": "technical",
+   "query": "HTTP/2",
+   "expected": [
+    "concept:http2_server"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "snake_case_atom",
+   "kind": "technical",
+   "query": "snake_case",
+   "expected": [
+    "concept:snake_case_model"
+   ],
+   "exact_top1": true
+  },
+  {
+   "id": "version_atom",
+   "kind": "technical",
+   "query": "v1.2.3",
+   "expected": [
+    "concept:version_123"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "model_atom",
+   "kind": "technical",
+   "query": "XZ-230V",
+   "expected": [
+    "concept:model_xz230"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "synonym_group",
+   "kind": "multi",
+   "query": "auth login authentication",
+   "expected": [
+    "concept:auth_login_handler",
+    "concept:auth_token_service",
+    "concept:auth_history_museum"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "note_only",
+   "kind": "note",
+   "query": "flintneedle",
+   "expected": [
+    "concept:note_only_term"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "note_multi",
+   "kind": "note",
+   "query": "quarterly flintneedle",
+   "expected": [
+    "concept:note_only_term"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "time_atom",
+   "kind": "technical",
+   "query": "12:30",
+   "expected": [
+    "concept:meeting_time"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "split_fact_file",
+   "kind": "split_multi",
+   "query": "sqlite payments.db",
+   "expected": [
+    "datastore:payment_store"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "split_desc_fact",
+   "kind": "split_multi",
+   "query": "exponential jitter",
+   "expected": [
+    "decision:retry_policy"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "neighbor_source_direct",
+   "kind": "direct",
+   "query": "solstice harbor",
+   "expected": [
+    "concept:neighbor_source_a"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "cold_multi",
+   "kind": "multi",
+   "query": "cold storage archive",
+   "expected": [
+    "concept:cold_archive_a",
+    "concept:cold_archive_b",
+    "concept:cold_archive_c"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "mixed_stopword",
+   "kind": "multi",
+   "query": "the quokka",
+   "expected": [
+    "concept:zebra_quokka_audit",
+    "concept:zebra_partial_report"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "zebra_quokka_pair",
+   "kind": "multi",
+   "query": "zebra quokka",
+   "expected": [
+    "concept:zebra_quokka_audit",
+    "concept:zebra_partial_report"
+   ],
+   "exact_top1": false
+  },
+  {
+   "id": "invoice_retry_pair",
+   "kind": "exact_name",
+   "query": "invoice retry",
+   "expected": [
+    "concept:invoice_retry"
+   ],
+   "exact_top1": false
+  }
+ ],
+ "no_match": [
+  {
+   "id": "neg_near_ticket",
+   "kind": "near_ticket",
+   "query": "BUG-999"
+  },
+  {
+   "id": "neg_ticket_suffix",
+   "kind": "near_ticket",
+   "query": "BUG-4311"
+  },
+  {
+   "id": "neg_numeric_near",
+   "kind": "near_ticket",
+   "query": "430"
+  },
+  {
+   "id": "neg_cpp_plus",
+   "kind": "technical",
+   "query": "C+++"
+  },
+  {
+   "id": "neg_http9",
+   "kind": "technical",
+   "query": "HTTP/9"
+  },
+  {
+   "id": "neg_version_near",
+   "kind": "technical",
+   "query": "v1.2.9"
+  },
+  {
+   "id": "neg_neighbor_split",
+   "kind": "neighbor_only",
+   "query": "solstice monsoon"
+  },
+  {
+   "id": "neg_partial_multi",
+   "kind": "weak_partial",
+   "query": "zebra quokka absentword"
+  },
+  {
+   "id": "neg_unknown_canonical",
+   "kind": "unknown_id",
+   "query": "concept:does_not_exist_xyz"
+  },
+  {
+   "id": "neg_unknown_legacy",
+   "kind": "unknown_id",
+   "query": "K:does_not_exist_xyz"
+  },
+  {
+   "id": "neg_case_canonical",
+   "kind": "unknown_id",
+   "query": "concept:Invoice_Retry"
+  },
+  {
+   "id": "neg_unrelated",
+   "kind": "unrelated",
+   "query": "kubernetes helm ingress"
+  },
+  {
+   "id": "neg_all_stopword_en",
+   "kind": "all_stopword",
+   "query": "the and of"
+  },
+  {
+   "id": "neg_all_stopword_pl",
+   "kind": "all_stopword",
+   "query": "i oraz lub"
+  },
+  {
+   "id": "neg_compound_substring",
+   "kind": "weak_partial",
+   "query": "zebraquokka"
+  },
+  {
+   "id": "neg_partial_cache",
+   "kind": "weak_partial",
+   "query": "cache kubernetes"
+  },
+  {
+   "id": "neg_partial_solstice",
+   "kind": "weak_partial",
+   "query": "solstice absentword"
+  },
+  {
+   "id": "neg_time_near",
+   "kind": "technical",
+   "query": "12:31"
+  }
+ ]
+}

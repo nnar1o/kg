@@ -1,0 +1,324 @@
+{
+  "cases": 33,
+  "duplicate_returns": 0,
+  "exact_top1_cases": 9,
+  "exact_top1_hits": 9,
+  "exact_top1_rate": 1.0,
+  "fixture_version": "agent-retrieval/v1",
+  "found_total": 41,
+  "hit_rate": 1.0,
+  "hits_any": 33,
+  "include_features": true,
+  "k": 5,
+  "micro_precision": 0.341667,
+  "mode": "ranked",
+  "mrr": 0.901515,
+  "multi_cases": 6,
+  "multi_expected_total": 14,
+  "multi_found": 14,
+  "multi_recall_at_k": 0.428571,
+  "multi_recall_micro": 1.0,
+  "ndcg_at_k": 0.926109,
+  "negative_cases": 18,
+  "negative_false_positive_cases": 17,
+  "negative_hits": 69,
+  "no_match_returned": {
+    "neg_all_stopword_en": [
+      "concept:auth_login_handler",
+      "concept:noise_0034",
+      "concept:noise_0100",
+      "concept:noise_0166",
+      "concept:noise_0232"
+    ],
+    "neg_all_stopword_pl": [
+      "concept:logistics_hub",
+      "concept:invoice_retry",
+      "concept:noise_0000",
+      "concept:noise_0004",
+      "concept:noise_0022"
+    ],
+    "neg_case_canonical": [
+      "concept:invoice_retry",
+      "concept:ledger_sync",
+      "process:invoice_settlement",
+      "decision:retry_policy",
+      "interface:payment_gateway"
+    ],
+    "neg_compound_substring": [
+      "concept:zebra_quokka_audit",
+      "concept:zebra_partial_report"
+    ],
+    "neg_cpp_plus": [
+      "concept:cold_archive_c",
+      "concept:cpp_parser",
+      "concept:csharp_parser",
+      "concept:noise_0011",
+      "concept:noise_0020"
+    ],
+    "neg_http9": [
+      "concept:http2_server",
+      "concept:http3_server",
+      "concept:service_unavailable",
+      "concept:rate_limit_error",
+      "concept:noise_0014"
+    ],
+    "neg_near_ticket": [
+      "bug:gateway_timeout",
+      "bug:ledger_mismatch",
+      "bug:export_crash",
+      "concept:invoice_retry",
+      "concept:noise_0000"
+    ],
+    "neg_neighbor_split": [
+      "concept:neighbor_source_a",
+      "concept:neighbor_source_b",
+      "concept:logistics_hub"
+    ],
+    "neg_numeric_near": [
+      "concept:noise_0430",
+      "concept:noise_1430",
+      "bug:ledger_mismatch"
+    ],
+    "neg_partial_cache": [
+      "concept:shared_cache_a",
+      "concept:shared_cache_b",
+      "concept:noise_0011",
+      "concept:noise_0033",
+      "concept:noise_0055"
+    ],
+    "neg_partial_multi": [
+      "concept:zebra_quokka_audit",
+      "concept:zebra_partial_report"
+    ],
+    "neg_partial_solstice": [
+      "concept:neighbor_source_a",
+      "concept:logistics_hub"
+    ],
+    "neg_ticket_suffix": [
+      "bug:gateway_timeout",
+      "bug:ledger_mismatch",
+      "bug:export_crash",
+      "concept:invoice_retry",
+      "concept:noise_0000"
+    ],
+    "neg_time_near": [],
+    "neg_unknown_canonical": [
+      "concept:logistics_hub",
+      "concept:neighbor_source_a",
+      "concept:neighbor_source_b",
+      "concept:ledger_sync",
+      "concept:noise_0017"
+    ],
+    "neg_unknown_legacy": [
+      "concept:auth_token_service",
+      "concept:worker_class",
+      "concept:zebra_quokka_audit",
+      "concept:snake_case_model",
+      "concept:snake_words"
+    ],
+    "neg_unrelated": [
+      "concept:noise_0026",
+      "concept:noise_0032",
+      "concept:noise_0092",
+      "concept:noise_0098",
+      "concept:noise_0158"
+    ],
+    "neg_version_near": [
+      "concept:version_123",
+      "concept:version_124"
+    ]
+  },
+  "page_bytes_total": 17357,
+  "precision_at_k_mean": 0.248485,
+  "returned": {
+    "canonical_feature": [
+      "feature:csv_export",
+      "feature:pdf_export",
+      "bug:export_crash",
+      "concept:noise_0035",
+      "concept:noise_0101"
+    ],
+    "canonical_id": [
+      "concept:invoice_retry",
+      "concept:ledger_sync",
+      "process:invoice_settlement",
+      "decision:retry_policy",
+      "interface:payment_gateway"
+    ],
+    "class_id": [
+      "interface:payment_gateway",
+      "concept:auth_history_museum",
+      "concept:mangrove_exact",
+      "concept:mangrove_repeats",
+      "concept:meeting_time"
+    ],
+    "cold_multi": [
+      "concept:cold_archive_a",
+      "concept:cold_archive_b",
+      "concept:cold_archive_c",
+      "concept:note_only_term",
+      "concept:noise_0056"
+    ],
+    "component_id": [
+      "concept:worker_class",
+      "concept:invoice_retry",
+      "interface:payment_gateway"
+    ],
+    "cpp_atom": [
+      "concept:cold_archive_c",
+      "concept:cpp_parser",
+      "concept:csharp_parser",
+      "concept:noise_0011",
+      "concept:noise_0020"
+    ],
+    "csharp_atom": [
+      "concept:cold_archive_c",
+      "concept:cpp_parser",
+      "concept:csharp_parser",
+      "concept:noise_0011",
+      "concept:noise_0020"
+    ],
+    "equal_names_tie": [
+      "concept:shared_cache_a",
+      "concept:shared_cache_b",
+      "concept:noise_0020",
+      "concept:noise_0086",
+      "concept:noise_0152"
+    ],
+    "exact_alias": [
+      "concept:invoice_retry",
+      "interface:payment_gateway"
+    ],
+    "exact_name": [
+      "concept:invoice_retry",
+      "concept:worker_class",
+      "process:invoice_settlement",
+      "decision:retry_policy",
+      "concept:ledger_sync"
+    ],
+    "exact_vs_repeats": [
+      "concept:mangrove_exact",
+      "concept:mangrove_repeats"
+    ],
+    "external_ticket": [
+      "bug:gateway_timeout",
+      "bug:ledger_mismatch",
+      "bug:export_crash",
+      "concept:invoice_retry",
+      "concept:noise_0000"
+    ],
+    "feature_desc": [
+      "feature:csv_export",
+      "bug:export_crash",
+      "concept:http2_server",
+      "concept:auth_token_service",
+      "concept:http3_server"
+    ],
+    "feature_exact_name": [
+      "feature:csv_export",
+      "bug:export_crash",
+      "feature:pdf_export",
+      "concept:noise_0035",
+      "concept:noise_0101"
+    ],
+    "http2_atom": [
+      "concept:http2_server",
+      "concept:http3_server",
+      "concept:service_unavailable",
+      "concept:rate_limit_error",
+      "concept:noise_0014"
+    ],
+    "invoice_retry_pair": [
+      "concept:invoice_retry",
+      "process:invoice_settlement",
+      "decision:retry_policy",
+      "concept:ledger_sync",
+      "interface:payment_gateway"
+    ],
+    "legacy_id": [
+      "concept:invoice_retry",
+      "decision:retry_policy",
+      "process:invoice_settlement",
+      "concept:ledger_sync",
+      "interface:payment_gateway"
+    ],
+    "mixed_stopword": [
+      "concept:zebra_quokka_audit",
+      "concept:zebra_partial_report"
+    ],
+    "model_atom": [
+      "concept:model_xz230"
+    ],
+    "neighbor_source_direct": [
+      "concept:neighbor_source_a",
+      "concept:logistics_hub",
+      "concept:noise_0008",
+      "concept:noise_0030",
+      "concept:noise_0074"
+    ],
+    "note_multi": [
+      "concept:note_only_term"
+    ],
+    "note_only": [
+      "concept:note_only_term"
+    ],
+    "numeric_429": [
+      "concept:noise_0429",
+      "concept:noise_1429",
+      "concept:rate_limit_error"
+    ],
+    "numeric_503": [
+      "concept:noise_0503",
+      "concept:noise_1503",
+      "concept:service_unavailable"
+    ],
+    "snake_case_atom": [
+      "concept:snake_case_model",
+      "concept:snake_words",
+      "concept:cpp_parser",
+      "concept:csharp_parser",
+      "concept:auth_history_museum"
+    ],
+    "split_desc_fact": [
+      "decision:retry_policy"
+    ],
+    "split_desc_fact_note": [
+      "concept:zebra_quokka_audit",
+      "concept:zebra_partial_report",
+      "concept:noise_0020",
+      "concept:noise_0042",
+      "concept:noise_0086"
+    ],
+    "split_fact_file": [
+      "datastore:payment_store",
+      "interface:payment_gateway",
+      "concept:payment_ledger",
+      "concept:invoice_retry",
+      "bug:gateway_timeout"
+    ],
+    "synonym_group": [
+      "concept:auth_login_handler",
+      "concept:auth_history_museum",
+      "concept:auth_token_service",
+      "concept:noise_0056",
+      "concept:noise_0122"
+    ],
+    "time_atom": [
+      "concept:meeting_time"
+    ],
+    "unicode_exact": [
+      "concept:unicode_zolc"
+    ],
+    "version_atom": [
+      "concept:version_123",
+      "concept:version_124"
+    ],
+    "zebra_quokka_pair": [
+      "concept:zebra_quokka_audit",
+      "concept:zebra_partial_report"
+    ]
+  },
+  "returned_total": 120,
+  "top1_hits": 28,
+  "top1_rate": 0.848485
+}

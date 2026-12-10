@@ -1,0 +1,849 @@
+{
+ "metadata": {
+  "name": "agent-retrieval-core",
+  "schema_version": 1,
+  "version": "1.0",
+  "description": "agent-retrieval fixture agent-retrieval-core",
+  "node_count": 43,
+  "edge_count": 3
+ },
+ "nodes": [
+  {
+   "id": "concept:invoice_retry",
+   "type": "Concept",
+   "name": "Invoice Retry Worker",
+   "properties": {
+    "description": "Retries failed payment invoices with backoff",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "BUG-431",
+     "owner payments team"
+    ],
+    "alias": [
+     "BillRetry"
+    ],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "bug:gateway_timeout",
+   "type": "Bug",
+   "name": "Gateway Timeout",
+   "properties": {
+    "description": "Payment gateway timed out",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "BUG-432"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "bug:ledger_mismatch",
+   "type": "Bug",
+   "name": "Ledger Mismatch",
+   "properties": {
+    "description": "ledger totals differ",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "BUG-4310"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "interface:payment_gateway",
+   "type": "Interface",
+   "name": "Payment Gateway",
+   "properties": {
+    "description": "gateway endpoint",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "com.example.PaymentGateway"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:rate_limit_error",
+   "type": "Concept",
+   "name": "Rate Limit Error",
+   "properties": {
+    "description": "too many calls",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "HTTP 429"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:service_unavailable",
+   "type": "Concept",
+   "name": "Service Unavailable",
+   "properties": {
+    "description": "backend down",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "HTTP 503"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "process:invoice_settlement",
+   "type": "Process",
+   "name": "Invoice Settlement",
+   "properties": {
+    "description": "settles invoices nightly",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:payment_ledger",
+   "type": "Concept",
+   "name": "Payment Ledger",
+   "properties": {
+    "description": "ledger of payments",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:worker_class",
+   "type": "Concept",
+   "name": "Worker Class",
+   "properties": {
+    "description": "worker implementation",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "InvoiceRetryWorker"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:model_xz230",
+   "type": "Concept",
+   "name": "Model XZ230",
+   "properties": {
+    "description": "sensor model",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "XZ-230V device"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "decision:retry_policy",
+   "type": "Decision",
+   "name": "Retry Policy",
+   "properties": {
+    "description": "exponential backoff policy",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "jitter added"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "datastore:payment_store",
+   "type": "DataStore",
+   "name": "Payment Store",
+   "properties": {
+    "description": "primary store",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "sqlite",
+     "payments.db"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:zebra_quokka_audit",
+   "type": "Concept",
+   "name": "Zebra Quokka Audit",
+   "properties": {
+    "description": "zebra stripe audit",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "quokka ledger entry"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:zebra_partial_report",
+   "type": "Concept",
+   "name": "Zebra Partial Report",
+   "properties": {
+    "description": "zebra quokka summary",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "plain summary"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:neighbor_source_a",
+   "type": "Concept",
+   "name": "Neighbor Source A",
+   "properties": {
+    "description": "solstice harbor logistics",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:neighbor_source_b",
+   "type": "Concept",
+   "name": "Neighbor Source B",
+   "properties": {
+    "description": "monsoon kettle logistics",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:logistics_hub",
+   "type": "Concept",
+   "name": "Logistics Hub",
+   "properties": {
+    "description": "logistics overview coordination",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:mangrove_exact",
+   "type": "Concept",
+   "name": "Mangrove",
+   "properties": {
+    "description": "mangrove ecology note",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:mangrove_repeats",
+   "type": "Concept",
+   "name": "Mangrove Repeats",
+   "properties": {
+    "description": "mangrove mangrove mangrove mangrove dense repetition study",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:shared_cache_a",
+   "type": "Concept",
+   "name": "Shared Cache",
+   "properties": {
+    "description": "cache layer alpha",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:shared_cache_b",
+   "type": "Concept",
+   "name": "Shared Cache",
+   "properties": {
+    "description": "cache layer beta",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "feature:csv_export",
+   "type": "Feature",
+   "name": "CSV Export",
+   "properties": {
+    "description": "csv spreadsheet export feature",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "feature:pdf_export",
+   "type": "Feature",
+   "name": "PDF Export",
+   "properties": {
+    "description": "pdf document export feature",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "bug:export_crash",
+   "type": "Bug",
+   "name": "Export Crash",
+   "properties": {
+    "description": "export crash during spreadsheet generation",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:unicode_zolc",
+   "type": "Concept",
+   "name": "Żółć",
+   "properties": {
+    "description": "unicode diacritics sample moth",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:unicode_plain",
+   "type": "Concept",
+   "name": "Unicode Plain",
+   "properties": {
+    "description": "ascii plain sample",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:cpp_parser",
+   "type": "Concept",
+   "name": "C++ Parser",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "C++ parser implementation"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:csharp_parser",
+   "type": "Concept",
+   "name": "C# Parser",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "C# parser implementation"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http2_server",
+   "type": "Concept",
+   "name": "HTTP/2 Server",
+   "properties": {
+    "description": "second generation server",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:http3_server",
+   "type": "Concept",
+   "name": "HTTP/3 Server",
+   "properties": {
+    "description": "third generation server",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:snake_case_model",
+   "type": "Concept",
+   "name": "snake_case",
+   "properties": {
+    "description": "naming model",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:snake_words",
+   "type": "Concept",
+   "name": "snake case",
+   "properties": {
+    "description": "separate words naming",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:version_123",
+   "type": "Concept",
+   "name": "Version One",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "v1.2.3"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:version_124",
+   "type": "Concept",
+   "name": "Version Two",
+   "properties": {
+    "description": "",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "v1.2.4"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:auth_login_handler",
+   "type": "Concept",
+   "name": "Auth Login Handler",
+   "properties": {
+    "description": "handles login flow",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:auth_token_service",
+   "type": "Concept",
+   "name": "Token Service",
+   "properties": {
+    "description": "token issuing",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "authentication tokens"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:auth_history_museum",
+   "type": "Concept",
+   "name": "Auth History Museum",
+   "properties": {
+    "description": "authentication museum exhibit",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:note_only_term",
+   "type": "Concept",
+   "name": "Meeting Notes Archive",
+   "properties": {
+    "description": "misc meeting notes",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:ledger_sync",
+   "type": "Concept",
+   "name": "Ledger Sync",
+   "properties": {
+    "description": "nightly sync",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "mirrors concept:invoice_retry nightly"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:meeting_time",
+   "type": "Concept",
+   "name": "Meeting Time",
+   "properties": {
+    "description": "daily standup",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [
+     "daily at 12:30"
+    ],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:cold_archive_a",
+   "type": "Concept",
+   "name": "Cold Archive A",
+   "properties": {
+    "description": "cold storage archive tier alpha",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:cold_archive_b",
+   "type": "Concept",
+   "name": "Cold Archive B",
+   "properties": {
+    "description": "cold storage archive tier beta",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  },
+  {
+   "id": "concept:cold_archive_c",
+   "type": "Concept",
+   "name": "Cold Archive C",
+   "properties": {
+    "description": "cold storage archive tier gamma",
+    "domain_area": "",
+    "provenance": "",
+    "created_at": "",
+    "importance": 0.5,
+    "key_facts": [],
+    "alias": [],
+    "valid_from": "",
+    "valid_to": ""
+   },
+   "source_files": []
+  }
+ ],
+ "edges": [
+  {
+   "source_id": "concept:neighbor_source_a",
+   "relation": "USES",
+   "target_id": "concept:logistics_hub",
+   "properties": {
+    "detail": "",
+    "valid_from": "",
+    "valid_to": "",
+    "bidirectional": false,
+    "score_components": {}
+   }
+  },
+  {
+   "source_id": "concept:neighbor_source_b",
+   "relation": "USES",
+   "target_id": "concept:logistics_hub",
+   "properties": {
+    "detail": "",
+    "valid_from": "",
+    "valid_to": "",
+    "bidirectional": false,
+    "score_components": {}
+   }
+  },
+  {
+   "source_id": "concept:invoice_retry",
+   "relation": "USES",
+   "target_id": "interface:payment_gateway",
+   "properties": {
+    "detail": "",
+    "valid_from": "",
+    "valid_to": "",
+    "bidirectional": false,
+    "score_components": {}
+   }
+  }
+ ],
+ "notes": [
+  {
+   "id": "note:zebra_audit",
+   "node_id": "concept:zebra_quokka_audit",
+   "body": "vexed details recorded",
+   "tags": [
+    "audit"
+   ],
+   "author": "",
+   "created_at": "",
+   "provenance": "",
+   "source_files": []
+  },
+  {
+   "id": "note:flint",
+   "node_id": "concept:note_only_term",
+   "body": "quarterly flintneedle review notes",
+   "tags": [
+    "quarterly"
+   ],
+   "author": "",
+   "created_at": "",
+   "provenance": "",
+   "source_files": []
+  }
+ ]
+}

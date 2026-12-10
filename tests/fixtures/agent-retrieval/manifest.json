@@ -1,0 +1,14 @@
+{
+ "fixture_version": "agent-retrieval/v1",
+ "generator": "gen.py",
+ "files": {
+  "graph.json": "a3fcca11ec2dc7b5",
+  "graph-noisy.json": "4ff1df552012535c",
+  "cases.json": "7215873668656852"
+ },
+ "core_nodes": 43,
+ "noisy_nodes": 2043,
+ "distractors": 2000,
+ "positive_cases": 33,
+ "negative_cases": 18
+}
