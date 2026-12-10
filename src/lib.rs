@@ -517,9 +517,11 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
         }
         Command::List(args) => {
             let store = graph_store(cwd, graph_root, false)?;
-            let graphs = store
-                .list_graphs()
-                .map_err(|error| AppError::io(format!("{error:#}")))?
+            let inventory = store
+                .list_graphs_with_diagnostics()
+                .map_err(|error| AppError::io(format!("{error:#}")))?;
+            let graphs = inventory
+                .graphs
                 .into_iter()
                 .map(|(name, path)| GraphListEntry {
                     name,
@@ -532,6 +534,8 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
                 scope,
                 ResultData::GraphList(GraphListResult {
                     graphs,
+                    warnings: inventory.warnings,
+                    skipped: inventory.skipped,
                     full: args.full,
                     json: args.json,
                 }),
@@ -2702,6 +2706,15 @@ fn graph_root_from(home: Option<&Path>, cwd: &Path) -> PathBuf {
 pub fn resolve_graph_path(cwd: &Path, graph_root: &Path, graph: &str) -> Result<PathBuf> {
     let store = graph_store(cwd, graph_root, false)?;
     store.resolve_graph_path(graph)
+}
+
+/// Discover the selectable graphs for a workspace: every readable graph name
+/// paired with the path the readonly resolver selects for it, derived from
+/// the one backend-aware inventory shared by CLI list, SCL list graphs and
+/// the MCP graph resource. Invalid candidates are skipped, never repaired.
+pub fn discovered_graphs(cwd: &Path) -> Result<Vec<(String, PathBuf)>> {
+    let store = graph_store(cwd, &default_graph_root(cwd), false)?;
+    store.list_graphs()
 }
 
 /// Resolve and (if needed) persist `user_short_uid` for sidecar logging.

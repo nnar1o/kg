@@ -37,6 +37,11 @@ configuration (`--graph`, env var, or `.kg.toml`) requires restarting the MCP
 server. The nearest-`.kg.toml` lookup uses the server process's startup
 directory, not the chat's current directory.
 
+On `graph_required`, the error's `recovery.graphs` lists at most five
+selectable graph names (`available_total`/`omitted` give the full count).
+Pick one explicitly and retry with it selected; never assume the first hint
+was auto-selected.
+
 # 2. Node and Edge Structure
 
 ### Node Fields

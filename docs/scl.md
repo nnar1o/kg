@@ -163,7 +163,7 @@ list nodes | edges | types | relations | graphs
 ```
 - `list types` → returns valid node types + prefixes
 - `list relations` → returns valid relations + edge rules
-- `list graphs` → returns available graph names
+- `list graphs` → returns available graph names (only readable graphs, honoring configured aliases; the same inventory backs CLI `kg list` and the `kg://graphs` resource)
 
 ### 4.9 `stats`
 ```

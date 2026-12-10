@@ -417,7 +417,7 @@ impl ServerHandler for KgMcpServer {
         let text = if uri.as_str() == "kg://cwd" {
             self.cwd.display().to_string()
         } else if uri.as_str() == "kg://graphs" {
-            serde_json::to_string_pretty(&discover_graphs(&self.cwd)).map_err(|error| {
+            serde_json::to_string_pretty(&discover_graphs(&self.cwd)?).map_err(|error| {
                 McpError::internal_error(
                     "failed to encode graphs",
                     Some(json!({ "error": error.to_string() })),
@@ -468,28 +468,22 @@ fn typed_tool_result<T: Serialize>(dto: &T, is_error: bool) -> Result<CallToolRe
     })
 }
 
-fn discover_graphs(cwd: &Path) -> Vec<String> {
-    let mut paths = vec![kg::default_graph_root(cwd), cwd.join(".kg").join("graphs")];
-    paths.sort();
-    paths.dedup();
-
-    let mut graphs = Vec::new();
-    for dir in paths {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) == Some("json")
-                || path.extension().and_then(|ext| ext.to_str()) == Some("kg")
-            {
-                graphs.push(path.display().to_string());
-            }
-        }
-    }
-    graphs.sort();
-    graphs.dedup();
-    graphs
+/// Selected paths from the same backend-aware inventory the CLI and SCL
+/// listings use: only readable graphs, at the path resolution selects.
+fn discover_graphs(cwd: &Path) -> Result<Vec<String>, McpError> {
+    kg::discovered_graphs(cwd)
+        .map(|graphs| {
+            graphs
+                .into_iter()
+                .map(|(_, path)| path.display().to_string())
+                .collect()
+        })
+        .map_err(|error| {
+            McpError::internal_error(
+                "failed to discover graphs",
+                Some(json!({ "error": format!("{error:#}") })),
+            )
+        })
 }
 
 fn env_flag_enabled(name: &str) -> bool {

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### Added
+<### Added
 - `kg-mcp` resolves a configured instance default graph once at startup
   (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
   so graphless SCL/canonical requests use it without repeating explicit
@@ -22,6 +22,17 @@
   actual commit state (`committed`/`not_committed`/`durability_uncertain`)
   in the typed receipt. An explicit `graph` never falls back; an omitted
   graph uses the server's configured default.
+### Fixed
+- Unified graph discovery across CLI `kg list`, SCL `list graphs` and the
+  `kg://graphs` resource: one backend-aware read-only inventory advertises
+  only readable graphs at the resolver-selected path (honoring configured
+  aliases and native/legacy precedence), skipping `.git`/README/non-graph
+  files, directories, dangling links and corrupt candidates with bounded
+  `invalid_graph_candidate` diagnostics instead of advertising bogus stems
+- `graph_required` recovery hints are now bounded to five complete names
+  (serialized names array ≤ 256 UTF-8 bytes) with `available_total`/`omitted`
+  counts and `discovery_unavailable` when inventory fails; missing explicit
+  graphs still return `not_found` without falling back to a discovered graph
 
 ## [0.4.1] - 2026-12-10
 

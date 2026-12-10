@@ -129,7 +129,7 @@ impl StepError {
             code: error.category.as_str().to_owned(),
             message: error.message.clone(),
             reason: error.reason,
-            recovery: error.recovery.clone(),
+            recovery: error.recovery.as_deref().cloned(),
         };
         // Category-level defaults only fill gaps the originating boundary
         // left unspecified; typed reason/recovery already present win.
@@ -178,7 +178,7 @@ impl StepError {
             let recovery = self
                 .recovery
                 .unwrap_or_else(|| Recovery::new(RecoveryAction::SelectGraph));
-            self.recovery = Some(recovery.with_graphs(discover_graph_names(cwd)));
+            self.recovery = Some(graph_hint_recovery(recovery, cwd));
         }
         self
     }
@@ -334,22 +334,52 @@ pub fn run_script_with_default(
                         scl_handled = true;
                     }
                     crate::scl::CanonicalLine::ListGraphs => {
-                        let mut graphs = discover_graph_names(cwd);
-                        graphs.sort();
-                        let help_text = if graphs.is_empty() {
-                            "No graphs found.".to_owned()
-                        } else {
-                            format!("Available graphs:\n  {}", graphs.join("\n  "))
-                        };
-                        text.push_str(&help_text);
-                        steps.push(text_step(
-                            steps.len(),
-                            trimmed,
-                            StepKind::SclListGraphs,
-                            selected_graph.clone(),
-                            help_text,
-                            request.debug,
-                        ));
+                        match crate::discovered_graphs(cwd) {
+                            Ok(graphs) => {
+                                let names: Vec<String> =
+                                    graphs.into_iter().map(|(name, _)| name).collect();
+                                let help_text = if names.is_empty() {
+                                    "No graphs found.".to_owned()
+                                } else {
+                                    format!("Available graphs:\n  {}", names.join("\n  "))
+                                };
+                                text.push_str(&help_text);
+                                steps.push(text_step(
+                                    steps.len(),
+                                    trimmed,
+                                    StepKind::SclListGraphs,
+                                    selected_graph.clone(),
+                                    help_text,
+                                    request.debug,
+                                ));
+                            }
+                            Err(error) => {
+                                let message = format!("graph discovery unavailable: {error:#}");
+                                text.push_str(&format!("> {trimmed}\nERROR: {message}\n"));
+                                steps.push(ScriptStep {
+                                    index: steps.len(),
+                                    command: trimmed.to_owned(),
+                                    cmd: trimmed.to_owned(),
+                                    kind: StepKind::SclListGraphs,
+                                    status: StepStatus::Error,
+                                    ok: false,
+                                    graph: selected_graph.clone(),
+                                    data: None,
+                                    error: Some(
+                                        StepError::new(ErrorCategory::Io, message).with_recovery(
+                                            Recovery::new(RecoveryAction::ContinueWithoutKg),
+                                        ),
+                                    ),
+                                    warnings: Vec::new(),
+                                    commit: None,
+                                    stdout: None,
+                                    scl_error: None,
+                                    debug: request
+                                        .debug
+                                        .then(|| json!({ "mode": mode_name(request.mode) })),
+                                });
+                            }
+                        }
                         scl_handled = true;
                     }
                     crate::scl::CanonicalLine::ListNodes => {
@@ -803,7 +833,7 @@ fn push_graph_required(
         error: Some(
             StepError::new(ErrorCategory::GraphRequired, message).with_reason_recovery(
                 ErrorReason::GraphRequired,
-                Recovery::new(RecoveryAction::SelectGraph).with_graphs(discover_graph_names(cwd)),
+                graph_hint_recovery(Recovery::new(RecoveryAction::SelectGraph), cwd),
             ),
         ),
         warnings: Vec::new(),
@@ -908,7 +938,7 @@ fn scl_error_reason(category: &str) -> Option<ErrorReason> {
 fn scl_error_recovery(reason: ErrorReason, cwd: &Path) -> Recovery {
     match reason {
         ErrorReason::GraphNotFound => {
-            Recovery::new(RecoveryAction::SelectGraph).with_graphs(discover_graph_names(cwd))
+            graph_hint_recovery(Recovery::new(RecoveryAction::SelectGraph), cwd)
         }
         ErrorReason::NodeNotFound => Recovery::new(RecoveryAction::CheckExistingNode),
         _ => Recovery::new(RecoveryAction::CorrectArguments),
@@ -934,15 +964,19 @@ fn scl_error_category(category: &str) -> ErrorCategory {
 }
 
 pub(crate) fn discover_graph_names(cwd: &Path) -> Vec<String> {
-    let mut names = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(crate::default_graph_root(cwd)) {
-        for entry in entries.flatten() {
-            if let Some(name) = entry.path().file_stem().and_then(|value| value.to_str()) {
-                names.push(name.to_owned());
-            }
-        }
+    crate::discovered_graphs(cwd)
+        .map(|graphs| graphs.into_iter().map(|(name, _)| name).collect())
+        .unwrap_or_default()
+}
+
+/// Attach the shared read-only inventory as bounded hints to a
+/// missing-graph recovery. Discovery failures keep the graph_required /
+/// not_found error intact and only mark the hints unavailable.
+fn graph_hint_recovery(recovery: Recovery, cwd: &Path) -> Recovery {
+    match crate::discovered_graphs(cwd) {
+        Ok(graphs) => recovery.with_graphs(graphs.into_iter().map(|(name, _)| name).collect()),
+        Err(_) => recovery.with_discovery_unavailable(),
     }
-    names
 }
 
 fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) -> String {

@@ -214,7 +214,7 @@ fn error_dto(error: AppError, graph: Option<String>) -> Box<ErrorResponseDto> {
             code: error.category.as_str().to_owned(),
             message: error.message.clone(),
             reason: error.reason,
-            recovery: error.recovery.clone(),
+            recovery: error.recovery.as_deref().cloned(),
         },
     })
 }
