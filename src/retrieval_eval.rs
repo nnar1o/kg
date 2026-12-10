@@ -286,10 +286,7 @@ pub(crate) fn aggregate(
         .map(|case| case.first_rank.map_or(0.0, |rank| 1.0 / rank as f64))
         .sum();
     let ndcg_sum: f64 = cases.iter().map(|case| case.ndcg).sum();
-    let precision_sum: f64 = cases
-        .iter()
-        .map(|case| case.found as f64 / k as f64)
-        .sum();
+    let precision_sum: f64 = cases.iter().map(|case| case.found as f64 / k as f64).sum();
     let recall_sum: f64 = cases
         .iter()
         .filter(|case| case.expected_count > 0)
@@ -505,8 +502,8 @@ mod tests {
         // found within top-2 = 2 (A and B)
         // precision@2 = 2 / 2 = 1.0
         // recall@2 = 2 / 3 ≈ 0.6667
-        let metrics = evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2)
-            .expect("metrics");
+        let metrics =
+            evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2).expect("metrics");
         assert_eq!(metrics.found, 2);
         let precision = metrics.found as f64 / 2.0;
         let recall = metrics.found as f64 / metrics.expected_count as f64;
@@ -520,8 +517,8 @@ mod tests {
         // Two cases:
         // case1: found=2, expected=3, k=2 -> precision=1.0, recall=2/3
         // case2: found=1, expected=1, k=2 -> precision=0.5, recall=1.0
-        let case1 = evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2)
-            .expect("case1");
+        let case1 =
+            evaluate_case(&ids(&["A", "B", "X"]), &ids(&["A", "B", "C"]), 2).expect("case1");
         let case2 = evaluate_case(&ids(&["Q", "Z"]), &ids(&["Q"]), 2).expect("case2");
         let report = aggregate("fixture/v1", "fuzzy", 2, &[case1, case2], 0, 0, 0);
         assert_eq!(report.cases, 2);
@@ -537,10 +534,7 @@ mod tests {
             r#"{"cases": [{"id": "c1", "query": "thing", "expected": ["concept:missing"]}]}"#,
         )
         .expect("fixture parses");
-        let graph_ids: HashSet<String> = ["concept:exists"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let graph_ids: HashSet<String> = ["concept:exists"].iter().map(|s| s.to_string()).collect();
         let error = fixture
             .validate_against_graph(&graph_ids)
             .expect_err("unknown expected id rejected");
@@ -553,10 +547,7 @@ mod tests {
             r#"{"cases": [{"id": "c1", "query": "thing", "expected": ["concept:exists"]}]}"#,
         )
         .expect("fixture parses");
-        let graph_ids: HashSet<String> = ["concept:exists"]
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+        let graph_ids: HashSet<String> = ["concept:exists"].iter().map(|s| s.to_string()).collect();
         fixture
             .validate_against_graph(&graph_ids)
             .expect("known expected ids accepted");

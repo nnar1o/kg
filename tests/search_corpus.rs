@@ -53,9 +53,14 @@ fn match_mode(s: &str) -> MatchMode {
 /// (options, query offset) for a case, optionally overriding the FindMode.
 fn options_from_case(case: &Value, find_mode: Option<FindMode>) -> (SearchOptions, usize) {
     let opts = &case["options"];
-    let mut o = SearchOptions::default();
-    o.match_mode = match_mode(opts["match"].as_str().unwrap_or("ranked"));
-    o.limit = opts["limit"].as_u64().unwrap_or(50) as usize;
+    let mut o = SearchOptions {
+        match_mode: match_mode(opts["match"].as_str().unwrap_or("ranked")),
+        limit: opts["limit"].as_u64().unwrap_or(50) as usize,
+        ..Default::default()
+    };
+    if let Some(m) = find_mode {
+        o.mode = m;
+    }
     if let Some(m) = find_mode {
         o.mode = m;
     }
@@ -147,8 +152,16 @@ fn hit_set(p: &SearchPage) -> HashSet<String> {
 fn corpus_all_cases_match_oracle() {
     let (cases_val, graphs) = load_cases();
     let cases = cases_val["cases"].as_array().expect("cases array");
-    assert!(cases.len() >= 32, "corpus must have >=32 cases, got {}", cases.len());
-    assert_eq!(cases_val["graphs"].as_object().unwrap().len(), 9, "9 graphs");
+    assert!(
+        cases.len() >= 32,
+        "corpus must have >=32 cases, got {}",
+        cases.len()
+    );
+    assert_eq!(
+        cases_val["graphs"].as_object().unwrap().len(),
+        9,
+        "9 graphs"
+    );
 
     let mut fails = Vec::new();
     for case in cases {
@@ -219,13 +232,13 @@ fn corpus_all_cases_match_oracle() {
                 ));
             }
         }
-        if let Some(exp_groups) = case.get("expected_groups").and_then(|x| x.as_u64()) {
-            if p.groups.len() as u64 != exp_groups {
-                fails.push(format!(
-                    "{id}: groups {} != exp {exp_groups}",
-                    p.groups.len()
-                ));
-            }
+        if let Some(exp_groups) = case.get("expected_groups").and_then(|x| x.as_u64())
+            && p.groups.len() as u64 != exp_groups
+        {
+            fails.push(format!(
+                "{id}: groups {} != exp {exp_groups}",
+                p.groups.len()
+            ));
         }
         if let Some(exp_score) = case.get("expected_score").and_then(|x| x.as_i64()) {
             match p.hits.first() {
@@ -250,7 +263,10 @@ fn corpus_all_cases_match_oracle() {
                 )),
             }
         }
-        if let Some(codes) = case.get("expected_warning_codes").and_then(|x| x.as_array()) {
+        if let Some(codes) = case
+            .get("expected_warning_codes")
+            .and_then(|x| x.as_array())
+        {
             for c in codes {
                 let code = c.as_str().unwrap();
                 if !resp.warnings.iter().any(|w| w.code == code) {
@@ -370,11 +386,18 @@ fn case_flags(case: &Value) -> Vec<String> {
         flags.push(v.to_owned());
     }
     // CLI defaults to including Feature nodes; session defaults exclude them.
-    let include_features = opts.get("include_features").and_then(|x| x.as_bool()).unwrap_or(false);
+    let include_features = opts
+        .get("include_features")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false);
     if !include_features {
         flags.push("--exclude-features".into());
     }
-    if opts.get("include_metadata").and_then(|x| x.as_bool()).unwrap_or(false) {
+    if opts
+        .get("include_metadata")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false)
+    {
         flags.push("--include-metadata".into());
     }
     flags
@@ -385,7 +408,10 @@ fn quote(s: &str) -> String {
 }
 
 fn script_for(case: &Value) -> String {
-    let mut tokens = vec![format!("node find {}", quote(case["query"].as_str().unwrap()))];
+    let mut tokens = vec![format!(
+        "node find {}",
+        quote(case["query"].as_str().unwrap())
+    )];
     let flags = case_flags(case);
     for (i, f) in flags.iter().enumerate() {
         if f.starts_with("--") {
@@ -409,14 +435,31 @@ fn cli_mcp_parity_representative() {
     let (cases_val, graphs) = load_cases();
     let cases = cases_val["cases"].as_array().unwrap();
     let rep = [
-        "http_any", "http_all", "http_phrase", "http_any_exclude",
-        "db_all_cross_field", "db_exclude_split_fields", "db_neighbor_not_eligible",
-        "cpp_all", "snake_case_all", "http2_all",
-        "unicode_all_nfc", "phrase_contiguous", "stopword_phrase", "note_only_all",
-        "exact_concept_alpha", "exact_unknown_empty", "exact_hidden_by_metadata",
-        "min_confidence_missing_fails", "valid_at_inclusive_and_warning",
-        "type_filter_before_limit", "paging_equal_tie_offset", "offset_beyond_total_empty",
-        "min_importance_filter", "sort_importance_order", "domain_filter",
+        "http_any",
+        "http_all",
+        "http_phrase",
+        "http_any_exclude",
+        "db_all_cross_field",
+        "db_exclude_split_fields",
+        "db_neighbor_not_eligible",
+        "cpp_all",
+        "snake_case_all",
+        "http2_all",
+        "unicode_all_nfc",
+        "phrase_contiguous",
+        "stopword_phrase",
+        "note_only_all",
+        "exact_concept_alpha",
+        "exact_unknown_empty",
+        "exact_hidden_by_metadata",
+        "min_confidence_missing_fails",
+        "valid_at_inclusive_and_warning",
+        "type_filter_before_limit",
+        "paging_equal_tie_offset",
+        "offset_beyond_total_empty",
+        "min_importance_filter",
+        "sort_importance_order",
+        "domain_filter",
     ];
     let mut fails = Vec::new();
     let mut checked = 0usize;
@@ -442,20 +485,32 @@ fn cli_mcp_parity_representative() {
 
         // CLI
         let mut cli_args: Vec<String> = vec![
-            "kg".into(), "graph".into(), name.clone(), "node".into(), "find".into(),
+            "kg".into(),
+            "graph".into(),
+            name.clone(),
+            "node".into(),
+            "find".into(),
             case["query"].as_str().unwrap().to_owned(),
         ];
         cli_args.extend(case_flags(case));
         cli_args.push("--json".into());
         let cli_refs: Vec<&str> = cli_args.iter().map(String::as_str).collect();
         let out = exec_ok(&cli_refs, dir.path());
-        let cli: Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{id} cli json: {e}\n{out}"));
+        let cli: Value =
+            serde_json::from_str(&out).unwrap_or_else(|e| panic!("{id} cli json: {e}\n{out}"));
         let cp = &cli["pages"][0];
         let c_ids: Vec<String> = cp["hits"]
             .as_array()
-            .map(|a| a.iter().filter_map(|h| h["id"].as_str().map(str::to_owned)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|h| h["id"].as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default();
-        if cp["total"].as_u64() != Some(s_total as u64) || cp["returned"].as_u64() != Some(s_returned as u64) || c_ids != s_ids {
+        if cp["total"].as_u64() != Some(s_total as u64)
+            || cp["returned"].as_u64() != Some(s_returned as u64)
+            || c_ids != s_ids
+        {
             fails.push(format!(
                 "{id}: CLI total={} returned={} ids={c_ids:?} != session total={s_total} returned={s_returned} ids={s_ids:?}",
                 cp["total"], cp["returned"]
@@ -475,15 +530,25 @@ fn cli_mcp_parity_representative() {
         }
         let text = McpClient::tool_text(&mcp_resp);
         let Some(mcp) = parse_first_json(&text) else {
-            fails.push(format!("{id}: MCP text not JSON: {}", &text[..text.len().min(200)]));
+            fails.push(format!(
+                "{id}: MCP text not JSON: {}",
+                &text[..text.len().min(200)]
+            ));
             continue;
         };
         let mp = &mcp["pages"][0];
         let m_ids: Vec<String> = mp["hits"]
             .as_array()
-            .map(|a| a.iter().filter_map(|h| h["id"].as_str().map(str::to_owned)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|h| h["id"].as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default();
-        if mp["total"].as_u64() != Some(s_total as u64) || mp["returned"].as_u64() != Some(s_returned as u64) || m_ids != s_ids {
+        if mp["total"].as_u64() != Some(s_total as u64)
+            || mp["returned"].as_u64() != Some(s_returned as u64)
+            || m_ids != s_ids
+        {
             fails.push(format!(
                 "{id}: MCP total={} returned={} ids={m_ids:?} != session total={s_total} returned={s_returned} ids={s_ids:?}",
                 mp["total"], mp["returned"]
@@ -523,12 +588,20 @@ fn explain_full_parity_session_cli_mcp() {
     let p = page(&resp);
     assert!(!p.hits.is_empty(), "{id}: no hits");
     for h in &p.hits {
-        assert!(h.summary.is_some(), "{id}: hit {} missing summary under Full", h.id);
+        assert!(
+            h.summary.is_some(),
+            "{id}: hit {} missing summary under Full",
+            h.id
+        );
     }
     let session_summary_bytes: Vec<usize> = p
         .hits
         .iter()
-        .map(|h| serde_json::to_string(h.summary.as_ref().unwrap()).unwrap().len())
+        .map(|h| {
+            serde_json::to_string(h.summary.as_ref().unwrap())
+                .unwrap()
+                .len()
+        })
         .collect();
     // Bounded evidence: Full explanation via explain_hit must exist for page hits.
     {
@@ -547,18 +620,29 @@ fn explain_full_parity_session_cli_mcp() {
             let expl = session
                 .explain_hit(&page2, &h.id)
                 .unwrap_or_else(|e| panic!("{id} explain_hit {}: {e}", h.id));
-            assert!(!expl.evidence.is_empty(), "{id}: empty evidence for {}", h.id);
+            assert!(
+                !expl.evidence.is_empty(),
+                "{id}: empty evidence for {}",
+                h.id
+            );
         }
     }
 
     // CLI
     let mut cli_args: Vec<String> = vec![
-        "kg".into(), "graph".into(), name.clone(), "node".into(), "find".into(),
+        "kg".into(),
+        "graph".into(),
+        name.clone(),
+        "node".into(),
+        "find".into(),
         case["query"].as_str().unwrap().to_owned(),
     ];
     cli_args.extend(case_flags(case));
     cli_args.push("--json".into());
-    let out = exec_ok(&cli_args.iter().map(String::as_str).collect::<Vec<_>>(), dir.path());
+    let out = exec_ok(
+        &cli_args.iter().map(String::as_str).collect::<Vec<_>>(),
+        dir.path(),
+    );
     let cli: Value = serde_json::from_str(&out).expect("cli json");
     let cli_summary_bytes: Vec<usize> = cli["pages"][0]["hits"]
         .as_array()
@@ -579,13 +663,20 @@ fn explain_full_parity_session_cli_mcp() {
         .map(|h| serde_json::to_string(&h["summary"]).unwrap().len())
         .collect();
 
-    assert_eq!(cli_summary_bytes, mcp_summary_bytes, "{id}: CLI vs MCP summary bytes");
+    assert_eq!(
+        cli_summary_bytes, mcp_summary_bytes,
+        "{id}: CLI vs MCP summary bytes"
+    );
     assert_eq!(
         session_summary_bytes.len(),
         cli_summary_bytes.len(),
         "{id}: session vs CLI hit count"
     );
-    for (i, (s, c)) in session_summary_bytes.iter().zip(&cli_summary_bytes).enumerate() {
+    for (i, (s, c)) in session_summary_bytes
+        .iter()
+        .zip(&cli_summary_bytes)
+        .enumerate()
+    {
         assert_eq!(s, c, "{id} hit {i}: session {s}B != CLI {c}B summary bytes");
     }
 }

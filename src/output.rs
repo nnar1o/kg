@@ -2243,7 +2243,9 @@ fn boost_exact_id_candidate(candidates: &mut [RawCandidate<'_>], query: &str) {
     let mut matches = candidates.iter().enumerate().filter(|(_, c)| {
         c.node.id == q || crate::validate::normalize_node_id(&c.node.id) == normalized_q
     });
-    let Some((idx, _)) = matches.next() else { return };
+    let Some((idx, _)) = matches.next() else {
+        return;
+    };
     if matches.next().is_some() {
         return;
     }
@@ -2791,7 +2793,10 @@ mod tests {
                 results.first().map(|r| r.node.id.as_str()),
                 Some("datastore:dead_letter_queue"),
                 "{mode:?}: {:?}",
-                results.iter().map(|r| (r.node.id.clone(), r.score)).collect::<Vec<_>>()
+                results
+                    .iter()
+                    .map(|r| (r.node.id.clone(), r.score))
+                    .collect::<Vec<_>>()
             );
         }
     }

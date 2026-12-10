@@ -29,6 +29,15 @@ closed under `KG_STRICT_FORMAT=1`.
 
 ---
 
+# kg v0.4.1
+
+First published release of the 0.4 line: identical breaking changes to the
+never-tagged 0.4.0 preparation below (no scanner/feedback removal changes),
+plus formatting/Clippy compliance with the current stable toolchain so CI is
+green. See `CHANGELOG.md`.
+
+---
+
 # kg v0.4.0
 
 Breaking release: removes the filesystem scanner and feedback/adaptive

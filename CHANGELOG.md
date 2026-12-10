@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-10
+
+First published release of the 0.4 line (0.4.0 was prepared but never tagged).
+Same breaking changes as 0.4.0 below; this patch only brings the tree back to
+green on the current stable toolchain.
+
+### Fixed
+- `cargo fmt --check` and strict Clippy (`-D warnings`) pass on current stable:
+  reformat with current rustfmt and resolve `collapsible_if` /
+  `field_reassign_with_default` in `tests/search_corpus.rs`
+
 ## [0.4.0] - 2026-12-09
 
 Breaking pre-1.0 minor release. Removed the filesystem scanner and the

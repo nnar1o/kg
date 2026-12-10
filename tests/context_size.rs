@@ -56,7 +56,11 @@ fn setup_workspace() -> (tempfile::TempDir, Vec<(String, Vec<String>)>) {
             cases.push((query, expected));
         }
     }
-    assert_eq!(cases.len(), QUERY_IDS.len(), "all representative queries found");
+    assert_eq!(
+        cases.len(),
+        QUERY_IDS.len(),
+        "all representative queries found"
+    );
     (dir, cases)
 }
 
@@ -160,20 +164,11 @@ fn compact_evidence_coverage_is_high_on_representative_queries() {
         let stdout = run_cli(
             dir.path(),
             &[
-                "graph",
-                GRAPH_NAME,
-                "node",
-                "find",
-                query,
-                "--mode",
-                "hybrid",
-                "--json",
+                "graph", GRAPH_NAME, "node", "find", query, "--mode", "hybrid", "--json",
             ],
         );
         let doc: Value = serde_json::from_slice(&stdout).expect("cli json parses");
-        let nodes = doc["queries"][0]["nodes"]
-            .as_array()
-            .expect("nodes array");
+        let nodes = doc["queries"][0]["nodes"].as_array().expect("nodes array");
         let returned: Vec<&str> = nodes
             .iter()
             .filter_map(|n| n["node"]["id"].as_str())
@@ -214,7 +209,9 @@ fn cli_compact_and_full_sizes_are_recorded() {
     for (query, _) in &cases {
         let compact = run_cli(
             dir.path(),
-            &["graph", GRAPH_NAME, "node", "find", query, "--mode", "hybrid"],
+            &[
+                "graph", GRAPH_NAME, "node", "find", query, "--mode", "hybrid",
+            ],
         );
         let full = run_cli(
             dir.path(),
@@ -224,7 +221,10 @@ fn cli_compact_and_full_sizes_are_recorded() {
         );
         assert!(!compact.is_empty(), "compact output empty for {query}");
         assert!(!full.is_empty(), "full output empty for {query}");
-        assert!(compact.len() < 64 * 1024, "compact output unbounded for {query}");
+        assert!(
+            compact.len() < 64 * 1024,
+            "compact output unbounded for {query}"
+        );
         assert!(full.len() < 64 * 1024, "full output unbounded for {query}");
     }
 }

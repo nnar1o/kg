@@ -8,17 +8,7 @@ KG is a deterministic local knowledge graph. Keep explicit CRUD, facts, notes, r
 
 ## Active sequential sprints
 
-| Sprint | Change | Priority | Dependency | Exit |
-| --- | --- | --- | --- | --- |
-| 7 | [fix-data-integrity](changes/fix-data-integrity/proposal.md) | P0 | archived baseline | lossless graphs, snapshot/build-aware index, validated migration, storage outcomes |
-| 8 | [complete-verification-gates](changes/complete-verification-gates/proposal.md) | P0 | 7 | green platform CI, actual review acceptance, accurate docs |
-| 9 | [complete-typed-api](changes/archive/2026-12-09-complete-typed-api/proposal.md) | P1 | 8 | typed results, commit warnings, exact shared search contract, paging and explanations — archived 2026-12-09 |
-| 10 | [optimize-retrieval-performance](changes/optimize-retrieval-performance/proposal.md) | P1 | 9 | measured speedup and reusable read-only snapshot search session |
-| 11 | [evaluate-agent-memory-quality](changes/evaluate-agent-memory-quality/proposal.md) | P1 | 10 | frozen ranked and explicit search corpora, quality and context-size gate |
-| 12 | [modernize-knowledge-explorer](changes/modernize-knowledge-explorer/proposal.md) | P1 | 11 | read-only TUI, scored search, filters, node and relation navigation |
-| 13 | [prepare-stable-release](changes/prepare-stable-release/proposal.md) | P2 | 12 | verified release candidate including TUI, no automatic publication |
-
-Sprints 7–8, 10–13 are proposed or in progress; sprint 9 (complete-typed-api) is implemented and archived 2026-12-09. Sprint 7 starts with the known Windows compilation fix so a red platform gate is not carried through the sequence. Each change is one sprint; parallelize only independent leaf stories with explicit shared-file ownership. Integrate and verify before starting the next sprint.
+None. Sprints 7–13 are implemented and archived; create a new delta change against `openspec/specs` for further work.
 
 ## Historical sprints (archived)
 
@@ -28,7 +18,13 @@ Sprints 7–8, 10–13 are proposed or in progress; sprint 9 (complete-typed-api
 - 4. [improve-deterministic-retrieval](changes/archive/2026-12-07-improve-deterministic-retrieval/proposal.md) — archived 2026-12-07
 - 5. [add-knowledge-review](changes/archive/2026-12-07-add-knowledge-review/proposal.md) — archived 2026-12-07
 - 6. [verify-agent-workflows](changes/archive/2026-12-07-verify-agent-workflows/proposal.md) — archived 2026-12-07
+- 7. [fix-data-integrity](changes/archive/2026-12-10-fix-data-integrity/proposal.md) — archived 2026-12-10
+- 8. [complete-verification-gates](changes/archive/2026-12-10-complete-verification-gates/proposal.md) — archived 2026-12-10
 - 9. [complete-typed-api](changes/archive/2026-12-09-complete-typed-api/proposal.md) — archived 2026-12-09
+- 10. [optimize-retrieval-performance](changes/archive/2026-12-10-optimize-retrieval-performance/proposal.md) — archived 2026-12-10
+- 11. [evaluate-agent-memory-quality](changes/archive/2026-12-10-evaluate-agent-memory-quality/proposal.md) — archived 2026-12-10
+- 12. [modernize-knowledge-explorer](changes/archive/2026-12-10-modernize-knowledge-explorer/proposal.md) — archived 2026-12-10
+- 13. [prepare-stable-release](changes/archive/2026-12-10-prepare-stable-release/proposal.md) — archived 2026-12-10
 
 ## Mandatory workflow and completion gate
 
