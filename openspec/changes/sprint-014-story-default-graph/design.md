@@ -13,3 +13,7 @@ Planning baseline: master a1a70eb (2026-12-10). Production session summaries rep
 
 ## Non-goals
 No client session state, cross-request graph switching, automatic selection based on cwd graph count, implicit fallback after not_found, or new storage mechanisms.
+
+## Real multi-domain setup examples
+
+The full report attributes 188/230 calls to sessions launched in HOME, not a project directory. Document nearest-config resolution explicitly: `$HOME/.kg.toml` with `default_graph = "host"`, and a separate project-root `.kg.toml` with `default_graph = "eyg"`; include example explicit `graph: "general"` override for reusable knowledge. These names are examples only. When the client launches the MCP subprocess in HOME even for a project task, its default remains host: the project agent must pass graph explicitly or use a project-configured instance. Do not infer the domain from the chat or use directory basename matching. Avoid setting a global KG_DEFAULT_GRAPH when the intent is for nearer configs to override it, because env intentionally wins. Test HOME vs nested project startup cwd, config shadowing, explicit host/general override from project and request reset; keep graph roots/aliases resolution per existing config semantics.

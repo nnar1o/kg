@@ -5,7 +5,7 @@ The existing kg, kg_help and kg_schema SHALL default to compact responses with d
 
 #### Scenario: Large read
 - **WHEN** a compact script returns a large subgraph, list or query
-- **THEN** its complete read-only result SHALL fit the budget and identify omissions without corrupting native JSON or inventing counts
+- **THEN** its complete read-only result SHALL fit the budget, limit typed read collections to the documented row cap and identify omissions without corrupting native JSON or inventing counts
 
 #### Scenario: Read followed by write
 - **WHEN** a script performs a large read and a committed, failed or uncertain write

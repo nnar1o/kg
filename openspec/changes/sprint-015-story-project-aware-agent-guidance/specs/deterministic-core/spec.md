@@ -22,3 +22,11 @@ The shipped project guidance SHALL distinguish project-specific, host-specific, 
 #### Scenario: Stale knowledge
 - **WHEN** a graph record describes an earlier implementation
 - **THEN** the guidance SHALL require current-source verification before treating it as current fact or writing a correction
+
+#### Scenario: Deterministic failure and delegated review
+- **WHEN** a relevant project or delegated review agent encounters a deterministic tool error
+- **THEN** the guidance SHALL direct it to use the typed recovery once, avoid identical retries and verify current source or diff; if recovery fails it SHALL continue without KG or report the setup issue
+
+#### Scenario: Upgraded client setup
+- **WHEN** a client is upgraded or reports an old tool name
+- **THEN** current generated initialization guidance, MCP prompts, shipped skills and examples SHALL reference supported tools and describe how to verify the actual connected server version and tool inventory
