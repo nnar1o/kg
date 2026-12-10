@@ -271,7 +271,7 @@ pub(crate) fn execute_node(
             } else {
                 context.graph_file.node_by_id(&id)
             }
-            .ok_or_else(|| AppError::not_found(format!("node not found: {id}")))?;
+            .ok_or_else(|| AppError::node_not_found(format!("node not found: {id}")))?;
             let node = node.clone();
 
             let duration_ms = timer.elapsed_ms();
@@ -478,10 +478,10 @@ pub(crate) fn execute_node(
             let from = resolve_existing_node_id(context.graph_file, &from);
             let to = crate::validate::normalize_node_id(&to);
             if context.graph_file.node_by_id(&to).is_some() {
-                return Err(AppError::conflict(format!("node already exists: {to}")));
+                return Err(AppError::duplicate_id(format!("node already exists: {to}")));
             }
             let Some(node) = context.graph_file.node_by_id_mut(&from) else {
-                return Err(AppError::not_found(format!("node not found: {from}")));
+                return Err(AppError::node_not_found(format!("node not found: {from}")));
             };
             node.id = to.clone();
             for edge in &mut context.graph_file.edges {

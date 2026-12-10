@@ -34,7 +34,7 @@ pub fn add_node(graph: &mut GraphFile, mut node: Node) -> AppResult<()> {
     normalize_sources(&mut node.source_files);
     validate_node(&node)?;
     if graph.node_by_id(&node.id).is_some() {
-        return Err(AppError::conflict(format!(
+        return Err(AppError::duplicate_id(format!(
             "node already exists: {}",
             node.id
         )));
@@ -66,7 +66,7 @@ pub fn modify_node(
         .nodes
         .iter()
         .position(|node| node.id == id)
-        .ok_or_else(|| AppError::not_found(format!("node not found: {id}")))?;
+        .ok_or_else(|| AppError::node_not_found(format!("node not found: {id}")))?;
 
     let mut updated = graph.nodes[idx].clone();
 
@@ -194,7 +194,7 @@ pub fn remove_node(graph: &mut GraphFile, id: &str) -> AppResult<usize> {
     let before_nodes = graph.nodes.len();
     graph.nodes.retain(|node| node.id != id);
     if before_nodes == graph.nodes.len() {
-        return Err(AppError::not_found(format!("node not found: {id}")));
+        return Err(AppError::node_not_found(format!("node not found: {id}")));
     }
     let before_edges = graph.edges.len();
     graph
@@ -257,13 +257,13 @@ pub fn validate_edge(graph: &GraphFile, edge: &Edge) -> AppResult<()> {
 pub fn add_edge(graph: &mut GraphFile, edge: Edge) -> AppResult<()> {
     validate_edge(graph, &edge)?;
     if graph.node_by_id(&edge.source_id).is_none() {
-        return Err(AppError::not_found(format!(
+        return Err(AppError::node_not_found(format!(
             "source node not found: {}",
             edge.source_id
         )));
     }
     if graph.node_by_id(&edge.target_id).is_none() {
-        return Err(AppError::not_found(format!(
+        return Err(AppError::node_not_found(format!(
             "target node not found: {}",
             edge.target_id
         )));

@@ -171,7 +171,7 @@ impl SearchSession {
             .map_err(|error| AppError::graph_required(format!("{error:#}")))?;
         let path = store
             .resolve_graph_path(graph)
-            .map_err(|error| AppError::not_found(format!("{error:#}")))?;
+            .map_err(|error| AppError::graph_not_found(format!("{error:#}")))?;
         let graph_file = store
             .load_graph(&path)
             .map_err(|error| AppError::io(format!("{error:#}")))?
@@ -188,7 +188,7 @@ impl SearchSession {
             .map_err(|error| AppError::graph_required(format!("{error:#}")))?;
         let path = store
             .resolve_graph_path_readonly(graph)
-            .map_err(|error| AppError::not_found(format!("{error:#}")))?;
+            .map_err(|error| AppError::graph_not_found(format!("{error:#}")))?;
         let graph_file = store
             .load_graph_readonly(&path)
             .map_err(|error| AppError::io(format!("{error:#}")))?
@@ -464,7 +464,7 @@ impl SearchSession {
         let node = self
             .snapshot
             .node(&hit.id)
-            .ok_or_else(|| AppError::not_found(format!("node not found: {node_id}")))?;
+            .ok_or_else(|| AppError::node_not_found(format!("node not found: {node_id}")))?;
         let notes = self.snapshot.notes_for(&node.id);
         let phrase = || {
             super::terms::tokenize_atoms(&page.query)

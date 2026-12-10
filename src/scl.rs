@@ -169,6 +169,7 @@ impl Ctx {
 /// Error categories (used as `SclError.category`).
 pub mod category {
     pub const UNKNOWN_VERB: &str = "unknown_verb";
+    pub const INVALID_SYNTAX: &str = "invalid_syntax";
     pub const BAD_ID_FORMAT: &str = "bad_id_format";
     pub const UNKNOWN_TYPE: &str = "unknown_type";
     pub const UNKNOWN_RELATION: &str = "unknown_relation";
@@ -600,7 +601,7 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
 
     let tokens = tokenize_command(trimmed).map_err(|err| {
         SclError::new(
-            category::UNKNOWN_VERB,
+            category::INVALID_SYNTAX,
             format!("tokenization error: {err}"),
             trimmed.to_owned(),
             "<verb> <args...>",
@@ -650,7 +651,7 @@ pub fn parse_line(line: &str, ctx: &Ctx) -> Result<Option<CanonicalLine>, SclErr
 fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError> {
     if tokens.len() < 2 {
         return Err(SclError::new(
-            category::UNKNOWN_VERB,
+            category::MISSING_REQUIRED_FIELD,
             "missing query".to_owned(),
             input.to_owned(),
             "find <query> [--limit N] [--mode hybrid|bm25|fuzzy] [--full] [--output-size N]",
@@ -659,13 +660,20 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
         ));
     }
 
-    let query = tokens[1].clone();
+    // Unquoted multiword queries are literal search text (`find smart fridge`):
+    // barewords up to the first flag form the query. SQL-looking or English
+    // text is never interpreted as a command; it simply searches literally.
+    let mut query_parts: Vec<String> = Vec::new();
+    let mut i = 1;
+    while i < tokens.len() && !tokens[i].starts_with("--") {
+        query_parts.push(tokens[i].clone());
+        i += 1;
+    }
+    let query = query_parts.join(" ");
     let mut limit = None;
     let mut mode = None;
     let mut full = false;
     let mut output_size = None;
-
-    let mut i = 2;
     while i < tokens.len() {
         match tokens[i].as_str() {
             "--limit" => {
@@ -733,7 +741,7 @@ fn parse_find(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError>
             }
             other => {
                 return Err(SclError::new(
-                    category::UNKNOWN_VERB,
+                    category::INVALID_SYNTAX,
                     format!("unknown flag '{other}'"),
                     input.to_owned(),
                     "find <query> [--limit N] [--mode X] [--full] [--output-size N]",
@@ -845,7 +853,7 @@ fn parse_get(tokens: &[String], input: &str) -> Result<Option<CanonicalLine>, Sc
             }
             other => {
                 return Err(SclError::new(
-                    category::UNKNOWN_VERB,
+                    category::INVALID_SYNTAX,
                     format!("unknown flag '{other}'"),
                     input.to_owned(),
                     "get <nodeid> [--full] [--output-size N]",
@@ -1048,7 +1056,7 @@ fn parse_add(tokens: &[String], input: &str, ctx: &Ctx) -> Result<CanonicalLine,
             }
             other => {
                 return Err(SclError::new(
-                    category::UNKNOWN_VERB,
+                    category::INVALID_SYNTAX,
                     format!("unknown flag '{other}' for add"),
                     input.to_owned(),
                     "add <nodeid> [as <type>] [--name..] [--desc..] [--domain..] [--importance..] [--confidence..] [--provenance..] [--source..] [--fact..] [--alias..]",
@@ -1219,7 +1227,7 @@ fn parse_modify(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErro
             }
             "--source" => {
                 return Err(SclError::new(
-                    category::UNKNOWN_VERB,
+                    category::INVALID_SYNTAX,
                     "--source is not supported for modify; source is a creation-time marker"
                         .to_owned(),
                     input.to_owned(),
@@ -1230,7 +1238,7 @@ fn parse_modify(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErro
             }
             other => {
                 return Err(SclError::new(
-                    category::UNKNOWN_VERB,
+                    category::INVALID_SYNTAX,
                     format!("unknown flag '{other}' for modify"),
                     input.to_owned(),
                     "modify <nodeid> [--name..] [--desc..] [--importance..] [--confidence..] [--fact..] [--alias..]",
@@ -1326,7 +1334,7 @@ fn parse_connect(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErr
 
     if tokens.len() < offset + 3 {
         return Err(SclError::new(
-            category::UNKNOWN_VERB,
+            category::MISSING_REQUIRED_FIELD,
             "expected source, relation, and target".to_owned(),
             input.to_owned(),
             "connect <src> <relation> <tgt> [--detail \"..\"]",
@@ -1407,7 +1415,7 @@ fn parse_connect(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErr
             detail = Some(tokens[pos].clone());
         } else {
             return Err(SclError::new(
-                category::UNKNOWN_VERB,
+                category::INVALID_SYNTAX,
                 format!("unknown flag '{}' for connect", tokens[pos]),
                 input.to_owned(),
                 "connect <src> <relation> <tgt> [--detail \"..\"]",
@@ -1431,7 +1439,7 @@ fn parse_connect(tokens: &[String], input: &str) -> Result<CanonicalLine, SclErr
 fn parse_disconnect(tokens: &[String], input: &str) -> Result<CanonicalLine, SclError> {
     if tokens.len() < 4 {
         return Err(SclError::new(
-            category::UNKNOWN_VERB,
+            category::MISSING_REQUIRED_FIELD,
             "expected source, relation, and target".to_owned(),
             input.to_owned(),
             "disconnect <src> <relation> <tgt>",
@@ -1449,15 +1457,11 @@ fn parse_disconnect(tokens: &[String], input: &str) -> Result<CanonicalLine, Scl
 
 /// `list nodes | edges | types | relations | graphs`
 fn parse_list(tokens: &[String], input: &str) -> Result<Option<CanonicalLine>, SclError> {
-    if tokens.len() < 2 {
-        return Err(SclError::new(
-            category::UNKNOWN_VERB,
-            "missing list target".to_owned(),
-            input.to_owned(),
-            "list nodes|edges|types|relations|graphs",
-            "list types",
-            "",
-        ));
+    // Bare `list` and `list` with options (`-l 5`, `--limit=5`, ...) are the
+    // canonical global/graph list commands, not SCL: preserve that collision
+    // by signalling canonical fallback. Only a bareword target is SCL syntax.
+    if tokens.len() < 2 || tokens[1].starts_with('-') {
+        return Ok(None);
     }
 
     match tokens[1].as_str() {
@@ -1467,7 +1471,7 @@ fn parse_list(tokens: &[String], input: &str) -> Result<Option<CanonicalLine>, S
         "nodes" => Ok(Some(CanonicalLine::ListNodes)),
         "edges" => Ok(Some(CanonicalLine::ListEdges)),
         other => Err(SclError::new(
-            category::UNKNOWN_VERB,
+            category::INVALID_SYNTAX,
             format!("unknown list target '{other}'"),
             input.to_owned(),
             "list nodes|edges|types|relations|graphs",
@@ -1786,6 +1790,70 @@ mod tests {
     }
 
     #[test]
+    fn recognized_verb_invalid_flag_is_invalid_syntax_not_unknown_verb() {
+        for line in [
+            "find fridge --bogus",
+            "get concept:fridge --bogus",
+            "add concept:fridge --bogus x",
+            "modify concept:fridge --bogus x",
+            "connect concept:fridge USES process:comp --bogus",
+            "list bogus",
+        ] {
+            let err = parse_line(line, &test_ctx()).unwrap_err();
+            assert_eq!(
+                err.category,
+                category::INVALID_SYNTAX,
+                "line: {line} must not fall through as unknown_verb"
+            );
+        }
+    }
+
+    #[test]
+    fn bare_list_and_list_options_fall_back_to_canonical() {
+        // `list` collides with the canonical global command and must not be
+        // captured as an SCL error.
+        assert!(parse_line("list", &test_ctx()).unwrap().is_none());
+        assert!(parse_line("list -l 5", &test_ctx()).unwrap().is_none());
+        assert!(parse_line("list --limit=5", &test_ctx()).unwrap().is_none());
+    }
+
+    #[test]
+    fn recognized_verb_missing_argument_is_missing_required_field() {
+        for line in [
+            "find",
+            "connect concept:fridge",
+            "disconnect concept:fridge",
+        ] {
+            let err = parse_line(line, &test_ctx()).unwrap_err();
+            assert_eq!(
+                err.category,
+                category::MISSING_REQUIRED_FIELD,
+                "line: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn unterminated_quote_is_invalid_syntax() {
+        let err = parse_line("find \"unterminated", &test_ctx()).unwrap_err();
+        assert_eq!(err.category, category::INVALID_SYNTAX);
+    }
+
+    #[test]
+    fn unquoted_multiword_find_joins_barewords_until_first_flag() {
+        let line = parse_line("find smart fridge --limit 5", &test_ctx())
+            .unwrap()
+            .unwrap();
+        match line {
+            CanonicalLine::NodeFind { query, limit, .. } => {
+                assert_eq!(query, "smart fridge");
+                assert_eq!(limit, Some(5));
+            }
+            other => panic!("expected NodeFind, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn quoted_multiword_args() {
         let line = parse_line("find \"smart fridge\" --limit 5 --full", &test_ctx())
             .unwrap()
@@ -1991,7 +2059,7 @@ mod tests {
             &test_ctx(),
         )
         .unwrap_err();
-        assert_eq!(err.category, category::UNKNOWN_VERB);
+        assert_eq!(err.category, category::INVALID_SYNTAX);
         assert!(err.message.contains("--source is not supported"));
     }
 

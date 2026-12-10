@@ -385,8 +385,26 @@ pub fn run_typed<I>(args: I, cwd: &Path) -> AppResult<ExecutionOutcome>
 where
     I: IntoIterator<Item = OsString>,
 {
-    let cli = Cli::try_parse_from(normalize_args(args))
-        .map_err(|err| AppError::invalid_argument(err.to_string()))?;
+    let cli = Cli::try_parse_from(normalize_args(args)).map_err(|err| {
+        let error = AppError::invalid_argument(err.to_string());
+        match err.kind() {
+            clap::error::ErrorKind::InvalidSubcommand => error.with_reason_recovery(
+                crate::app::contract::ErrorReason::UnsupportedCommand,
+                crate::app::contract::Recovery::new(
+                    crate::app::contract::RecoveryAction::CorrectArguments,
+                ),
+            ),
+            clap::error::ErrorKind::DisplayHelp
+            | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+            | clap::error::ErrorKind::DisplayVersion => error,
+            _ => error.with_reason_recovery(
+                crate::app::contract::ErrorReason::InvalidSyntax,
+                crate::app::contract::Recovery::new(
+                    crate::app::contract::RecoveryAction::CorrectArguments,
+                ),
+            ),
+        }
+    })?;
     let graph_root = default_graph_root(cwd);
     execute_application(cli, cwd, &graph_root)
 }
@@ -531,7 +549,7 @@ fn execute_application(cli: Cli, cwd: &Path, graph_root: &Path) -> AppResult<Exe
                 .map_err(|error| AppError::io(format!("{error:#}")))?;
             let mut path = store
                 .resolve_graph_path(&graph)
-                .map_err(|error| AppError::not_found(format!("{error:#}")))?;
+                .map_err(|error| AppError::graph_not_found(format!("{error:#}")))?;
             let mut graph_write_locks = Vec::new();
             if mutates {
                 graph_write_locks.push(
@@ -2199,7 +2217,7 @@ pub(crate) fn build_note(
     args: NoteAddArgs,
 ) -> crate::app::contract::AppResult<Note> {
     if graph.node_by_id(&args.node_id).is_none() {
-        return Err(crate::app::contract::AppError::not_found(format!(
+        return Err(crate::app::contract::AppError::node_not_found(format!(
             "node not found: {}",
             args.node_id
         )));

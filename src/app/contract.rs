@@ -50,13 +50,145 @@ impl Serialize for ErrorCategory {
     }
 }
 
+/// Machine-readable subdivision of an [`ErrorCategory`], set at the
+/// originating error boundary (never derived from rendered text).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorReason {
+    InvalidSyntax,
+    MissingField,
+    InvalidValue,
+    UnsupportedCommand,
+    GraphNotFound,
+    NodeNotFound,
+    GraphRequired,
+    DuplicateId,
+    DurabilityUncertain,
+}
+
+impl ErrorReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidSyntax => "invalid_syntax",
+            Self::MissingField => "missing_field",
+            Self::InvalidValue => "invalid_value",
+            Self::UnsupportedCommand => "unsupported_command",
+            Self::GraphNotFound => "graph_not_found",
+            Self::NodeNotFound => "node_not_found",
+            Self::GraphRequired => "graph_required",
+            Self::DuplicateId => "duplicate_id",
+            Self::DurabilityUncertain => "durability_uncertain",
+        }
+    }
+}
+
+impl Serialize for ErrorReason {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+/// The single corrective action suggested for an error. Recovery never
+/// executes a replacement command and never blindly retries a mutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryAction {
+    CorrectArguments,
+    SelectGraph,
+    CheckExistingNode,
+    InspectCommit,
+    ContinueWithoutKg,
+    InspectFailure,
+}
+
+impl RecoveryAction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CorrectArguments => "correct_arguments",
+            Self::SelectGraph => "select_graph",
+            Self::CheckExistingNode => "check_existing_node",
+            Self::InspectCommit => "inspect_commit",
+            Self::ContinueWithoutKg => "continue_without_kg",
+            Self::InspectFailure => "inspect_failure",
+        }
+    }
+}
+
+impl Serialize for RecoveryAction {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+/// Bounded recovery guidance attached to a typed error.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Recovery {
+    pub action: RecoveryAction,
+    /// One minimal valid current tool call, only when appropriate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub example: Option<serde_json::Value>,
+    /// Existing graph names offered as hints; never a chosen graph.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub graphs: Vec<String>,
+}
+
+impl Recovery {
+    /// Upper bound for the serialized recovery object (UTF-8 bytes).
+    pub const MAX_BYTES: usize = 512;
+    /// Upper bound for graph hints.
+    pub const MAX_GRAPHS: usize = 8;
+
+    pub fn new(action: RecoveryAction) -> Self {
+        Self {
+            action,
+            example: None,
+            graphs: Vec::new(),
+        }
+    }
+
+    pub fn with_example(mut self, example: serde_json::Value) -> Self {
+        self.example = Some(example);
+        self.sanitized()
+    }
+
+    pub fn with_graphs(mut self, mut graphs: Vec<String>) -> Self {
+        graphs.sort();
+        graphs.dedup();
+        graphs.truncate(Self::MAX_GRAPHS);
+        self.graphs = graphs;
+        self.sanitized()
+    }
+
+    /// Enforce the serialized size bound by dropping optional data.
+    pub fn sanitized(mut self) -> Self {
+        self.graphs.truncate(Self::MAX_GRAPHS);
+        if let Some(example) = &self.example
+            && serde_json::to_string(example).map_or(0, |text| text.len()) > Self::MAX_BYTES
+        {
+            self.example = None;
+        }
+        while !self.graphs.is_empty()
+            && serde_json::to_string(&self).is_ok_and(|text| text.len() > Self::MAX_BYTES)
+        {
+            self.graphs.pop();
+        }
+        self
+    }
+}
+
 pub type AppResult<T> = Result<T, AppError>;
 
 /// One actionable execution error with a stable category.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AppError {
     pub category: ErrorCategory,
     pub message: String,
+    pub reason: Option<ErrorReason>,
+    pub recovery: Option<Recovery>,
 }
 
 impl AppError {
@@ -64,7 +196,23 @@ impl AppError {
         Self {
             category,
             message: message.into(),
+            reason: None,
+            recovery: None,
         }
+    }
+
+    pub fn with_reason(mut self, reason: ErrorReason) -> Self {
+        self.reason = Some(reason);
+        self
+    }
+
+    pub fn with_recovery(mut self, recovery: Recovery) -> Self {
+        self.recovery = Some(recovery.sanitized());
+        self
+    }
+
+    pub fn with_reason_recovery(self, reason: ErrorReason, recovery: Recovery) -> Self {
+        self.with_reason(reason).with_recovery(recovery)
     }
 
     pub fn invalid_argument(message: impl Into<String>) -> Self {
@@ -72,11 +220,46 @@ impl AppError {
     }
 
     pub fn graph_required(message: impl Into<String>) -> Self {
-        Self::new(ErrorCategory::GraphRequired, message)
+        Self::new(ErrorCategory::GraphRequired, message).with_reason_recovery(
+            ErrorReason::GraphRequired,
+            Recovery::new(RecoveryAction::SelectGraph),
+        )
     }
 
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(ErrorCategory::NotFound, message)
+    }
+
+    /// A named graph could not be resolved (typed call site, not a node miss).
+    pub fn graph_not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCategory::NotFound, message).with_reason_recovery(
+            ErrorReason::GraphNotFound,
+            Recovery::new(RecoveryAction::SelectGraph),
+        )
+    }
+
+    /// A node id does not exist in an existing graph.
+    pub fn node_not_found(message: impl Into<String>) -> Self {
+        Self::new(ErrorCategory::NotFound, message).with_reason_recovery(
+            ErrorReason::NodeNotFound,
+            Recovery::new(RecoveryAction::CheckExistingNode),
+        )
+    }
+
+    /// The node id already exists; inspect it instead of repeating the write.
+    pub fn duplicate_id(message: impl Into<String>) -> Self {
+        Self::new(ErrorCategory::Conflict, message).with_reason_recovery(
+            ErrorReason::DuplicateId,
+            Recovery::new(RecoveryAction::CheckExistingNode),
+        )
+    }
+
+    /// A mutation committed but its durability could not be confirmed.
+    pub fn durability_uncertain(message: impl Into<String>) -> Self {
+        Self::new(ErrorCategory::DurabilityUncertain, message).with_reason_recovery(
+            ErrorReason::DurabilityUncertain,
+            Recovery::new(RecoveryAction::InspectCommit),
+        )
     }
 
     pub fn validation(message: impl Into<String>) -> Self {

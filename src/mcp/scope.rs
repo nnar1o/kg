@@ -28,6 +28,32 @@ pub(crate) fn graph_required_message() -> &'static str {
     "graph is required: supply the top-level `graph` argument, add `use <graph>`, or prefix canonical syntax with `kg <graph> ...`"
 }
 
+/// Recovery example for unsupported shorthand forms that look canonical but
+/// are not grammar: `graph use <name>` and bare `graph stats`. Returns one
+/// minimal valid current tool call; the form itself is never rewritten or
+/// executed automatically.
+pub(crate) fn unsupported_graph_form_example(trimmed: &str) -> Option<serde_json::Value> {
+    if trimmed == "graph stats" {
+        return Some(serde_json::json!({
+            "tool": "kg",
+            "arguments": { "graph": "<graph>", "script": "stats" },
+        }));
+    }
+    let name = trimmed.strip_prefix("graph use ")?.trim();
+    if !name.is_empty()
+        && !name.contains(char::is_whitespace)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Some(serde_json::json!({
+            "tool": "kg",
+            "arguments": { "script": format!("use {name}; stats") },
+        }));
+    }
+    None
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CanonicalScope {
     Global,
@@ -376,6 +402,20 @@ mod tests {
             classify_canonical_scope(&args, false),
             CanonicalScope::Global
         );
+    }
+
+    #[test]
+    fn unsupported_graph_forms_have_recovery_examples() {
+        let use_example = unsupported_graph_form_example("graph use host").expect("graph use form");
+        assert_eq!(use_example["arguments"]["script"], "use host; stats");
+
+        let stats_example =
+            unsupported_graph_form_example("graph stats").expect("graph stats form");
+        assert_eq!(stats_example["arguments"]["script"], "stats");
+
+        assert!(unsupported_graph_form_example("graph fridge stats").is_none());
+        assert!(unsupported_graph_form_example("graph use").is_none());
+        assert!(unsupported_graph_form_example("kg graph fridge stats").is_none());
     }
 
     #[test]

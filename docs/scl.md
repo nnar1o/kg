@@ -255,9 +255,14 @@ Every SCL rejection returns JSON:
 }
 ```
 
-Error categories: `unknown_verb`, `bad_id_format`, `unknown_type`,
-`unknown_relation`, `edge_type_mismatch`, `missing_required_field`,
-`bad_value_range`, `graph_not_found`, `node_not_found`, `ambiguous`.
+Error categories: `unknown_verb`, `invalid_syntax`, `bad_id_format`,
+`unknown_type`, `unknown_relation`, `edge_type_mismatch`,
+`missing_required_field`, `bad_value_range`, `graph_not_found`,
+`node_not_found`, `ambiguous`. `unknown_verb` is reserved for an
+unrecognized first token (canonical fallback); a recognized verb with an
+unknown flag, malformed quoting or a missing/invalid argument is a typed
+SCL error and never falls through to canonical parsing. Unquoted multiword
+`find` queries are literal search text up to the first flag.
 
 ---
 

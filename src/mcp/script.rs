@@ -10,11 +10,13 @@ use std::time::Instant;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::app::contract::{AppError, CommitOutcome, ErrorCategory, ResultData};
+use crate::app::contract::{
+    AppError, CommitOutcome, ErrorCategory, ErrorReason, Recovery, RecoveryAction, ResultData,
+};
 use crate::mcp::help::{get_help, scl_cheat_sheet};
 use crate::mcp::scope::{
     CanonicalScope, classify_canonical_scope, graph_required_message, normalize_canonical_args,
-    redact_cli_args, scl_requires_graph,
+    redact_cli_args, scl_requires_graph, unsupported_graph_form_example,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,21 +117,70 @@ pub enum StepKind {
 pub struct StepError {
     pub code: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ErrorReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<Recovery>,
 }
 
 impl StepError {
     fn from_app(error: &AppError) -> Self {
-        Self {
+        let mut step = Self {
             code: error.category.as_str().to_owned(),
             message: error.message.clone(),
+            reason: error.reason,
+            recovery: error.recovery.clone(),
+        };
+        // Category-level defaults only fill gaps the originating boundary
+        // left unspecified; typed reason/recovery already present win.
+        if step.recovery.is_none() {
+            let recovery = match error.category {
+                ErrorCategory::Validation => {
+                    if step.reason.is_none() {
+                        step.reason = Some(ErrorReason::InvalidValue);
+                    }
+                    Some(Recovery::new(RecoveryAction::CorrectArguments))
+                }
+                ErrorCategory::Conflict => Some(Recovery::new(RecoveryAction::CheckExistingNode)),
+                ErrorCategory::Io => Some(Recovery::new(RecoveryAction::ContinueWithoutKg)),
+                ErrorCategory::Internal => Some(Recovery::new(RecoveryAction::InspectFailure)),
+                _ => None,
+            };
+            step.recovery = recovery;
         }
+        step
     }
 
     fn new(category: ErrorCategory, message: impl Into<String>) -> Self {
         Self {
             code: category.as_str().to_owned(),
             message: message.into(),
+            reason: None,
+            recovery: None,
         }
+    }
+
+    fn with_reason_recovery(mut self, reason: ErrorReason, recovery: Recovery) -> Self {
+        self.reason = Some(reason);
+        self.recovery = Some(recovery.sanitized());
+        self
+    }
+
+    fn with_recovery(mut self, recovery: Recovery) -> Self {
+        self.recovery = Some(recovery.sanitized());
+        self
+    }
+
+    /// Attach bounded existing-graph hints to a missing-graph error without
+    /// choosing a graph for the caller.
+    fn with_graph_hints(mut self, cwd: &Path) -> Self {
+        if self.reason == Some(ErrorReason::GraphNotFound) {
+            let recovery = self
+                .recovery
+                .unwrap_or_else(|| Recovery::new(RecoveryAction::SelectGraph));
+            self.recovery = Some(recovery.with_graphs(discover_graph_names(cwd)));
+        }
+        self
     }
 }
 
@@ -186,6 +237,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
             Ok(Some(canonical)) => {
                 if scl_requires_graph(&canonical) && selected_graph.is_none() {
                     push_graph_required(
+                        cwd,
                         trimmed,
                         request.mode,
                         &mut text,
@@ -336,7 +388,10 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
                 }
             }
             Ok(None) => {}
-            Err(error) if error.category == crate::scl::category::UNKNOWN_VERB => {}
+            // Any Err from a recognized SCL verb is a real syntax/validation
+            // error: never fall through to canonical parsing (which would
+            // misread arguments as graph names). Only Ok(None) — an
+            // unrecognized first token — signals canonical fallback.
             Err(error) => {
                 let error_json = json!({
                     "ok": false,
@@ -347,10 +402,14 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
                     "fix_example": error.fix_example,
                     "canonical_equivalent": error.canonical_equivalent,
                 });
-                let step_error = StepError::new(
+                let mut step_error = StepError::new(
                     scl_error_category(&error.category),
                     format!("{}: {}", error.message, error.expected_grammar),
                 );
+                if let Some(reason) = scl_error_reason(&error.category) {
+                    let recovery = scl_error_recovery(reason, cwd);
+                    step_error = step_error.with_reason_recovery(reason, recovery);
+                }
                 text.push_str(&format!("> {trimmed}\nSCL ERROR: {}\n", error.message));
                 steps.push(ScriptStep {
                     index: steps.len(),
@@ -377,6 +436,21 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
             }
         }
         if scl_handled {
+            continue;
+        }
+
+        if let Some(example) = unsupported_graph_form_example(trimmed) {
+            push_unsupported_graph_form(
+                trimmed,
+                example,
+                request.mode,
+                &mut text,
+                &mut steps,
+                request.debug,
+            );
+            if request.mode == ScriptMode::Strict {
+                break;
+            }
             continue;
         }
 
@@ -426,6 +500,7 @@ pub fn run_script(cwd: &Path, request: ScriptRequest) -> Result<ScriptOutcome, S
                 }
                 None => {
                     push_graph_required(
+                        cwd,
                         trimmed,
                         request.mode,
                         &mut text,
@@ -536,10 +611,16 @@ fn execute_step(
                 graph: outcome.result.scope.graph.clone(),
                 data: Some(outcome.result.data.clone()),
                 error: if uncertainty {
-                    Some(StepError::new(
-                        ErrorCategory::DurabilityUncertain,
-                        uncertainty_message(commit.as_ref()),
-                    ))
+                    Some(
+                        StepError::new(
+                            ErrorCategory::DurabilityUncertain,
+                            uncertainty_message(commit.as_ref()),
+                        )
+                        .with_reason_recovery(
+                            ErrorReason::DurabilityUncertain,
+                            Recovery::new(RecoveryAction::InspectCommit),
+                        ),
+                    )
                 } else {
                     None
                 },
@@ -576,7 +657,7 @@ fn execute_step(
                 ok: false,
                 graph: None,
                 data: None,
-                error: Some(StepError::from_app(&error)),
+                error: Some(StepError::from_app(&error).with_graph_hints(cwd)),
                 warnings: Vec::new(),
                 commit,
                 stdout: None,
@@ -607,7 +688,10 @@ fn execute_step(
                 ok: false,
                 graph: None,
                 data: None,
-                error: Some(StepError::new(ErrorCategory::Internal, message)),
+                error: Some(
+                    StepError::new(ErrorCategory::Internal, message)
+                        .with_recovery(Recovery::new(RecoveryAction::InspectFailure)),
+                ),
                 warnings: Vec::new(),
                 commit: None,
                 stdout: None,
@@ -686,6 +770,7 @@ fn text_step(
 }
 
 fn push_graph_required(
+    cwd: &Path,
     command: &str,
     mode: ScriptMode,
     text: &mut String,
@@ -703,7 +788,12 @@ fn push_graph_required(
         ok: false,
         graph: None,
         data: None,
-        error: Some(StepError::new(ErrorCategory::GraphRequired, message)),
+        error: Some(
+            StepError::new(ErrorCategory::GraphRequired, message).with_reason_recovery(
+                ErrorReason::GraphRequired,
+                Recovery::new(RecoveryAction::SelectGraph).with_graphs(discover_graph_names(cwd)),
+            ),
+        ),
         warnings: Vec::new(),
         commit: None,
         stdout: None,
@@ -730,7 +820,47 @@ fn push_invalid_argument(
         ok: false,
         graph: None,
         data: None,
-        error: Some(StepError::new(ErrorCategory::InvalidArgument, error)),
+        error: Some(
+            StepError::new(ErrorCategory::InvalidArgument, error).with_reason_recovery(
+                ErrorReason::InvalidSyntax,
+                Recovery::new(RecoveryAction::CorrectArguments),
+            ),
+        ),
+        warnings: Vec::new(),
+        commit: None,
+        stdout: None,
+        scl_error: None,
+        debug: debug.then(|| json!({ "mode": mode_name(mode) })),
+    });
+}
+
+fn push_unsupported_graph_form(
+    command: &str,
+    example: Value,
+    mode: ScriptMode,
+    text: &mut String,
+    steps: &mut Vec<ScriptStep>,
+    debug: bool,
+) {
+    let message = "unsupported graph form: use `use <graph>` inside the script or pass the \
+                   top-level `graph` argument with canonical `kg <graph> ...` syntax"
+        .to_owned();
+    text.push_str(&format!("> {command}\nERROR: {message}\n"));
+    steps.push(ScriptStep {
+        index: steps.len(),
+        command: command.to_owned(),
+        cmd: command.to_owned(),
+        kind: StepKind::Kg,
+        status: StepStatus::Error,
+        ok: false,
+        graph: None,
+        data: None,
+        error: Some(
+            StepError::new(ErrorCategory::InvalidArgument, message).with_reason_recovery(
+                ErrorReason::UnsupportedCommand,
+                Recovery::new(RecoveryAction::CorrectArguments).with_example(example),
+            ),
+        ),
         warnings: Vec::new(),
         commit: None,
         stdout: None,
@@ -746,9 +876,38 @@ fn mode_name(mode: ScriptMode) -> &'static str {
     }
 }
 
+fn scl_error_reason(category: &str) -> Option<ErrorReason> {
+    match category {
+        crate::scl::category::INVALID_SYNTAX
+        | crate::scl::category::UNKNOWN_VERB
+        | crate::scl::category::AMBIGUOUS => Some(ErrorReason::InvalidSyntax),
+        crate::scl::category::MISSING_REQUIRED_FIELD => Some(ErrorReason::MissingField),
+        crate::scl::category::BAD_VALUE_RANGE
+        | crate::scl::category::BAD_ID_FORMAT
+        | crate::scl::category::UNKNOWN_TYPE
+        | crate::scl::category::UNKNOWN_RELATION
+        | crate::scl::category::EDGE_TYPE_MISMATCH => Some(ErrorReason::InvalidValue),
+        crate::scl::category::GRAPH_NOT_FOUND => Some(ErrorReason::GraphNotFound),
+        crate::scl::category::NODE_NOT_FOUND => Some(ErrorReason::NodeNotFound),
+        _ => None,
+    }
+}
+
+fn scl_error_recovery(reason: ErrorReason, cwd: &Path) -> Recovery {
+    match reason {
+        ErrorReason::GraphNotFound => {
+            Recovery::new(RecoveryAction::SelectGraph).with_graphs(discover_graph_names(cwd))
+        }
+        ErrorReason::NodeNotFound => Recovery::new(RecoveryAction::CheckExistingNode),
+        _ => Recovery::new(RecoveryAction::CorrectArguments),
+    }
+}
+
 fn scl_error_category(category: &str) -> ErrorCategory {
     match category {
-        crate::scl::category::UNKNOWN_VERB => ErrorCategory::InvalidArgument,
+        crate::scl::category::INVALID_SYNTAX | crate::scl::category::UNKNOWN_VERB => {
+            ErrorCategory::InvalidArgument
+        }
         crate::scl::category::UNKNOWN_RELATION
         | crate::scl::category::EDGE_TYPE_MISMATCH
         | crate::scl::category::BAD_ID_FORMAT
@@ -810,6 +969,59 @@ mod tests {
     fn invalid_mode_is_a_request_error() {
         let error = ScriptMode::parse(Some("fast")).expect_err("invalid mode");
         assert!(error.message.contains("best_effort"));
+    }
+
+    #[test]
+    fn scl_categories_map_to_typed_reasons() {
+        assert_eq!(
+            scl_error_reason(crate::scl::category::INVALID_SYNTAX),
+            Some(ErrorReason::InvalidSyntax)
+        );
+        assert_eq!(
+            scl_error_reason(crate::scl::category::MISSING_REQUIRED_FIELD),
+            Some(ErrorReason::MissingField)
+        );
+        assert_eq!(
+            scl_error_reason(crate::scl::category::BAD_VALUE_RANGE),
+            Some(ErrorReason::InvalidValue)
+        );
+        assert_eq!(
+            scl_error_reason(crate::scl::category::GRAPH_NOT_FOUND),
+            Some(ErrorReason::GraphNotFound)
+        );
+        assert_eq!(
+            scl_error_category(crate::scl::category::INVALID_SYNTAX),
+            ErrorCategory::InvalidArgument
+        );
+    }
+
+    #[test]
+    fn durability_uncertainty_step_error_requires_commit_inspection() {
+        let app = AppError::durability_uncertain("commit unconfirmed");
+        let value = serde_json::to_value(StepError::from_app(&app)).expect("serialize");
+        assert_eq!(value["code"], "durability_uncertain");
+        assert_eq!(value["reason"], "durability_uncertain");
+        assert_eq!(value["recovery"]["action"], "inspect_commit");
+        assert!(value["recovery"]["example"].is_null());
+    }
+
+    #[test]
+    fn duplicate_id_step_error_requires_existing_node_check() {
+        let app = AppError::duplicate_id("node already exists: concept:fridge");
+        let value = serde_json::to_value(StepError::from_app(&app)).expect("serialize");
+        assert_eq!(value["code"], "conflict");
+        assert_eq!(value["reason"], "duplicate_id");
+        assert_eq!(value["recovery"]["action"], "check_existing_node");
+        assert!(value["recovery"]["example"].is_null());
+    }
+
+    #[test]
+    fn io_failure_suggests_continuing_without_kg() {
+        let app = AppError::io("permission denied");
+        let value = serde_json::to_value(StepError::from_app(&app)).expect("serialize");
+        assert_eq!(value["code"], "io");
+        assert_eq!(value["recovery"]["action"], "continue_without_kg");
+        assert!(value["reason"].is_null());
     }
 
     #[test]

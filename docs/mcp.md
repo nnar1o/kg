@@ -145,12 +145,58 @@ written). Compatibility fields `cmd`, `kind`, `ok` and `stdout` remain.
 ```
 
 Stable error codes are `invalid_argument`, `graph_required`, `not_found`,
-`validation`, `conflict`, `io` and `internal`:
+`validation`, `conflict`, `io`, `internal` and `durability_uncertain`:
 
 ```json
 { "status": "error", "ok": false,
   "error": { "code": "not_found", "message": "node not found: concept:missing" } }
 ```
+
+Failed steps may also carry a typed `reason` and one bounded `recovery`
+action (`{action, example?, graphs?}`, serialized to at most 512 bytes).
+The stable `code` values never change; `reason`/`recovery` are additive:
+
+| `reason` | Typical `code` | `recovery.action` |
+|---|---|---|
+| `invalid_syntax` | `invalid_argument` | `correct_arguments` |
+| `missing_field` | `validation` | `correct_arguments` |
+| `invalid_value` | `validation` | `correct_arguments` |
+| `unsupported_command` | `invalid_argument` | `correct_arguments` |
+| `graph_required` | `graph_required` | `select_graph` |
+| `graph_not_found` | `not_found` | `select_graph` (with bounded `graphs` hints) |
+| `node_not_found` | `not_found` | `check_existing_node` |
+| `duplicate_id` | `conflict` | `check_existing_node` |
+| `durability_uncertain` | `durability_uncertain` | `inspect_commit` |
+
+Recognized SCL syntax errors (unknown flag, malformed quoting, missing
+required argument on a known verb) are reported as SCL errors and never fall
+through to canonical CLI parsing. Only an unrecognized first token uses the
+canonical fallback; valid canonical commands such as `kg <graph> node find …`
+keep their prior behavior. A search with no matches is a successful step,
+not an error. Recovery never guesses a graph, never executes a replacement
+command, and never suggests blindly repeating a mutation: after `conflict`
+or `durability_uncertain`, inspect the existing node / commit outcome first.
+Repair a deterministic failure once with corrected arguments; do not repeat
+the identical failing call.
+
+#### Migrating from the removed `kg_command` tool
+
+Older clients may reference a `kg_command` tool (or `kg_node_add`). Neither
+is registered by current `kg-mcp` — `tools/list` advertises exactly `kg`,
+`kg_help` and `kg_schema` — and they are intentionally not reintroduced as
+duplicate shell/argv tools. Migrate as follows:
+
+- `kg_command` with command arguments → `kg` with `script` set to the same
+  SCL or canonical lines (semicolon/newline separated), plus the top-level
+  `graph` argument when the commands are graph-scoped.
+- `kg_command --help` → `kg_help` with `domain: "node"` (or `"all"`).
+- `kg_node_add` → an SCL `add <id> --name "…"` line inside `kg`, or canonical
+  `kg <graph> node add …`.
+
+Calling an unregistered tool name is an MCP protocol error, distinct from a
+semantic tool failure (which is a typed `isError` result). Transport-level
+parameter validation (for example an invalid `mode`) likewise stays a
+protocol invalid-params error.
 
 CLI and MCP execute the same normalized command and result types. `find`,
 `get`, `stats`, validation and node/edge/note writes expose typed data; other
