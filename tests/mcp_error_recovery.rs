@@ -238,7 +238,7 @@ fn unsupported_graph_forms_are_actionable_and_kg_command_is_not_registered() {
         .iter()
         .map(|tool| tool["name"].as_str().expect("tool name"))
         .collect();
-    assert_eq!(names, vec!["kg", "kg_help", "kg_schema"]);
+    assert_eq!(names, vec!["kg", "kg_help", "kg_node_add", "kg_schema"]);
     assert!(!names.contains(&"kg_command"), "kg_command must not return");
 
     // An actual help request inside a script is a successful step, and the

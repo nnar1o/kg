@@ -1,5 +1,7 @@
-//! MCP-facing modules: help text, scope normalization and script execution.
+//! MCP-facing modules: help text, scope normalization, script execution and
+//! typed node creation.
 
 pub mod help;
 pub mod scope;
 pub mod script;
+pub mod write;

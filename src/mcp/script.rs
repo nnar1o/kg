@@ -124,7 +124,7 @@ pub struct StepError {
 }
 
 impl StepError {
-    fn from_app(error: &AppError) -> Self {
+    pub(crate) fn from_app(error: &AppError) -> Self {
         let mut step = Self {
             code: error.category.as_str().to_owned(),
             message: error.message.clone(),
@@ -151,7 +151,7 @@ impl StepError {
         step
     }
 
-    fn new(category: ErrorCategory, message: impl Into<String>) -> Self {
+    pub(crate) fn new(category: ErrorCategory, message: impl Into<String>) -> Self {
         Self {
             code: category.as_str().to_owned(),
             message: message.into(),
@@ -160,7 +160,7 @@ impl StepError {
         }
     }
 
-    fn with_reason_recovery(mut self, reason: ErrorReason, recovery: Recovery) -> Self {
+    pub(crate) fn with_reason_recovery(mut self, reason: ErrorReason, recovery: Recovery) -> Self {
         self.reason = Some(reason);
         self.recovery = Some(recovery.sanitized());
         self
@@ -173,7 +173,7 @@ impl StepError {
 
     /// Attach bounded existing-graph hints to a missing-graph error without
     /// choosing a graph for the caller.
-    fn with_graph_hints(mut self, cwd: &Path) -> Self {
+    pub(crate) fn with_graph_hints(mut self, cwd: &Path) -> Self {
         if self.reason == Some(ErrorReason::GraphNotFound) {
             let recovery = self
                 .recovery
@@ -921,7 +921,7 @@ fn scl_error_category(category: &str) -> ErrorCategory {
     }
 }
 
-fn discover_graph_names(cwd: &Path) -> Vec<String> {
+pub(crate) fn discover_graph_names(cwd: &Path) -> Vec<String> {
     let mut names = Vec::new();
     if let Ok(entries) = std::fs::read_dir(crate::default_graph_root(cwd)) {
         for entry in entries.flatten() {

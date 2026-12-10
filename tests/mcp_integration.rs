@@ -44,7 +44,7 @@ fn add_review_node(cwd: &Path, graph: &str, id: &str, name: &str, valid_to: &str
 // ---------------------------------------------------------------------------
 
 #[test]
-fn mcp_lists_exactly_3_tools() {
+fn mcp_lists_exactly_4_tools() {
     let (_dir, mut client) = setup();
 
     let response = client.list_tools();
@@ -52,7 +52,7 @@ fn mcp_lists_exactly_3_tools() {
         .as_array()
         .expect("result.tools array");
 
-    assert_eq!(tools.len(), 3, "expected exactly 3 MCP tools");
+    assert_eq!(tools.len(), 4, "expected exactly 4 MCP tools");
 
     let mut names: Vec<&str> = tools
         .iter()
@@ -60,7 +60,7 @@ fn mcp_lists_exactly_3_tools() {
         .collect();
     names.sort();
 
-    assert_eq!(names, vec!["kg", "kg_help", "kg_schema"]);
+    assert_eq!(names, vec!["kg", "kg_help", "kg_node_add", "kg_schema"]);
 
     let kg_tool = tools
         .iter()

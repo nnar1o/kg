@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+- MCP `kg_node_add` tool: create one node with typed, literal JSON fields
+  (required `id`/`type`/`name`/`description`/`domain_area`/`provenance`/
+  `sources`; optional `graph`, `confidence`, `importance`, `created_at`,
+  `valid_from`/`valid_to`, `facts`, `aliases`). Shares the canonical CLI
+  create path — same validation, locking and commit — with no script/shell
+  parsing of field values, no upsert on duplicate ids (`conflict`), and
+  actual commit state (`committed`/`not_committed`/`durability_uncertain`)
+  in the typed receipt. An explicit `graph` never falls back; an omitted
+  graph uses the server's configured default.
+
 ## [0.4.1] - 2026-12-10
 
 First published release of the 0.4 line (0.4.0 was prepared but never tagged).
