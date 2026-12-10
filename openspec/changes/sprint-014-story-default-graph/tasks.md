@@ -7,4 +7,4 @@
 - [x] 1.3 Implement startup flag/config resolution and shared immutable scope resolution. Preserve old run_script caller behavior; test invalid selection and strict/best_effort recovery.
 - [x] 1.4 Run existing tests/mcp_integration.rs, tests/application_contract.rs, tests/agent_workflows.rs, tests/persistence_hardening.rs; audit no regressions in commit/durability handling.
 - [x] 1.5 Update default-graph sections of docs/mcp.md, README and skills/kg/SKILL.md; record user-facing compatibility in Unreleased changelog. Give exact HOME/project .kg.toml and explicit general override examples, startup-cwd limitation, env precedence and no-default behavior.
-- [ ] 1.6 Complete shared roadmap gate; record exact commands, results, candidate commit and validation; archive only after sprint gate.
+- [x] 1.6 Complete shared roadmap gate; record exact commands, results, candidate commit and validation; archive only after sprint gate. Gate passed — evidence in verification.md. Archive/sync deferred to sprint gate (graph-discovery + typed-read-tools incomplete).
