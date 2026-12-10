@@ -22,7 +22,7 @@ Planning baseline for the next cycle: master a1a70eb (2026-12-10). The supplied 
 | 015 | [sprint-015-story-project-aware-agent-guidance](changes/sprint-015-story-project-aware-agent-guidance/proposal.md) | Parallel docs/workflow tests; integrate after both budget stories |
 | 016 | [sprint-016-story-precise-agent-retrieval](changes/sprint-016-story-precise-agent-retrieval/proposal.md) | After sprint 015; freeze independent oracle before tuning |
 | 017 | [sprint-017-story-agent-effectiveness-benchmark](changes/sprint-017-story-agent-effectiveness-benchmark/proposal.md) | After sprint 016; offline gate mandatory; live explicitly opt-in |
-| 017 | [sprint-017-story-local-usage-analysis](changes/sprint-017-story-local-usage-analysis/proposal.md) | Parallel local derived-DB analyzer; synthetic gate, real schema verification separately recorded |
+| 017 | [sprint-017-story-local-usage-analysis](changes/archive/2026-12-10-sprint-017-story-local-usage-analysis/proposal.md) | Parallel local derived-DB analyzer; synthetic gate passed (16 Python tests, cargo 749), real schema NOT_VERIFIED / real input NOT_RUN — see verification.md in archived change. Archived + synced 2026-12-10 |
 
 ### Cycle-wide integration and acceptance
 
