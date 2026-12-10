@@ -8,7 +8,7 @@ The production report observed responses up to 12,832 characters. Legacy output-
 
 - Implement hard UTF-8 serialized response budgets for typed read tools.
 - Return compact evidence, accurate counts, safe truncation and explicit expansion; remove redundant stdout on the new read path.
-- Measure complete MCP result bytes, including text/structured duplication, against existing context fixtures. Preserve legacy script response by default.
+- Measure complete MCP result bytes, including text/structured duplication, against existing context fixtures. Preserve explicit legacy script response mode; default compact script presentation is defined by the sibling story.
 
 ## Capabilities
 
@@ -23,7 +23,7 @@ None. This change extends existing capabilities.
 
 ## Impact
 
-src/mcp/read.rs, new src/mcp/read_budget.rs, src/bin/kg-mcp.rs, tests/mcp_read_tools.rs or tests/mcp_read_budget.rs, tests/context_size.rs, tests/fixtures/project-memory/measure_context.py and docs/mcp.md. Depends on completed sprint 014. Legacy kg response remains the compatibility and unrestricted explicit detail path.
+src/mcp/read.rs, new src/mcp/read_budget.rs, src/bin/kg-mcp.rs, tests/mcp_read_tools.rs or tests/mcp_read_budget.rs, tests/context_size.rs, tests/fixtures/project-memory/measure_context.py and docs/mcp.md. Depends on completed sprint 014. Explicit kg response_mode:legacy remains the compatibility and unrestricted detail path.
 
 ## Delivery
 

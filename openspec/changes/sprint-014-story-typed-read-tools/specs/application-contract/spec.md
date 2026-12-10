@@ -18,3 +18,14 @@ MCP SHALL expose kg_find and kg_get as typed read-only tools in addition to the 
 #### Scenario: Legacy compatibility
 - **WHEN** an existing client calls kg, kg_help or kg_schema using its old contract
 - **THEN** the existing command and result semantics SHALL remain supported
+
+### Requirement: Short SCL multiword search ergonomics
+Short SCL find/search SHALL accept an unquoted multiword query before flags as a single query, while preserving quoted query and canonical CLI independent multi-query semantics. Unknown flags or invalid syntax SHALL yield actionable errors rather than silently reinterpret commands.
+
+#### Scenario: Unquoted multiword query
+- **WHEN** a short SCL find command contains kernel 7.2 regression followed by a valid limit flag
+- **THEN** it SHALL search the same single phrase as the quoted equivalent with that limit
+
+#### Scenario: Canonical multi-query compatibility
+- **WHEN** a canonical node find command contains two explicitly separate queries
+- **THEN** each SHALL remain an independent query group

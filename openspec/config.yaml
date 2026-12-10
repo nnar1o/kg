@@ -1,7 +1,8 @@
 schema: spec-driven
 context: |
   KG is a local-first, deterministic Rust knowledge graph for AI clients.
-  Supported interfaces: Rust library, CLI, stdio MCP (existing kg, kg_help, kg_schema; additive kg_find and kg_get planned by sprint 014), and existing TUI.
+  Supported interfaces: Rust library, CLI, stdio MCP (existing kg, kg_help, kg_schema; additive kg_find, kg_get and kg_node_add planned by sprint 014), and existing TUI.
+  KG supports multiple configured knowledge domains (project, host, general are example graph names); scope is explicit or immutable instance default from workspace configuration. No semantic auto-routing or arbitrary graph fallback. Sprint 015 bounds default MCP read presentation while keeping an explicit legacy mode and mandatory write receipts.
   Explicit graph mutations and explicit imports are supported. Repository scanning, automatic code/document indexing, retrieval feedback, adaptive ranking, FUSE, and Python/TypeScript SDKs are out of scope.
   Preserve existing user-authored knowledge and readable legacy data. Never silently delete or rewrite user data.
   No embedded LLM/provider calls. AI clients own semantic judgment and knowledge acquisition.

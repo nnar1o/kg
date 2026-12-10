@@ -9,7 +9,7 @@ The system SHALL rank results from the current graph, query and explicit retriev
 
 #### Scenario: Removed feedback protocol
 - **WHEN** an MCP client lists tools or executes an ordinary find/get
-- **THEN** exactly kg, kg_help, kg_schema, kg_find and kg_get SHALL be exposed as tools and no feedback obligation or requires_feedback field SHALL be returned
+- **THEN** exactly kg, kg_help, kg_schema, kg_find, kg_get and kg_node_add SHALL be exposed as tools and no feedback obligation or requires_feedback field SHALL be returned
 
 #### Scenario: Removed feedback operation
 - **WHEN** a client sends a former feedback command, line or option

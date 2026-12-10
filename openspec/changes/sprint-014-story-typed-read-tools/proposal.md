@@ -9,6 +9,7 @@ The script runner exposes SCL and canonical grammar through a long tool descript
 - Add kg_find and kg_get alongside the existing three tools.
 - Expose typed arguments and native results; use shared search/get execution, not SCL string interpolation or a second ranker.
 - Keep legacy kg, kg_help and kg_schema fully supported; make the expanded tool set intentional.
+- Accept unquoted multiword short SCL find/search queries without breaking canonical independent multi-query syntax; provide concise repair for invalid flags.
 
 ## Capabilities
 
