@@ -54,9 +54,8 @@ Notes:
 
 ## Archive status
 
-NOT archived and delta NOT synced yet, per task 1.6 ("archive only after
-sprint gate") and openspec/README.md ("Before archiving sprint 014, sync all
-five story deltas"). Remaining sprint-014 stories at gate time:
-graph-discovery and typed-read-tools incomplete; typed-node-add merged
-(`e6472da`); actionable-mcp-errors already archived. Archive + sync this
-change together with the sprint-014 deltas after the shared sprint gate.
+Archived + synced 2026-12-10 at sprint-014 closeout (merge `620f341`):
+typed-read-tools and graph-discovery merged to master, conflicts resolved
+(shared inventory in `discover_graph_names`, `Box<Recovery>` in read DTO),
+full `cargo test --locked` green, then this change and graph-discovery
+archived with spec sync via `openspec archive`.

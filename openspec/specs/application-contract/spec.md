@@ -31,16 +31,39 @@ The MCP script response SHALL expose per-step typed data or a stable error code 
 - **THEN** strict mode SHALL stop before the third operation, best_effort SHALL attempt it, and both SHALL retain any committed first operation and mark the failed step as error
 
 ### Requirement: Explicit graph scope
-
-Graph-scoped MCP operations SHALL require an explicit graph scope; scope SHALL NOT leak across requests.
+Graph-scoped MCP operations SHALL resolve one graph in descending priority: explicit per-command scope, current use directive, explicit request graph, then immutable configured instance default. Scope SHALL NOT leak across requests. A provided invalid or missing selected graph SHALL NOT fall back to another graph. Global operations SHALL NOT require a graph.
 
 #### Scenario: Temporary canonical override
 - **WHEN** a script selects graph A, executes one explicitly graph-B command, then runs an unprefixed command
 - **THEN** the explicitly scoped command SHALL operate on B and the final command on A
 
 #### Scenario: Missing graph
-- **WHEN** a new MCP request executes a graph-scoped command without a graph argument, use directive or canonical graph prefix
+- **WHEN** a new MCP request executes a graph-scoped command without a graph argument, use directive, canonical prefix or configured instance default
 - **THEN** it SHALL fail with graph_required without mutating any graph
+
+#### Scenario: Configured default and request isolation
+- **WHEN** the default is A, one request uses B or overrides with C, and the next request has no explicit graph
+- **THEN** the next request SHALL use A, and the prior request SHALL NOT change A unintentionally
+
+#### Scenario: Env-only default
+- **WHEN** KG_DEFAULT_GRAPH is A and there is no .kg.toml
+- **THEN** graphless reads SHALL use A
+
+#### Scenario: No fallback on missing selection
+- **WHEN** an explicit or configured selected graph does not exist and a graph-scoped read or write is requested
+- **THEN** the operation SHALL report not_found and SHALL NOT use or mutate any other graph
+
+#### Scenario: Server configuration priority
+- **WHEN** --graph, KG_DEFAULT_GRAPH, and a nearest project config default_graph are set in any combination
+- **THEN** the instance default SHALL be --graph if provided, else KG_DEFAULT_GRAPH, else the nearest config value
+
+#### Scenario: Invalid configured selection
+- **WHEN** a configured default is blank, invalid, or from an unreadable or malformed consulted config
+- **THEN** server startup SHALL fail without fallback to another graph
+
+#### Scenario: Global operation
+- **WHEN** a global graph list or create operation runs with or without an instance default
+- **THEN** its global semantics SHALL be unchanged
 
 ### Requirement: Native structured domain data
 
@@ -133,3 +156,22 @@ Short SCL find/search SHALL accept an unquoted multiword query before flags as a
 #### Scenario: Canonical multi-query compatibility
 - **WHEN** a canonical node find command contains two explicitly separate queries
 - **THEN** each SHALL remain an independent query group
+
+### Requirement: Consistent graph discovery and actionable scope recovery
+Global CLI graph list, SCL list graphs and MCP graph resource SHALL derive selectable names and paths from one backend-aware read-only inventory. Inventory SHALL exclude non-graph entries, honor configured aliases and use actual resolution precedence. Missing scope SHALL return graph_required with bounded complete selectable name hints when available. Missing explicit graph SHALL NOT fall back.
+
+#### Scenario: Repository artifacts
+- **WHEN** a graph directory contains a valid graph, .git, README, arbitrary JSON and a same-suffix directory
+- **THEN** only actual readable graphs SHALL be advertised
+
+#### Scenario: Configured alias and duplicate names
+- **WHEN** an alias points to a graph and multiple recognized roots contain the same logical name
+- **THEN** inventory SHALL include the selectable alias and one entry per name at the selected path
+
+#### Scenario: Missing scope
+- **WHEN** no graph is selected and readable graphs exist
+- **THEN** graph_required SHALL include up to five valid complete names within the documented byte budget without modifying graphs
+
+#### Scenario: Inventory failure
+- **WHEN** scope is missing and discovery fails
+- **THEN** graph_required SHALL remain and unavailable discovery SHALL be reported without invented names
