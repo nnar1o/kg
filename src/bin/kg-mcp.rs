@@ -171,10 +171,11 @@ impl KgMcpServer {
         description = "Search one graph by literal text and return typed hits (id, name, type, score). Omit `graph` to use the configured MCP default graph. The query is data, never script syntax; no schema or help call is needed first."
     )]
     fn kg_find(&self, Parameters(args): Parameters<FindArgs>) -> Result<CallToolResult, McpError> {
-        match kg::mcp::read::run_find(&self.cwd, self.default_graph.as_deref(), args) {
-            Ok(dto) => typed_tool_result(&dto, false),
-            Err(error) => typed_tool_result(&error, true),
-        }
+        Ok(kg::mcp::read::run_find(
+            &self.cwd,
+            self.default_graph.as_deref(),
+            args,
+        ))
     }
 
     #[tool(
@@ -182,10 +183,11 @@ impl KgMcpServer {
         description = "Fetch one node by canonical id from one graph and return its typed fields. Omit `graph` to use the configured MCP default graph."
     )]
     fn kg_get(&self, Parameters(args): Parameters<GetArgs>) -> Result<CallToolResult, McpError> {
-        match kg::mcp::read::run_get(&self.cwd, self.default_graph.as_deref(), args) {
-            Ok(dto) => typed_tool_result(&dto, false),
-            Err(error) => typed_tool_result(&error, true),
-        }
+        Ok(kg::mcp::read::run_get(
+            &self.cwd,
+            self.default_graph.as_deref(),
+            args,
+        ))
     }
 
     #[tool(
@@ -451,21 +453,6 @@ impl ServerHandler for KgMcpServer {
             contents: vec![ResourceContents::text(text, uri)],
         })
     }
-}
-
-/// One typed result for text and structuredContent: both come from the
-/// same DTO, and domain errors are tool results with `isError`, not
-/// JSON-RPC errors.
-fn typed_tool_result<T: Serialize>(dto: &T, is_error: bool) -> Result<CallToolResult, McpError> {
-    let structured = serde_json::to_value(dto)
-        .map_err(|_error| McpError::internal_error("failed to encode typed result", None))?;
-    let text = serde_json::to_string_pretty(dto).unwrap_or_else(|_| structured.to_string());
-    Ok(CallToolResult {
-        content: vec![Content::text(text)],
-        structured_content: Some(structured),
-        is_error: Some(is_error),
-        meta: None,
-    })
 }
 
 /// Selected paths from the same backend-aware inventory the CLI and SCL
