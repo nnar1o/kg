@@ -78,21 +78,31 @@ One-call literal search; no prior `kg_schema`/`kg_help` call needed. The query i
 
 ```text
 kg_find(query: "fridge")
-kg_find(query: "fridge wifi", graph: "fridge", limit: 10, offset: 0, match: "ranked", include_features: false, detail: "compact")
+kg_find(query: "fridge wifi", graph: "fridge", limit: 10, offset: 0, match: "ranked", include_features: false, detail: "compact", budget_bytes: 1200)
 ```
 
-Parameters: `query` (required, trimmed, nonempty, ≤512 UTF-8 bytes), `graph` (optional; omit to use `KG_DEFAULT_GRAPH` or `default_graph` in `.kg.toml`), `limit` (1..=20, default 5), `offset` (≥0, default 0), `match` (`ranked`|`any`|`all`|`phrase`|`exact-id`, default `ranked`), `include_features` (bool, default false — Feature nodes hidden), `detail` (`compact`|`full`, default `compact`). No `budget_bytes` in sprint 014. Success: `{status:"ok", graph, matched_total, total, returned, offset, truncated, next_offset?, hits:[{id,name,type,score,origin,description?}]}`. A no-match search is a successful empty page, not an error. Errors are typed `isError` DTOs (`invalid_argument`/`graph_required`/`not_found`) with the same JSON in text and `structuredContent`. Read-only: graph bytes are unchanged.
+Parameters: `query` (required, trimmed, nonempty, ≤512 UTF-8 bytes), `graph` (optional; omit to use `KG_DEFAULT_GRAPH` or `default_graph` in `.kg.toml`), `limit` (1..=20, default 5), `offset` (≥0, default 0), `match` (`ranked`|`any`|`all`|`phrase`|`exact-id`, default `ranked`), `include_features` (bool, default false — Feature nodes hidden), `detail` (`compact`|`full`, default `compact`), `budget_bytes` (512..=16384, default 1200).
+
+`budget_bytes` bounds the UTF-8 bytes of the complete compact JSON tool result — the text content copy, `structuredContent` and `isError` — excluding the JSON-RPC envelope. Bytes are not tokens; no tokenizer is involved. The text and `structuredContent` fields serialize the same compact DTO, so the mirrored copies both count toward the budget and neither is a verbose second rendering.
+
+Success: `{status:"ok", graph, matched_total, total, returned, offset, truncated, truncated_fields?, next_offset?, hits:[{id,name,type,score,origin,description?,facts?,aliases?,omitted?}]}`. Hits are a ranked prefix of the eligible page: an earlier hit is never skipped to fit a later one, and `returned` is the number actually transmitted. `total` is all eligible hits before this page and `next_offset` advances by exactly `returned` when more remain. Canonical ids, scores, counts, status and graph are never partially truncated.
+
+`compact` transmits each hit's identity plus a description excerpt of at most 160 UTF-8 bytes. `full` additionally adds fact and alias excerpts in rank order. Only names, descriptions, facts, aliases and note bodies are shortened, always at UTF-8 scalar boundaries; `truncated_fields` lists the paths that were shortened (for example `hits[0].description`), and per-hit `omitted` gives exact counts of dropped facts/aliases. `truncated` is true whenever the budget or detail level omitted or shortened anything. If the mandatory identity of the first hit cannot fit the budget, the call is an `invalid_argument` error with `reason:"response_budget_too_small"` instead of a successful empty or non-advancing page. A no-match search is a successful empty page, not an error. Errors are typed `isError` DTOs (`invalid_argument`/`graph_required`/`not_found`) with the same JSON in text and `structuredContent`, themselves bounded to the requested budget. Read-only: graph bytes are unchanged.
 
 ### `kg_get` — Typed node fetch
 
 ```text
 kg_get(id: "concept:refrigerator")
-kg_get(id: "concept:refrigerator", graph: "fridge", detail: "full")
+kg_get(id: "concept:refrigerator", graph: "fridge", detail: "full", budget_bytes: 3000)
 ```
 
-Parameters: `id` (required, nonblank; existing CLI get normalization applies), `graph` (optional default as above), `detail` (`compact` default: description + up to 2 facts, `truncated:true` when more are omitted; `full`: metadata, aliases, all facts/sources, attached notes, direct incident relations). Success: `{status:"ok", graph, truncated, node:{id,name,type,description?,facts?,sources?,aliases?,notes?,relations?}}`. Missing id is `not_found` (`reason:"node_not_found"`). Read-only.
+Parameters: `id` (required, nonblank; existing CLI get normalization applies), `graph` (optional default as above), `detail` (`compact` default: identity, description excerpt, up to 2 facts, up to 1 source, no related nodes; `full`: remaining facts and sources, aliases, metadata, attached notes and direct incident relations, one hop), `budget_bytes` (512..=16384, default 3000).
+
+The same byte budget and mirror rules as `kg_find` apply. Success: `{status:"ok", graph, truncated, truncated_fields?, node:{id,name,type,description?,facts?,sources?,aliases?,domain_area?,provenance?,confidence?,importance?,created_at?,valid_from?,valid_to?,notes?,relations?,omitted?}}`. Source and provenance ids are never truncated; when a collection does not fit, `node.omitted` reports exact counts of the dropped entries and `truncated_fields` names shortened display strings. A budget too small for the mandatory node identity is the same coded `response_budget_too_small` error. Missing id is `not_found` (`reason:"node_not_found"`). Read-only.
 
 ### `kg` — Script runner
+
+The script runner is unchanged by the typed-read budgets and remains the explicit unbounded compatibility path: legacy scripts such as `find <query> --full` keep their established fields, commit and error semantics and are never silently truncated. Use it when a response must be complete regardless of size; use `kg_find`/`kg_get` for agent-facing reads that stay within a byte budget.
 
 Execute one or more kg commands separated by `;` or newlines. Lines starting with `#` are comments. Ranking uses only the current graph, the query and explicit settings; there is no feedback protocol or learning state.
 

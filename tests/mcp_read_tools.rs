@@ -221,15 +221,19 @@ fn tools_list_exposes_typed_reads_with_exact_schemas() {
         "match",
         "include_features",
         "detail",
+        "budget_bytes",
     ] {
         assert!(
             props.contains_key(expected),
             "kg_find schema missing {expected}"
         );
     }
+    let budget_desc = props["budget_bytes"]["description"]
+        .as_str()
+        .expect("kg_find budget_bytes description");
     assert!(
-        !props.contains_key("budget_bytes"),
-        "budget_bytes is sprint 015, not sprint 014"
+        budget_desc.contains("bytes") && budget_desc.contains("tokens"),
+        "budget description must say bytes and distinguish tokens: {budget_desc}"
     );
     let find_desc = find_tool["description"]
         .as_str()
@@ -254,13 +258,19 @@ fn tools_list_exposes_typed_reads_with_exact_schemas() {
     let props = get_schema["properties"]
         .as_object()
         .expect("kg_get properties");
-    for expected in ["id", "graph", "detail"] {
+    for expected in ["id", "graph", "detail", "budget_bytes"] {
         assert!(
             props.contains_key(expected),
             "kg_get schema missing {expected}"
         );
     }
-    assert!(!props.contains_key("budget_bytes"));
+    let budget_desc = props["budget_bytes"]["description"]
+        .as_str()
+        .expect("kg_get budget_bytes description");
+    assert!(
+        budget_desc.contains("bytes") && budget_desc.contains("tokens"),
+        "budget description must say bytes and distinguish tokens: {budget_desc}"
+    );
 }
 
 #[test]
@@ -715,7 +725,12 @@ fn get_detail_levels_compact_and_full() {
         body["truncated"], true,
         "third fact omitted in compact: {body}"
     );
-    for full_only in ["aliases", "sources", "notes", "relations"] {
+    let compact_sources = node["sources"].as_array().map(|s| s.len()).unwrap_or(0);
+    assert!(
+        compact_sources <= 1,
+        "compact keeps at most one source: {node}"
+    );
+    for full_only in ["aliases", "notes", "relations"] {
         assert!(
             node.get(full_only).is_none(),
             "compact must omit {full_only}: {node}"
@@ -926,4 +941,484 @@ fn legacy_tools_keep_working_alongside_typed_reads() {
     let help = client.call_tool("kg_help", json!({ "domain": "node" }));
     assert!(!McpClient::tool_is_error(&help));
     assert!(!McpClient::tool_text(&help).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// sprint 015: hard UTF-8 byte budgets on the complete typed tool result
+// ---------------------------------------------------------------------------
+
+/// Bytes of the complete MCP tool result object (`content`,
+/// `structuredContent`, `isError`, metadata), excluding the JSON-RPC
+/// envelope. This is exactly what the server budgets.
+fn result_bytes(response: &Value) -> usize {
+    serde_json::to_vec(&response["result"])
+        .expect("serialize complete tool result")
+        .len()
+}
+
+fn assert_within_budget(response: &Value, budget: usize, label: &str) {
+    let bytes = result_bytes(response);
+    assert!(
+        bytes <= budget,
+        "{label}: complete result is {bytes} bytes, budget {budget}: {response}"
+    );
+}
+
+fn assert_text_mirrors_structured(response: &Value) {
+    let body = structured(response);
+    let text: Value = serde_json::from_str(&McpClient::tool_text(response))
+        .expect("tool text must be compact JSON");
+    assert_eq!(
+        &text, body,
+        "text must be the same compact DTO as structuredContent"
+    );
+}
+
+/// A node whose description, facts, aliases and sources all exceed a single
+/// compact snippet, including multi-byte scalar values and JSON escapes.
+fn add_bulky_node(cwd: &Path) {
+    let description = format!(
+        "{} \"quoted\" \\ path with café and 🚀 evidence",
+        "é".repeat(400)
+    );
+    let facts: Vec<String> = (0..6)
+        .map(|index| format!("fact {index}: {}", "💾 data ".repeat(24)))
+        .collect();
+    let sources: Vec<String> = (0..4)
+        .map(|index| format!("docs/evidence/source-{index}.md"))
+        .collect();
+    let mut args: Vec<String> = vec![
+        "graph".to_owned(),
+        GRAPH.to_owned(),
+        "node".to_owned(),
+        "add".to_owned(),
+        "concept:bulky_node".to_owned(),
+        "--type".to_owned(),
+        "Concept".to_owned(),
+        "--name".to_owned(),
+        "Bulky Node".to_owned(),
+        "--description".to_owned(),
+        description,
+        "--alias".to_owned(),
+        "bulk".to_owned(),
+    ];
+    for fact in &facts {
+        args.push("--fact".to_owned());
+        args.push(fact.clone());
+    }
+    for source in &sources {
+        args.push("--source".to_owned());
+        args.push(source.clone());
+    }
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    run_kg_cli(cwd, &refs);
+}
+
+#[test]
+fn typed_reads_default_to_hard_byte_budgets_with_explicit_bounds() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    let before = graph_bytes(dir.path());
+
+    let found = client.call_tool("kg_find", json!({ "query": "fridge", "limit": 20 }));
+    assert!(!McpClient::tool_is_error(&found), "{found}");
+    assert_within_budget(&found, 1200, "kg_find default");
+    assert_text_mirrors_structured(&found);
+
+    let got = client.call_tool(
+        "kg_get",
+        json!({ "id": "concept:smart_fridge", "detail": "full" }),
+    );
+    assert!(!McpClient::tool_is_error(&got), "{got}");
+    assert_within_budget(&got, 3000, "kg_get default");
+    assert_text_mirrors_structured(&got);
+
+    let tight = client.call_tool(
+        "kg_find",
+        json!({ "query": "zzz-no-such-term", "limit": 20, "budget_bytes": 512 }),
+    );
+    assert!(!McpClient::tool_is_error(&tight), "{tight}");
+    assert_within_budget(&tight, 512, "kg_find explicit minimum");
+    assert_eq!(
+        structured(&tight)["returned"],
+        0,
+        "minimum budget fits a no-match response"
+    );
+
+    let roomy = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "limit": 20, "budget_bytes": 16384 }),
+    );
+    assert!(!McpClient::tool_is_error(&roomy), "{roomy}");
+    assert_within_budget(&roomy, 16384, "kg_find explicit maximum");
+
+    let tight_get = client.call_tool(
+        "kg_get",
+        json!({ "id": "concept:smart_fridge", "budget_bytes": 512 }),
+    );
+    assert!(!McpClient::tool_is_error(&tight_get), "{tight_get}");
+    assert_within_budget(&tight_get, 512, "kg_get explicit minimum");
+
+    for bad in [511, 16385, 0, -1, 1_000_000] {
+        for (tool, args) in [
+            ("kg_find", json!({ "query": "fridge", "budget_bytes": bad })),
+            (
+                "kg_get",
+                json!({ "id": "concept:smart_fridge", "budget_bytes": bad }),
+            ),
+        ] {
+            let response = client.call_tool(tool, args);
+            assert_typed_error(&response, "invalid_argument");
+        }
+    }
+
+    assert_eq!(
+        graph_bytes(dir.path()),
+        before,
+        "budgeted reads must not change graph bytes"
+    );
+}
+
+#[test]
+fn oversized_unicode_evidence_fits_budget_and_reports_truncation() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    add_bulky_node(dir.path());
+
+    let found = client.call_tool(
+        "kg_find",
+        json!({ "query": "bulky", "detail": "full", "budget_bytes": 1200 }),
+    );
+    assert!(!McpClient::tool_is_error(&found), "{found}");
+    assert_within_budget(&found, 1200, "unicode find");
+    assert_text_mirrors_structured(&found);
+    let body = structured(&found).clone();
+    let hit = &body["hits"][0];
+    assert_eq!(hit["id"], "concept:bulky_node", "{body}");
+    let description = hit["description"].as_str().expect("bounded description");
+    assert!(
+        description.len() <= 160,
+        "description snippet is {} bytes: {description}",
+        description.len()
+    );
+    assert!(
+        description.ends_with('…'),
+        "shortened text is marked: {body}"
+    );
+    assert_eq!(body["truncated"], true, "{body}");
+    assert!(
+        !body["truncated_fields"]
+            .as_array()
+            .expect("truncated_fields")
+            .is_empty(),
+        "{body}"
+    );
+
+    let got = client.call_tool(
+        "kg_get",
+        json!({ "id": "concept:bulky_node", "detail": "full", "budget_bytes": 1200 }),
+    );
+    assert!(!McpClient::tool_is_error(&got), "{got}");
+    assert_within_budget(&got, 1200, "unicode get");
+    assert_text_mirrors_structured(&got);
+    let body = structured(&got).clone();
+    let description = body["node"]["description"]
+        .as_str()
+        .expect("bounded description");
+    assert!(
+        description.len() <= 160,
+        "description snippet is {} bytes: {description}",
+        description.len()
+    );
+    assert!(
+        body["node"]["omitted"]["facts"].as_u64().unwrap_or(0) > 0,
+        "omitted fact count: {body}"
+    );
+    assert_eq!(body["truncated"], true, "{body}");
+}
+
+#[test]
+fn insufficient_budget_for_identity_is_a_bounded_coded_error() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    let long_id = format!("concept:{}", "x".repeat(300));
+    run_kg_cli(
+        dir.path(),
+        &[
+            "graph",
+            GRAPH,
+            "node",
+            "add",
+            &long_id,
+            "--type",
+            "Concept",
+            "--name",
+            "Quuxmarker",
+            "--description",
+            "quuxmarker unique identity",
+        ],
+    );
+
+    let found = client.call_tool(
+        "kg_find",
+        json!({ "query": long_id, "match": "exact-id", "budget_bytes": 512 }),
+    );
+    let body = assert_typed_error(&found, "invalid_argument");
+    assert_eq!(
+        body["error"]["reason"], "response_budget_too_small",
+        "{body}"
+    );
+    assert_within_budget(&found, 512, "too-small identity find error");
+    assert!(
+        body.get("hits").is_none(),
+        "no successful empty page: {body}"
+    );
+
+    let got = client.call_tool("kg_get", json!({ "id": long_id, "budget_bytes": 512 }));
+    let body = assert_typed_error(&got, "invalid_argument");
+    assert_eq!(
+        body["error"]["reason"], "response_budget_too_small",
+        "{body}"
+    );
+    assert_within_budget(&got, 512, "too-small identity get error");
+}
+
+#[test]
+fn budgeted_find_pages_advance_by_returned_and_never_skip_hits() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    let padding = "cooling ".repeat(20);
+    for index in 0..6 {
+        add_node(
+            dir.path(),
+            &format!("concept:fridge_extra_{index}"),
+            &format!("Fridge Extra {index}"),
+            &padding,
+            &[],
+            None,
+        );
+    }
+
+    let reference = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "limit": 20, "budget_bytes": 16384 }),
+    );
+    assert!(!McpClient::tool_is_error(&reference), "{reference}");
+    let reference = structured(&reference).clone();
+    let reference_ids: Vec<String> = reference["hits"]
+        .as_array()
+        .expect("reference hits")
+        .iter()
+        .map(|hit| hit["id"].as_str().expect("hit id").to_owned())
+        .collect();
+    assert!(
+        reference_ids.len() > 1,
+        "fixture must rank several hits: {reference_ids:?}"
+    );
+    let total = reference["total"].as_u64().expect("total");
+
+    let mut ids = Vec::new();
+    let mut offset = 0u64;
+    let mut pages = 0;
+    loop {
+        let page = client.call_tool(
+            "kg_find",
+            json!({
+                "query": "fridge",
+                "limit": 20,
+                "offset": offset,
+                "budget_bytes": 700,
+            }),
+        );
+        assert!(!McpClient::tool_is_error(&page), "{page}");
+        assert_within_budget(&page, 700, "budgeted page");
+        let body = structured(&page).clone();
+        let hits = body["hits"].as_array().expect("page hits");
+        assert_eq!(body["returned"], hits.len(), "{body}");
+        assert_eq!(body["offset"], offset, "{body}");
+        assert_eq!(body["total"], total, "total is stable across pages: {body}");
+        if hits.is_empty() {
+            break;
+        }
+        let next = body["next_offset"].as_u64();
+        if hits.len() == 1 && offset + 1 == total {
+            assert!(next.is_none(), "no hits remain after the last page: {body}");
+        } else {
+            assert_eq!(
+                next,
+                Some(offset + hits.len() as u64),
+                "next_offset advances by returned hits: {body}"
+            );
+        }
+        ids.extend(
+            hits.iter()
+                .map(|hit| hit["id"].as_str().expect("budgeted hit id").to_owned()),
+        );
+        offset = match next {
+            Some(next) => next,
+            None => break,
+        };
+        pages += 1;
+        assert!(pages < 100, "paging did not terminate");
+    }
+    assert!(
+        pages > 1,
+        "a 700 byte budget must force multiple pages here"
+    );
+    assert_eq!(
+        ids, reference_ids,
+        "budget paging never skips an earlier ranked hit"
+    );
+}
+
+#[test]
+fn full_detail_keeps_ranked_identity_scores_and_evidence() {
+    let (_dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+
+    let compact = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "limit": 20, "budget_bytes": 16384 }),
+    );
+    let full = client.call_tool(
+        "kg_find",
+        json!({
+            "query": "fridge",
+            "limit": 20,
+            "detail": "full",
+            "budget_bytes": 16384,
+        }),
+    );
+    assert!(!McpClient::tool_is_error(&full), "{full}");
+    assert_within_budget(&full, 16384, "full find");
+    assert_eq!(
+        hit_ids_scores(structured(&compact)),
+        hit_ids_scores(structured(&full)),
+        "budgeting must not rescore or reorder"
+    );
+    let body = structured(&full).clone();
+    assert!(
+        body["hits"]
+            .as_array()
+            .expect("full hits")
+            .iter()
+            .any(|hit| hit["facts"].is_array()),
+        "full detail adds stored facts: {body}"
+    );
+    assert_text_mirrors_structured(&full);
+}
+
+#[test]
+fn tight_full_budget_reports_exact_omitted_counts() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    add_bulky_node(dir.path());
+
+    let reference = client.call_tool(
+        "kg_find",
+        json!({ "query": "bulky", "detail": "full", "budget_bytes": 16384 }),
+    );
+    let reference = structured(&reference).clone();
+    let reference_hit = &reference["hits"][0];
+
+    let tight = client.call_tool(
+        "kg_find",
+        json!({ "query": "bulky", "detail": "full", "budget_bytes": 700 }),
+    );
+    assert!(!McpClient::tool_is_error(&tight), "{tight}");
+    assert_within_budget(&tight, 700, "tight full find");
+    let body = structured(&tight).clone();
+    let hit = &body["hits"][0];
+    assert_eq!(hit["id"], reference_hit["id"], "{body}");
+    assert_eq!(hit["score"], reference_hit["score"], "{body}");
+    assert!(
+        hit["omitted"]["facts"].as_u64().unwrap_or(0) > 0,
+        "omitted fact count: {body}"
+    );
+    assert_eq!(body["truncated"], true, "{body}");
+
+    let got = client.call_tool(
+        "kg_get",
+        json!({ "id": "concept:bulky_node", "detail": "full", "budget_bytes": 900 }),
+    );
+    assert!(!McpClient::tool_is_error(&got), "{got}");
+    assert_within_budget(&got, 900, "tight full get");
+    let body = structured(&got).clone();
+    assert_eq!(body["node"]["id"], "concept:bulky_node", "{body}");
+    assert!(
+        body["node"]["omitted"]["facts"].as_u64().unwrap_or(0) > 0,
+        "get omitted fact count: {body}"
+    );
+    assert_eq!(body["truncated"], true, "{body}");
+
+    let compact = client.call_tool("kg_get", json!({ "id": "concept:smart_fridge" }));
+    let body = structured(&compact).clone();
+    assert_eq!(
+        body["node"]["omitted"]["facts"], 1,
+        "compact get keeps two of three facts and counts the rest: {body}"
+    );
+}
+
+#[test]
+fn error_results_fit_the_minimum_budget() {
+    let (_dir, mut client) = setup_fridge(&[]);
+
+    let missing = client.call_tool("kg_find", json!({ "query": "fridge", "budget_bytes": 512 }));
+    let body = assert_typed_error(&missing, "graph_required");
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("graph")),
+        "{body}"
+    );
+    assert_within_budget(&missing, 512, "graph_required at 512");
+
+    let huge_graph = "g".repeat(400);
+    let bad_graph = client.call_tool(
+        "kg_find",
+        json!({ "query": "fridge", "graph": huge_graph, "budget_bytes": 512 }),
+    );
+    assert!(McpClient::tool_is_error(&bad_graph), "{bad_graph}");
+    assert_within_budget(&bad_graph, 512, "huge graph error at 512");
+    assert_text_mirrors_structured(&bad_graph);
+
+    let huge_id = format!("concept:{}", "z".repeat(400));
+    let missing_node = client.call_tool(
+        "kg_get",
+        json!({ "id": huge_id, "graph": GRAPH, "budget_bytes": 512 }),
+    );
+    assert!(McpClient::tool_is_error(&missing_node), "{missing_node}");
+    assert_within_budget(&missing_node, 512, "huge id error at 512");
+    assert_text_mirrors_structured(&missing_node);
+}
+
+#[test]
+fn budgeted_reads_are_deterministic_and_read_only() {
+    let (dir, mut client) = setup_fridge(&[("KG_DEFAULT_GRAPH", GRAPH)]);
+    let before = graph_bytes(dir.path());
+
+    for (tool, args) in [
+        (
+            "kg_find",
+            json!({ "query": "fridge", "detail": "full", "budget_bytes": 700 }),
+        ),
+        (
+            "kg_get",
+            json!({ "id": "concept:smart_fridge", "detail": "full", "budget_bytes": 900 }),
+        ),
+    ] {
+        let first = client.call_tool(tool, args.clone());
+        let second = client.call_tool(tool, args);
+        assert!(!McpClient::tool_is_error(&first), "{first}");
+        assert_eq!(
+            McpClient::tool_text(&first),
+            McpClient::tool_text(&second),
+            "{tool} text must be deterministic"
+        );
+        assert_eq!(
+            structured(&first),
+            structured(&second),
+            "{tool} structured result must be deterministic"
+        );
+    }
+
+    assert_eq!(
+        graph_bytes(dir.path()),
+        before,
+        "one read-only snapshot per call, no writes"
+    );
 }
