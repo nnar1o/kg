@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Paired external agent effectiveness evaluation
-The project SHALL provide an opt-in external benchmark harness comparing identical task fixtures, model settings and independent fresh workspaces with and without KG. Grading SHALL use frozen independent expected outcomes. Reports SHALL distinguish correctness, attempted calls, genuine errors, legitimate no-matches, measured token usage, response bytes, wall time and missing data. The corpus SHALL include project, host/general memory and no-memory tasks and independently graded cross-session reuse; the report SHALL distinguish graph routing, write outcomes, reference-call and large-dump costs. Mock execution SHALL be deterministic and offline; live provider execution SHALL be explicitly initiated outside production KG and SHALL NOT be required for ordinary CI.
+The project SHALL provide an opt-in external harness comparing identical fixtures/settings/workspaces with/without KG, graded by frozen outcomes. Reports SHALL distinguish correctness, attempts, errors, no-matches, tokens, bytes, wall time and missing data. The corpus SHALL include project, host/general, no-memory and cross-session reuse tasks, distinguishing routing, writes and dump costs. Mock runs SHALL be deterministic/offline; live runs SHALL be explicit, outside production KG, non-CI.
 
 #### Scenario: Paired runs
 - **WHEN** the same task and repeat execute in KG and no-KG arms
