@@ -31,6 +31,13 @@ fn fixture_path(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Single-quoted SCL literal for a path interpolated into a script.
+/// Unquoted `\` is an SCL escape character, which mangles Windows
+/// paths (`D:\a\kg` -> `D:akg`); single quotes stay literal.
+fn scl_path(path: &Path) -> String {
+    format!("'{}'", path.to_str().expect("utf8 path"))
+}
+
 fn graph_file(cwd: &Path, name: &str, ext: &str) -> PathBuf {
     cwd.join(".kg").join("graphs").join(format!("{name}.{ext}"))
 }
@@ -189,10 +196,7 @@ modify concept:refrigerator --fact "Door seal tested""#,
     // Reopen through an export/import round trip and compare semantic content.
     let cwd = dir.path();
     let export = cwd.join("memory-export.json");
-    let export_script = format!(
-        "kg memory export-json -o {}",
-        export.to_str().expect("utf8 path")
-    );
+    let export_script = format!("kg memory export-json -o {}", scl_path(&export));
     let response = run_kg(&mut client, &export_script);
     assert!(
         !McpClient::tool_is_error(&response),
@@ -202,10 +206,7 @@ modify concept:refrigerator --fact "Door seal tested""#,
     assert!(export.is_file());
 
     create_graph(&mut client, "memory_copy");
-    let import_script = format!(
-        "kg memory_copy import-json --input {}",
-        export.to_str().expect("utf8 path")
-    );
+    let import_script = format!("kg memory_copy import-json --input {}", scl_path(&export));
     let response = run_kg(&mut client, &import_script);
     assert!(
         !McpClient::tool_is_error(&response),
@@ -387,10 +388,7 @@ fn workflow_legacy_data_survives_explicit_edit_and_reload() {
     let export = dir.path().join("legacy-export.json");
     let response = run_kg(
         &mut client,
-        &format!(
-            "kg legacy_fridge export-json -o {}",
-            export.to_str().expect("utf8 path")
-        ),
+        &format!("kg legacy_fridge export-json -o {}", scl_path(&export)),
     );
     assert!(!McpClient::tool_is_error(&response));
 
@@ -399,7 +397,7 @@ fn workflow_legacy_data_survives_explicit_edit_and_reload() {
         &mut client,
         &format!(
             "kg legacy_reloaded import-json --input {}",
-            export.to_str().expect("utf8 path")
+            scl_path(&export)
         ),
     );
     assert!(
@@ -435,7 +433,7 @@ fn workflow_legacy_redb_graph_reads_edits_and_reloads() {
         &mut client,
         &format!(
             "kg legacy_redb import-json --input {}",
-            fixture_path(LEGACY_FIXTURE).to_str().expect("utf8 path")
+            scl_path(&fixture_path(LEGACY_FIXTURE))
         ),
     );
     assert!(
@@ -458,10 +456,7 @@ fn workflow_legacy_redb_graph_reads_edits_and_reloads() {
     let export = dir.path().join("legacy-redb-export.json");
     let response = run_kg(
         &mut client,
-        &format!(
-            "kg legacy_redb export-json -o {}",
-            export.to_str().expect("utf8 path")
-        ),
+        &format!("kg legacy_redb export-json -o {}", scl_path(&export)),
     );
     assert!(!McpClient::tool_is_error(&response));
     create_graph(&mut client, "legacy_redb_copy");
@@ -469,7 +464,7 @@ fn workflow_legacy_redb_graph_reads_edits_and_reloads() {
         &mut client,
         &format!(
             "kg legacy_redb_copy import-json --input {}",
-            export.to_str().expect("utf8 path")
+            scl_path(&export)
         ),
     );
     assert!(!McpClient::tool_is_error(&response));
@@ -906,7 +901,7 @@ fn workflow_golden_model_metrics_are_deterministic() {
     let golden = fixture_path(GOLDEN_FIXTURE);
     let script = format!(
         "kg review baseline --mode fuzzy --find-limit 5 --golden {} --json",
-        golden.to_str().expect("utf8 path")
+        scl_path(&golden)
     );
 
     let first = run_kg_with_graph(&mut client, "review", &script);
