@@ -70,6 +70,10 @@ pub struct ScriptStep {
     pub command: String,
     /// Compatibility field for clients that read the former step shape.
     pub cmd: String,
+    /// Normalized command identifier used for transport-only classification;
+    /// never serialized, so legacy step shapes stay identical.
+    #[serde(skip)]
+    pub command_id: Option<String>,
     pub kind: StepKind,
     pub status: StepStatus,
     pub ok: bool,
@@ -360,6 +364,7 @@ pub fn run_script_with_default(
                                     index: steps.len(),
                                     command: trimmed.to_owned(),
                                     cmd: trimmed.to_owned(),
+                                    command_id: None,
                                     kind: StepKind::SclListGraphs,
                                     status: StepStatus::Error,
                                     ok: false,
@@ -457,6 +462,7 @@ pub fn run_script_with_default(
                     index: steps.len(),
                     command: trimmed.to_owned(),
                     cmd: trimmed.to_owned(),
+                    command_id: None,
                     kind: StepKind::Scl,
                     status: StepStatus::Error,
                     ok: false,
@@ -643,6 +649,7 @@ fn execute_step(
                 index: steps.len(),
                 command: command.to_owned(),
                 cmd: command.to_owned(),
+                command_id: Some(outcome.result.command.as_str().to_owned()),
                 kind: StepKind::Kg,
                 status: if ok {
                     StepStatus::Ok
@@ -694,6 +701,7 @@ fn execute_step(
                 index: steps.len(),
                 command: command.to_owned(),
                 cmd: command.to_owned(),
+                command_id: None,
                 kind: StepKind::Kg,
                 status: StepStatus::Error,
                 ok: false,
@@ -725,6 +733,7 @@ fn execute_step(
                 index: steps.len(),
                 command: command.to_owned(),
                 cmd: command.to_owned(),
+                command_id: None,
                 kind: StepKind::Kg,
                 status: StepStatus::Error,
                 ok: false,
@@ -767,6 +776,7 @@ fn directive_step(
         index,
         command: command.to_owned(),
         cmd: command.to_owned(),
+        command_id: None,
         kind,
         status: if error.is_some() {
             StepStatus::Error
@@ -797,6 +807,7 @@ fn text_step(
         index,
         command: command.to_owned(),
         cmd: command.to_owned(),
+        command_id: None,
         kind,
         status: StepStatus::Ok,
         ok: true,
@@ -825,6 +836,7 @@ fn push_graph_required(
         index: steps.len(),
         command: command.to_owned(),
         cmd: command.to_owned(),
+        command_id: None,
         kind: StepKind::Validation,
         status: StepStatus::Error,
         ok: false,
@@ -857,6 +869,7 @@ fn push_invalid_argument(
         index: steps.len(),
         command: command.to_owned(),
         cmd: command.to_owned(),
+        command_id: None,
         kind: StepKind::Kg,
         status: StepStatus::Error,
         ok: false,
@@ -892,6 +905,7 @@ fn push_unsupported_graph_form(
         index: steps.len(),
         command: command.to_owned(),
         cmd: command.to_owned(),
+        command_id: None,
         kind: StepKind::Kg,
         status: StepStatus::Error,
         ok: false,

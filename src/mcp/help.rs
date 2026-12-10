@@ -1,5 +1,43 @@
 //! MCP help and SCL cheat-sheet text.
 
+/// Every help domain accepted by `kg_help`.
+pub const HELP_DOMAINS: &[&str] = &[
+    "node", "edge", "graph", "schema", "kql", "batch", "script", "all",
+];
+
+/// One concise synopsis per domain, derived from the same domain list as the
+/// full manual. `None` means the domain is unknown.
+pub fn help_synopsis(domain: &str) -> Option<String> {
+    let synopsis = match domain {
+        "node" => {
+            "Node operations: find <query>, get <id>, add <id> --name \"Name\", modify <id>, remove <id>. IDs are <type>:snake_case, e.g. concept:fridge."
+        }
+        "edge" => {
+            "Edge operations: connect <src> <REL> <dst>, disconnect <src> <REL> <dst>. Relations include HAS, USES, STORED_IN, TRIGGERS."
+        }
+        "graph" => {
+            "Graph operations: kg graph create <name>, stats, check, audit, quality, gap-summary."
+        }
+        "schema" => {
+            "Schema: call kg_schema for live node types, relations, ID prefixes and section summaries; kg_schema section=\"edge_rules\" returns the edge-rule matrix."
+        }
+        "kql" => {
+            "KQL: kg <graph> kql \"MATCH (n:Concept) WHERE n.importance > 0.8 RETURN n\". Supports nodes, edges, notes, neighbours and paths."
+        }
+        "batch" => {
+            "Batch: node add-batch <json> or edge add-batch <json>; modes atomic (default) or best_effort."
+        }
+        "script" => {
+            "Scripts: commands separated by ';' or newlines, '#' comments. Modes best_effort (default) or strict; prefer the top-level graph argument."
+        }
+        "all" => {
+            "Domains: node (find/get/add/modify/remove), edge (connect/disconnect), graph (create/stats/check), schema, kql, batch, script. Start with find \"<query>\" or get <id>."
+        }
+        _ => return None,
+    };
+    Some(synopsis.to_owned())
+}
+
 pub fn scl_cheat_sheet() -> String {
     let mut s = String::new();
     s.push_str("# SCL — Simple Command Language (verb-first, short English)\n");

@@ -2,7 +2,22 @@
 
 ## [Unreleased]
 
-<### Added
+### Added
+- Bounded compact MCP responses (sprint 015): `kg`, `kg_help` and `kg_schema`
+  default to `response_mode: "compact"` with documented complete-result
+  budgets (4096 bytes for scripts, 2048 for help/schema; `budget_bytes`
+  1024..=32768). Compact scripts omit redundant command/stdout echoes, cap
+  typed read collections at 20 rows with accurate `total`/`returned`/`omitted`
+  counts, and keep UTF-8-safe excerpts. Read-only results that cannot fit
+  return an actionable `response_budget_too_small` result instead of claiming
+  success; compact scripts also reject more than 64 non-comment steps before
+  execution. `kg_help` returns a domain synopsis and `kg_schema` a summary or
+  complete typed section. Mutation/export receipts, commit states, warning
+  codes, errors and canonical changed IDs are never truncated; if mandatory
+  receipts alone overflow, all are returned with `budget_exceeded: true`.
+  Explicit `response_mode: "legacy"` preserves the previous shapes and detail
+  and is the escape hatch for larger responses; it cannot be combined with
+  `budget_bytes` or a schema `section`.
 - `kg-mcp` resolves a configured instance default graph once at startup
   (`--graph NAME` > `KG_DEFAULT_GRAPH` > nearest `.kg.toml` `default_graph`),
   so graphless SCL/canonical requests use it without repeating explicit

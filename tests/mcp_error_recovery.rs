@@ -35,7 +35,10 @@ fn recognized_invalid_flag_is_scl_error_without_canonical_fallthrough_or_mutatio
     let before = std::fs::read(graph_path(dir.path(), "err_graph")).expect("graph bytes");
 
     for script in ["find fridge --bogus", "add concept:new_node --bogus x"] {
-        let response = client.call_tool("kg", json!({ "graph": "err_graph", "script": script }));
+        let response = client.call_tool(
+            "kg",
+            json!({ "graph": "err_graph", "script": script, "response_mode": "legacy" }),
+        );
         assert!(McpClient::tool_is_error(&response), "script: {script}");
         let error = step_error(&response);
         assert_eq!(
@@ -76,7 +79,10 @@ fn missing_fields_report_missing_field_reason_without_mutation() {
         ),
     ];
     for (script, needle) in cases {
-        let response = client.call_tool("kg", json!({ "graph": "field_graph", "script": script }));
+        let response = client.call_tool(
+            "kg",
+            json!({ "graph": "field_graph", "script": script, "response_mode": "legacy" }),
+        );
         assert!(McpClient::tool_is_error(&response), "script: {script}");
         // The `strict` directive itself is a successful step; find the error step.
         let steps = McpClient::structured_content(&response).expect("structured")["steps"]
@@ -141,7 +147,8 @@ fn unquoted_multiword_find_is_valid_and_sql_like_text_is_literal() {
         "unquoted multiword find failed: {}",
         McpClient::tool_text(&response)
     );
-    assert!(McpClient::tool_text(&response).contains("concept:fridge"));
+    let text = McpClient::tool_text(&response);
+    assert!(text.contains("concept:fridge"), "{text}");
 
     // SQL-looking text is a literal query, never a command: no-match success.
     let response = client.call_tool(
